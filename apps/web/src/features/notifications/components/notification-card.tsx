@@ -54,7 +54,7 @@ export function NotificationCard({
   return (
     <article
       aria-label={item.title}
-      className={cn("flex items-start gap-3.5 rounded-xl border bg-card p-4")}
+      className="flex items-start gap-3.5 rounded-xl border bg-card p-4 max-md:flex-wrap max-md:gap-y-2"
     >
       <span
         className={cn(
@@ -95,7 +95,8 @@ export function NotificationCard({
             .join(" · ")}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      {/* Phones: the actions take their own line under the text (pl = icon + gap), so the text keeps its width. */}
+      <div className="flex shrink-0 items-center gap-1 max-md:basis-full max-md:pl-13.5">
         {item.action && (
           <Button
             asChild

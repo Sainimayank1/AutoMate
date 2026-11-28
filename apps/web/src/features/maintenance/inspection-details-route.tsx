@@ -229,7 +229,7 @@ function Count({ label, value, className }: { label: string; value: number; clas
   return (
     <div className="flex items-center justify-between rounded-xl border bg-card p-4">
       <span className={cn("text-sm font-medium", className)}>{label}</span>
-      <span className="font-heading text-2xl font-medium tabular-nums">{value}</span>
+      <span className="font-heading text-xl font-medium tabular-nums md:text-2xl">{value}</span>
     </div>
   );
 }

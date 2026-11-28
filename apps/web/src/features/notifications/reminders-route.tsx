@@ -125,7 +125,10 @@ export function Component() {
             const state = REMINDER_STATE[reminder.state];
             const vehicle = nameOf(reminder.vehicleId);
             return (
-              <li key={reminder.id} className="flex items-start gap-3.5 px-4 py-3.5">
+              <li
+                key={reminder.id}
+                className="flex items-start gap-3.5 px-4 py-3.5 max-md:flex-wrap max-md:gap-y-2"
+              >
                 <span
                   className={cn(
                     "flex size-10 shrink-0 items-center justify-center rounded-md",
@@ -154,7 +157,8 @@ export function Component() {
                     <p className="text-xs text-muted-foreground">{reminder.notes}</p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                {/* Phones: actions on their own line under the text (pl = icon + gap). */}
+                <div className="flex shrink-0 items-center gap-1 max-md:basis-full max-md:pl-13.5">
                   <Button
                     variant="ghost"
                     size="sm"

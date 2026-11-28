@@ -18,7 +18,10 @@ export function PageHeader({ title, description, actions, className }: PageHeade
         <h1 className="font-heading text-2xl font-medium">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* Actions fill the row on phones: easier to reach, and no ragged right edge. */}
+      {actions && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:*:grow">{actions}</div>
+      )}
     </div>
   );
 }

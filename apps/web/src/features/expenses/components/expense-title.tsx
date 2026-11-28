@@ -10,10 +10,15 @@ export function ExpenseTitle({ expense, meta }: { expense: Expense; meta?: strin
   const category = [expense.category.name, expense.subcategory?.name].filter(Boolean).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <CategoryIcon category={expense.subcategory ?? expense.category} size="sm" />
+      {/* Phones (Stitch mobile): no icon, and the lines wrap; the category leads the meta line. */}
+      <CategoryIcon
+        category={expense.subcategory ?? expense.category}
+        size="sm"
+        className="max-md:hidden"
+      />
       <div className="min-w-0">
         <p className="flex items-center gap-2 truncate text-sm font-medium">
-          <span className="truncate">{expense.title}</span>
+          <span className="truncate max-md:whitespace-normal">{expense.title}</span>
           {expense.kind === ExpenseKind.REFUND && (
             <Badge variant="outline" className="shrink-0 text-muted-foreground">
               Refund
@@ -25,11 +30,11 @@ export function ExpenseTitle({ expense, meta }: { expense: Expense; meta?: strin
             </Badge>
           )}
         </p>
-        <p className="truncate text-xs text-muted-foreground">
+        <p className="truncate text-xs text-muted-foreground max-md:whitespace-normal">
           {meta ? `${category} · ${meta}` : category}
         </p>
         {expense.finance && (
-          <p className="truncate text-xs text-muted-foreground tabular-nums">
+          <p className="truncate text-xs text-muted-foreground tabular-nums max-md:whitespace-normal">
             {(
               [
                 ["Principal", expense.finance.principal],

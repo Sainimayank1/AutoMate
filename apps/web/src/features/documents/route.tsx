@@ -99,7 +99,12 @@ export function Component() {
           <div key={tile.label} className="flex flex-col gap-1.5 rounded-xl border bg-card p-4">
             <span className="text-xs font-medium text-muted-foreground">{tile.label}</span>
             {summary.data ? (
-              <span className={cn("font-heading text-2xl font-medium tabular-nums", tile.tone)}>
+              <span
+                className={cn(
+                  "font-heading text-xl font-medium tabular-nums md:text-2xl",
+                  tile.tone,
+                )}
+              >
                 {tile.value}
               </span>
             ) : (
@@ -114,7 +119,7 @@ export function Component() {
         <div
           role="group"
           aria-label="Document type"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+          className="no-scrollbar -mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 md:m-0 md:flex-wrap md:overflow-visible md:p-0"
         >
           <Button
             size="sm"
@@ -177,7 +182,7 @@ export function Component() {
               action={type || search ? undefined : add}
             />
           ) : (
-            <ul className="grid gap-4 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {items.map((document) => (
                 <li key={document.id}>
                   <DocumentCard document={document} vehicle={byId.get(document.vehicleId ?? "")} />

@@ -494,7 +494,7 @@ function DocumentFormPage({
             )}
           />
 
-          <footer className="flex items-center justify-end gap-3 border-t pt-4">
+          <footer className="flex items-center justify-end gap-3 border-t pt-4 max-sm:grid max-sm:grid-cols-2">
             <Button type="button" variant="outline" onClick={() => navigate(backTo)}>
               Cancel
             </Button>

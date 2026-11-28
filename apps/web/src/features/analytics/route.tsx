@@ -250,7 +250,9 @@ function Tile({
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border bg-card p-4">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      <span className={cn("font-heading text-2xl font-medium tabular-nums", tone)}>{value}</span>
+      <span className={cn("font-heading text-xl font-medium tabular-nums md:text-2xl", tone)}>
+        {value}
+      </span>
       <span className="text-xs text-muted-foreground">{note}</span>
     </div>
   );

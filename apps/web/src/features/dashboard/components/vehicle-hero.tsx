@@ -31,17 +31,16 @@ export function VehicleHero({ vehicle }: { vehicle: Vehicle }) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const action = "max-md:h-10";
   return (
     <section
       aria-label="Active vehicle"
-      className="grid h-full overflow-hidden rounded-xl border bg-card md:grid-cols-12"
+      className="grid h-full grid-cols-1 overflow-hidden rounded-xl border bg-card md:grid-cols-12"
     >
       <VehicleImage
         make={vehicle.make}
         model={vehicle.model}
         showLabel={false}
-        className="min-h-48 md:col-span-5 md:min-h-56"
+        className="min-h-36 md:col-span-5 md:min-h-56"
       >
         <PlateBadge
           value={formatRegistration(vehicle.registrationNumber)}
@@ -67,50 +66,51 @@ export function VehicleHero({ vehicle }: { vehicle: Vehicle }) {
         </div>
         <div className="flex flex-col gap-2.5 border-t pt-4">
           <span className={label}>Quick actions</span>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" className={action}>
+          {/* One swipeable row on phones, running to the card edges; wraps from md. */}
+          <div className="no-scrollbar -mx-5 -my-1 flex gap-2 overflow-x-auto px-5 py-1 md:m-0 md:flex-wrap md:overflow-visible md:p-0">
+            <Button asChild size="sm">
               <Link to="/fuel/new">
                 <Fuel data-icon="inline-start" />
                 Add fuel
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to="/expenses/new">
                 <ReceiptIndianRupee data-icon="inline-start" />
                 Add expense
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to="/maintenance/records/new">
                 <Wrench data-icon="inline-start" />
                 Add service record
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to={`/trips/new?vehicle=${vehicle.id}`}>
                 <Route data-icon="inline-start" />
                 Log trip
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to="/documents/new">
                 <FileUp data-icon="inline-start" />
                 Add document
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to={`/notifications/reminders?new=1&vehicle=${vehicle.id}`}>
                 <BellPlus data-icon="inline-start" />
                 Add reminder
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline" className={action}>
+            <Button asChild size="sm" variant="outline">
               <Link to={`/garage/${vehicle.id}/edit`}>
                 <Gauge data-icon="inline-start" />
                 Update odometer
               </Link>
             </Button>
-            <Button asChild size="sm" variant="ghost" className={action}>
+            <Button asChild size="sm" variant="ghost">
               <Link to={`/garage/${vehicle.id}`}>View in Garage</Link>
             </Button>
           </div>

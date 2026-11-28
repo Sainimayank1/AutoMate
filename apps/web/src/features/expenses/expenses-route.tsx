@@ -248,7 +248,7 @@ export function Component() {
               </header>
               {chips.length > 1 && (
                 <div
-                  className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1"
+                  className="no-scrollbar -mx-1 -my-1 flex items-center gap-2 overflow-x-auto px-1 py-1"
                   role="group"
                   aria-label="Filter by category"
                 >

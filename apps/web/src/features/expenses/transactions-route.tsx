@@ -295,7 +295,7 @@ export function Component() {
                 onValueChange={setSearch}
                 placeholder="Search title, vendor, notes"
                 aria-label="Search expenses"
-                className="h-9 w-full sm:w-64"
+                className="h-9 w-full max-md:h-10 sm:w-64"
               />
               <SortSelect filters={filters} />
             </div>
@@ -321,9 +321,10 @@ export function Component() {
                   paginate={false}
                 />
               </div>
-              <ul className="flex flex-col divide-y rounded-lg border md:hidden">
+              {/* Runs to the card edges on phones (no box inside the box). */}
+              <ul className="-mx-4 flex flex-col divide-y border-y sm:-mx-5 md:hidden">
                 {rows.map((expense) => (
-                  <li key={expense.id} className="flex items-center gap-2 p-3">
+                  <li key={expense.id} className="flex items-center gap-2 px-4 py-3 sm:px-5">
                     <Checkbox
                       aria-label={`Select ${expense.title}`}
                       checked={selected.has(expense.id)}
