@@ -23,7 +23,7 @@ const AUTH_SESSION_SCHEMA: ApiResponseSchemaHost["schema"] = {
   properties: {
     user: USER_PROFILE_SCHEMA,
     accessToken: { type: "string", description: "JWT. Send as `Authorization: Bearer <token>`." },
-    expiresIn: { type: "integer", example: 900, description: "Access-token lifetime in seconds" },
+    expiresIn: { type: "integer", example: 7200, description: "Access-token lifetime in seconds" },
   },
 };
 

@@ -77,7 +77,7 @@ describe("Auth (e2e)", () => {
 
     expect(session.user).toMatchObject({ name: "Arjun Mehta", email });
     expect(session.user).not.toHaveProperty("passwordHash");
-    expect(session.expiresIn).toBe(900);
+    expect(session.expiresIn).toBe(2 * 60 * 60);
 
     const cookie = setCookieOf(res);
     expect(cookie).toMatch(/HttpOnly/i);

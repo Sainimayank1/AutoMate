@@ -76,19 +76,13 @@ export function DashboardControls({
   return (
     <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
       <Select value={vehicleId} onValueChange={onVehicleChange}>
-        <SelectTrigger
-          aria-label="Vehicle"
-          className="min-w-28 flex-1 max-md:data-[size=default]:h-10 sm:w-80 sm:flex-none"
-        >
-          {/* A compact chip on phones (Stitch mobile): the model; the full name and plate above. */}
+        {/* Phones switch vehicles in the header (the same active vehicle), so not twice here. */}
+        <SelectTrigger aria-label="Vehicle" className="w-80 max-md:hidden">
           <SelectValue>
             {selected && (
-              <>
-                <span className="truncate sm:hidden">{selected.model}</span>
-                <span className="hidden truncate sm:inline">
-                  {vehicleName(selected)} · {formatRegistration(selected.registrationNumber)}
-                </span>
-              </>
+              <span className="truncate">
+                {vehicleName(selected)} · {formatRegistration(selected.registrationNumber)}
+              </span>
             )}
           </SelectValue>
         </SelectTrigger>
@@ -104,10 +98,7 @@ export function DashboardControls({
         value={period.period}
         onValueChange={(next) => period.setPeriod(next as DashboardPeriod, shown)}
       >
-        <SelectTrigger
-          aria-label="Period"
-          className="w-auto max-md:data-[size=default]:h-10 sm:w-40"
-        >
+        <SelectTrigger aria-label="Period" className="w-auto max-md:flex-1 sm:w-40">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

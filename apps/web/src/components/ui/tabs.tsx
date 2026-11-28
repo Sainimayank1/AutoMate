@@ -21,11 +21,12 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8 group-data-horizontal/tabs:max-md:h-10 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
-        default: "bg-muted",
+        // Scrolls sideways instead of widening the page when the tabs outgrow a phone.
+        default: "no-scrollbar relative max-w-full justify-start overflow-x-auto bg-muted",
         line: "gap-1 bg-transparent",
       },
     },
@@ -38,10 +39,29 @@ const tabsListVariants = cva(
 function TabsList({
   className,
   variant = "default",
+  ref,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> & VariantProps<typeof tabsListVariants>) {
+  const list = React.useRef<HTMLDivElement | null>(null);
+  const shown = React.useRef<HTMLElement | null>(null);
+  // Bring the active tab into view when it changes (a phone landing on the last tab), but leave a
+  // row the user is swiping alone on other re-renders.
+  React.useEffect(() => {
+    const row = list.current;
+    const active = row?.querySelector<HTMLElement>("[data-state=active]");
+    if (!row || !active || active === shown.current) return;
+    shown.current = active;
+    const { offsetLeft, offsetWidth } = active;
+    if (offsetLeft < row.scrollLeft || offsetLeft + offsetWidth > row.scrollLeft + row.clientWidth)
+      row.scrollLeft = offsetLeft - 16;
+  });
   return (
     <TabsPrimitive.List
+      ref={(node) => {
+        list.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

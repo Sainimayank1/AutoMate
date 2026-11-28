@@ -193,8 +193,8 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
         />
       </div>
 
-      {/* Quantity × price = total */}
-      <div className="grid gap-4 rounded-lg border bg-muted p-4 sm:grid-cols-3">
+      {/* Quantity × price = total; on phones quantity and price share a row (Stitch mobile). */}
+      <div className="grid grid-cols-2 gap-4 rounded-lg border bg-muted p-4 sm:grid-cols-3 [&>:last-child]:col-span-2 sm:[&>:last-child]:col-span-1">
         <FormField
           control={control}
           name="quantity"

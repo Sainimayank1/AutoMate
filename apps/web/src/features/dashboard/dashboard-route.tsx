@@ -103,12 +103,12 @@ export function Component() {
         <div
           aria-busy={overview.isPlaceholderData}
           className={cn(
-            "flex flex-col gap-6 transition-opacity",
+            "flex flex-col gap-4 transition-opacity md:gap-6",
             // The last period's figures stay until the new ones arrive: dimmed.
             overview.isPlaceholderData && "opacity-60",
           )}
         >
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid gap-4 md:gap-6 lg:grid-cols-12">
             {/* min-w-0: truncated text mustn't widen the column past a 360px phone. */}
             <div className="min-w-0 lg:col-span-8">
               <VehicleHero vehicle={overview.data.vehicle} />
@@ -209,7 +209,7 @@ function Sections({
   }
   return rows.map((row) =>
     SMALL_WIDGETS.has(row[0]!) ? (
-      <div key={row.join()} className={cn("grid gap-6", ROW_COLUMNS[row.length])}>
+      <div key={row.join()} className={cn("grid gap-4 md:gap-6", ROW_COLUMNS[row.length])}>
         {row.map((widget) => (
           <Fragment key={widget}>{render[widget]}</Fragment>
         ))}

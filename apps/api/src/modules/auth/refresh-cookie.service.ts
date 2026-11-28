@@ -5,7 +5,7 @@ import type { CookieOptions, Request, Response } from "express";
 
 import type { Env } from "@/config/env.validation";
 
-import { PERSISTENT_SESSION_TTL_MS, REFRESH_COOKIE_NAME } from "./auth.constants";
+import { REFRESH_COOKIE_NAME, SESSION_TTL_MS } from "./auth.constants";
 import type { IssuedSession } from "./auth.service";
 
 /** Reads, sets and clears the refresh-token cookie. JavaScript can never read it (httpOnly). */
@@ -37,7 +37,7 @@ export class RefreshCookieService {
     res.cookie(REFRESH_COOKIE_NAME, issued.refreshToken, {
       ...this.options,
       // No maxAge = a browser-session cookie, gone when the browser closes.
-      ...(issued.persistent && { maxAge: PERSISTENT_SESSION_TTL_MS }),
+      ...(issued.persistent && { maxAge: SESSION_TTL_MS }),
     });
     return issued.session;
   }

@@ -1,5 +1,6 @@
 import { FUEL_UNIT, type FuelEntry, MileageStatus } from "@automate/shared";
 import type { ColumnDef } from "@tanstack/react-table";
+import { cn } from "cn";
 import { CircleDashed, EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -57,7 +58,7 @@ function fillLabel(entry: FuelEntry, showFuel: boolean) {
 function MileageCell({ entry, compact }: { entry: FuelEntry; compact?: boolean }) {
   if (entry.mileageStatus === MileageStatus.CALCULATED) {
     return (
-      <span className="font-mono tabular-nums">
+      <span className={cn("font-mono tabular-nums", compact && "text-xs text-muted-foreground")}>
         {formatEfficiency(entry.mileage, efficiencyUnit(entry.fuelType))}
       </span>
     );
@@ -238,7 +239,7 @@ export function FuelHistory({ vehicleId, showFuel }: { vehicleId: string; showFu
             onValueChange={setSearch}
             placeholder="Search"
             aria-label="Search fill-ups"
-            className="h-9 w-full sm:w-64"
+            className="h-9 w-full max-md:h-10 sm:w-64"
           />
         </div>
       </div>
@@ -261,15 +262,17 @@ export function FuelHistory({ vehicleId, showFuel }: { vehicleId: string; showFu
             />
           </div>
 
-          <ul className="flex flex-col divide-y rounded-lg border md:hidden">
+          {/* Runs to the card edges (no box inside the box): more room for the station name. */}
+          <ul className="-mx-4 flex flex-col divide-y border-y sm:-mx-5 md:hidden">
             {!list.isPending && shown.length === 0 && (
               <li className="p-6 text-center text-sm text-muted-foreground">{empty}</li>
             )}
             {shown.map((entry) => (
-              <li key={entry.id} className="flex items-center gap-2 p-3">
+              <li key={entry.id} className="flex items-center gap-2 px-4 py-3 sm:px-5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{fillLabel(entry, showFuel)}</p>
-                  <p className="truncate text-xs text-muted-foreground tabular-nums">
+                  {/* Wraps instead of cutting the station off on a narrow phone. */}
+                  <p className="line-clamp-2 text-sm font-medium">{fillLabel(entry, showFuel)}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {formatDate(entry.filledAt)} ·{" "}
                     {formatVolume(entry.quantity, FUEL_UNIT[entry.fuelType])} ·{" "}
                     {formatDistance(entry.odometerKm)}

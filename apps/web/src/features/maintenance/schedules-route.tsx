@@ -121,7 +121,7 @@ export function Component() {
     >
       <section className="flex flex-wrap items-center justify-between gap-3">
         <div
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0"
+          className="no-scrollbar -mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 sm:m-0 sm:flex-wrap sm:overflow-visible sm:p-0"
           role="group"
           aria-label="Filter schedules by status"
         >
@@ -277,7 +277,8 @@ function ScheduleRow({ schedule, onOpen }: { schedule: MaintenanceSchedule; onOp
         >
           <Icon className="size-4" aria-hidden />
         </div>
-        <div className="min-w-0 flex-1">
+        {/* max-md:pr-8 keeps the text clear of the menu button pinned top-right on phones. */}
+        <div className="min-w-0 flex-1 max-md:pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {/* The whole row opens the details; the menu stays clickable above the link. */}
             <button
@@ -297,9 +298,10 @@ function ScheduleRow({ schedule, onOpen }: { schedule: MaintenanceSchedule; onOp
             )}
           </div>
           <p className="text-sm text-muted-foreground">{GROUP_NAMES[group]}</p>
-        </div>
-        <div className="flex items-center gap-1 md:hidden">
-          <ScheduleStatusBadge due={schedule.due} />
+          {/* Phones: the status sits under the name, which keeps the row width. */}
+          <div className="mt-1.5 md:hidden">
+            <ScheduleStatusBadge due={schedule.due} />
+          </div>
         </div>
       </div>
       <div className="min-w-0 md:col-span-3">

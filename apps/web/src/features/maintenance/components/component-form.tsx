@@ -103,7 +103,7 @@ export function ComponentForm({
           <ComponentFields creating={creating} vehicle={vehicle} />
         </form>
       </FormProvider>
-      <footer className="fixed inset-x-0 bottom-0 z-30 flex h-16 items-center justify-end gap-3 border-t bg-card px-4 sm:px-6">
+      <footer className="fixed inset-x-0 bottom-0 z-30 flex min-h-16 items-center justify-end gap-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
         <Button variant="outline" asChild>
           <Link to={backTo}>Cancel</Link>
         </Button>

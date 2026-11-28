@@ -7,16 +7,7 @@ import {
   type PeriodWindow,
 } from "@automate/shared";
 import { cn } from "cn";
-import {
-  Fuel,
-  Gauge,
-  Info,
-  Landmark,
-  type LucideIcon,
-  Milestone,
-  ReceiptIndianRupee,
-  Route,
-} from "lucide-react";
+import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -94,7 +85,6 @@ export function MetricStrip({
   // A figure without data (no loan, no EMI) isn't shown at all.
   const cards: Record<DashboardMetric, Omit<MetricCardProps, "label" | "className"> | null> = {
     spent: {
-      icon: ReceiptIndianRupee,
       href: "/expenses",
       info: "Everything paid for this vehicle in the period, refunds subtracted. Loan principal isn't counted: it pays the loan down.",
       value: formatCurrency(spent.value),
@@ -104,7 +94,6 @@ export function MetricStrip({
         : `Nothing recorded in ${range}`,
     },
     runningCostPerKm: {
-      icon: Gauge,
       href: "/expenses",
       info: "Running cost (fuel, servicing, repairs, tolls, parking, washing) ÷ km driven, from odometer readings. Insurance, loan payments and accessories aren't in it.",
       value: formatCurrency(runningCostPerKm.value),
@@ -115,7 +104,6 @@ export function MetricStrip({
           : `No km to compare with in ${formatDateRange(previous)}`,
     },
     mileage: {
-      icon: Fuel,
       href: "/fuel",
       info: "Km ÷ fuel over the full-tank to full-tank cycles that ended in the period. Partial fills roll into the next full tank.",
       value: formatEfficiency(mileage.value, mileage.unit),
@@ -127,7 +115,6 @@ export function MetricStrip({
         : "Needs two full-tank fill-ups",
     },
     distance: {
-      icon: Route,
       href: "/fuel",
       info: "From odometer readings on fill-ups and expenses: the highest reading in the period minus the last one before it.",
       value: formatDistance(distance.value),
@@ -138,7 +125,6 @@ export function MetricStrip({
           : "From odometer readings",
     },
     fuelSpend: {
-      icon: Milestone,
       href: "/fuel",
       info: "Fill-ups in the period, refunds subtracted, and how much fuel they bought.",
       value: formatCurrency(fuelSpend.value),
@@ -147,7 +133,6 @@ export function MetricStrip({
       extra: formatVolume(fuelSpend.quantity, fuelSpend.unit),
     },
     nextEmi: nextEmi && {
-      icon: Landmark,
       href: `/expenses/loans/${nextEmi.loanId}`,
       info: "Your loan's next EMI, whatever the period. Only its interest counts as a cost: the principal pays the loan down.",
       value: formatCurrency(nextEmi.amount),
@@ -164,7 +149,7 @@ export function MetricStrip({
   return (
     <section
       aria-label="Key figures"
-      className={cn("grid grid-cols-2 gap-4", COLUMNS[visible.length])}
+      className={cn("grid grid-cols-2 gap-3 md:gap-4", COLUMNS[visible.length])}
     >
       {visible.map((metric, index) => (
         <MetricCard
@@ -196,7 +181,6 @@ const COLUMNS = [
 
 type MetricCardProps = {
   label: string;
-  icon: LucideIcon;
   /** The module behind the number: the whole card opens it. */
   href: string;
   /** How it's worked out. */
@@ -212,7 +196,6 @@ type MetricCardProps = {
 
 function MetricCard({
   label,
-  icon: Icon,
   href,
   info,
   value,
@@ -229,12 +212,12 @@ function MetricCard({
       )}
     >
       <CardContent className="flex h-full flex-col justify-between gap-2">
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <span className="flex min-w-0 items-center gap-1">
             {/* The link covers the card (after:inset-0); the info button sits above it. */}
             <Link
               to={href}
-              className="truncate outline-none after:absolute after:inset-0 after:rounded-xl"
+              className="outline-none after:absolute after:inset-0 after:rounded-xl max-md:line-clamp-2 md:truncate"
             >
               {label}
             </Link>
@@ -251,9 +234,8 @@ function MetricCard({
               <PopoverContent className="w-72 text-sm">{info}</PopoverContent>
             </Popover>
           </span>
-          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </div>
-        <div className="font-heading text-2xl font-medium tabular-nums">{value}</div>
+        <div className="font-heading text-xl font-medium tabular-nums md:text-2xl">{value}</div>
         <div className="text-xs tabular-nums">
           {compared ? (
             <>

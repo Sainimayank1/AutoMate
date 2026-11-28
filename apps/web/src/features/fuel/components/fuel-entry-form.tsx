@@ -109,7 +109,8 @@ export function FuelEntryForm({
                 history={history}
                 editingId={editingId}
               />
-              <div className="flex items-center justify-end gap-3 border-t pt-4">
+              {/* Two equal buttons on phones (Stitch mobile). */}
+              <div className="flex items-center justify-end gap-3 border-t pt-4 max-sm:grid max-sm:grid-cols-2">
                 <Button variant="outline" asChild>
                   <Link to={BACK_TO}>Cancel</Link>
                 </Button>

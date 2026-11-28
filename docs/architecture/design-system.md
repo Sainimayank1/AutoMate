@@ -137,6 +137,13 @@ Two self-hosted families (Fontsource). Inter and Manrope are gone; Stitch's font
 
 Touch targets are at least 40px on phones, and there's no horizontal page scroll.
 
+- **Touch sizes live in the primitives.** Below `md`, `button` (`default`, `sm`, `icon`, `icon-sm`), `toggle`, `input`, `input-group`, `select` and the default `TabsList` are 40px tall (`lg`/`icon-lg` 44px); `xs` stays small for in-field use, and in-field `InputGroupButton`s are 32px. The height comes from `--control-h`, so an `h-*` or `size-*` passed in `className` replaces it at every width (`h-auto` rows, `size-6` icons). Don't add `max-md:h-10` per call site; add it only next to an explicit smaller height that phones still tap.
+- **Fixed bottom bars** (form footers, the bottom nav, sheets) pad with `pb-[max(…,env(safe-area-inset-bottom))]`.
+- **Rows that outgrow a phone scroll sideways**, never the page: the default `TabsList` scrolls and keeps the active tab in view; chip and quick-action rows use `no-scrollbar -mx-4 -my-1 flex overflow-x-auto px-4 py-1` (`-mx-5 px-5` inside a `p-5` card); the `py-1` keeps focus rings from being clipped.
+- **Phone list rows give the text the width:** lists inside a card run to its edges (`-mx-4 border-y`, rows `px-4`) instead of a box in a box, titles wrap rather than truncate, and row actions that would squeeze the text move to their own line (`max-md:flex-wrap` + `max-md:basis-full`).
+- **A grid without a column count sizes to its widest content**, so a list `grid` always gets `grid-cols-1` (or `min-w-0` items) before its `md:` columns; otherwise a nowrap row or truncated text widens the page.
+- **KPI figures in a 2-column phone grid** use `text-xl md:text-2xl`.
+
 ## Component inventory
 
 **Primitives** (`components/ui/`, shadcn): accordion, alert, alert-dialog, avatar, badge, breadcrumb, button, calendar, card, chart (Recharts), checkbox, dialog, dropdown-menu, empty, field, input, input-group, label, popover, radio-group, select, progress, separator, sheet, sidebar, skeleton, sonner, spinner, switch, table, tabs, textarea, toggle, toggle-group, tooltip.

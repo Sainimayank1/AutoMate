@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -11,22 +10,13 @@ type StatCardProps = {
   /** Pre-formatted value, e.g. formatCurrency(total). */
   value: ReactNode;
   hint?: ReactNode;
-  icon?: LucideIcon;
   /** Makes the whole card a link to the module behind the number. */
   href?: string;
   loading?: boolean;
   className?: string;
 };
 
-export function StatCard({
-  label,
-  value,
-  hint,
-  icon: Icon,
-  href,
-  loading,
-  className,
-}: StatCardProps) {
+export function StatCard({ label, value, hint, href, loading, className }: StatCardProps) {
   const card = (
     <Card
       className={cn(
@@ -37,14 +27,11 @@ export function StatCard({
       )}
     >
       <CardContent className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          <span className="truncate">{label}</span>
-          {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
-        </div>
+        <div className="truncate text-sm text-muted-foreground">{label}</div>
         {loading ? (
           <Skeleton className="h-7 w-24" />
         ) : (
-          <div className="font-heading text-2xl font-medium tabular-nums">{value}</div>
+          <div className="font-heading text-xl font-medium tabular-nums md:text-2xl">{value}</div>
         )}
         {hint && !loading && <div className="text-xs text-muted-foreground">{hint}</div>}
       </CardContent>

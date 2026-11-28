@@ -134,7 +134,7 @@ function TypeRow({ category }: { category: TripCategory }) {
             aria-invalid={!!error}
             maxLength={40}
             autoFocus
-            className="h-8"
+            className="h-8 max-md:h-10"
           />
           <Button type="submit" size="icon-sm" variant="ghost" aria-label="Save name">
             <Check />

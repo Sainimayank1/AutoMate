@@ -178,3 +178,11 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Sideways-scrolling rows (tabs, filter chips): the swipe is the affordance, not a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -93,7 +93,7 @@ export function Component() {
           <div
             role="group"
             aria-label="Filter vehicles"
-            className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
+            className="no-scrollbar -mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1"
           >
             {[
               ...filters.map((chip) => ({
