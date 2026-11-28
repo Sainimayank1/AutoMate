@@ -10,10 +10,9 @@ import { UsersService } from "@/modules/users/users.service";
 
 import {
   ACCESS_TOKEN_TTL_SECONDS,
-  BROWSER_SESSION_TTL_MS,
   INVALID_CREDENTIALS_MESSAGE,
-  PERSISTENT_SESSION_TTL_MS,
   SESSION_EXPIRED_MESSAGE,
+  SESSION_TTL_MS,
 } from "./auth.constants";
 import type { AccessTokenPayload } from "./auth.types";
 import { PasswordService } from "./password.service";
@@ -32,8 +31,7 @@ export interface IssuedSession {
 /** Refresh tokens are 256-bit random values; only their SHA-256 hash is stored. */
 const newRefreshToken = () => randomBytes(32).toString("base64url");
 const hashToken = (token: string) => createHash("sha256").update(token).digest("base64url");
-const expiryFor = (persistent: boolean) =>
-  new Date(Date.now() + (persistent ? PERSISTENT_SESSION_TTL_MS : BROWSER_SESSION_TTL_MS));
+const sessionExpiry = () => new Date(Date.now() + SESSION_TTL_MS);
 
 @Injectable()
 export class AuthService {
@@ -93,7 +91,7 @@ export class AuthService {
       where: { id: session.id, tokenHash },
       data: {
         tokenHash: hashToken(refreshToken),
-        expiresAt: expiryFor(session.persistent),
+        expiresAt: sessionExpiry(),
         lastUsedAt: new Date(),
       },
     });
@@ -125,7 +123,7 @@ export class AuthService {
           userId: user.id,
           tokenHash: hashToken(refreshToken),
           persistent,
-          expiresAt: expiryFor(persistent),
+          expiresAt: sessionExpiry(),
           userAgent: client.userAgent?.slice(0, 255),
         },
       }),
