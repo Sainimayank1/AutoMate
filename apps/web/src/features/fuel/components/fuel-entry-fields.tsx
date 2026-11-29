@@ -34,7 +34,9 @@ import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
 import { formatDate, formatDistance, formatRegistration } from "@/utils/format";
 
+import type { PumpReading } from "../scan";
 import { type FuelFormValues, toLocalDateTime } from "./fuel-form-model";
+import { FuelScan } from "./fuel-scan";
 import { LocationField } from "./location-field";
 
 type FuelEntryFieldsProps = {
@@ -91,8 +93,25 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
     ...new Set(history.map((entry) => entry.stationName).filter((name) => name !== null)),
   ].slice(0, 12);
 
+  const fill = (name: "odometerKm" | keyof PumpReading, value: string) =>
+    setValue(name, value, { shouldDirty: true, shouldValidate: formState.isSubmitted });
+
   return (
     <div className="flex flex-col gap-5">
+      {!editingId && (
+        <FuelScan
+          lastKm={vehicle.odometerKm}
+          unit={unit}
+          onOdometer={(km) => fill("odometerKm", km)}
+          onPump={(pump) => {
+            // The pump's amount is what was paid: keep it if quantity or price is corrected.
+            totalTyped.current = true;
+            fill("quantity", pump.quantity);
+            fill("pricePerUnit", pump.pricePerUnit);
+            fill("totalAmount", pump.totalAmount);
+          }}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         {vehicles && (
           <FormField
