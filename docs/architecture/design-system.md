@@ -122,7 +122,7 @@ Two self-hosted families (Fontsource). Inter and Manrope are gone; Stitch's font
 - **Disabled:** `opacity-50` and no pointer events. Show the action disabled with a reason rather than hiding it.
 - **Invalid:** inputs style themselves from `aria-invalid`, which `FormField` sets.
 - **Hover:** subtle fills only (`hover:bg-accent`).
-- **Motion:** named transitions (`transition-colors`, `transition`, `transition-transform`), never `transition-all`. `@theme` sets the default to 150ms `cubic-bezier(0.22, 1, 0.36, 1)`.
+- **Motion:** named transitions (`transition-colors`, `transition`, `transition-transform`), never `transition-all`. `@theme` sets the default to 150ms `cubic-bezier(0.22, 1, 0.36, 1)`. The one looping animation is `animate-wiggle` (±0.3° rotation, 0.5s alternate), only on dashboard sections in edit mode and only under `motion-safe:`.
 - **Overlays:** dialogs and sheets dim the page with a solid `bg-black/60`, no backdrop blur.
 
 ## Responsive

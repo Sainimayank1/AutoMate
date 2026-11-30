@@ -23,6 +23,8 @@ const keepPress = (event: SyntheticEvent) => event.stopPropagation();
  * hide it). The whole card drags (see `SortableGrid`); the handle is the keyboard's way in. The
  * section itself stays readable but inert, so arranging never opens a record.
  *
+ * It wiggles very slightly while the dashboard is being arranged, like a home screen.
+ *
  * Deviations from Stitch, for accessibility: the handle, switch and menu are 40px touch targets
  * on phones, and the toolbar sits above the section's own card instead of replacing its header.
  */
@@ -56,6 +58,7 @@ export function EditableSection({
     listeners,
     isDragging,
     isOver,
+    active,
     activeIndex,
     index,
   } = useSortable({ id });
@@ -67,8 +70,13 @@ export function EditableSection({
       role="group"
       aria-labelledby={`dashboard-edit-${id}-title`}
       {...listeners}
+      // Out of step with its neighbours, so the sections don't sway as one.
+      style={{ animationDelay: `-${(position * 190) % 500}ms` }}
       className={cn(
-        "relative flex h-full min-w-0 cursor-grab touch-manipulation flex-col gap-1.5 rounded-2xl border border-dashed border-input p-1.5 select-none [-webkit-touch-callout:none]",
+        "relative flex h-full min-w-0 cursor-grab touch-manipulation flex-col gap-1.5 rounded-2xl border border-dashed border-input p-1.5 transition-opacity select-none [-webkit-touch-callout:none]",
+        // The edit-mode wiggle (±0.3°): still under the pointer or keyboard focus and while
+        // anything is dragged, off with reduced motion.
+        !active && "motion-safe:[&:not(:hover):not(:focus-within)]:animate-wiggle",
         // The original stays put, faded, while its lifted copy moves.
         isDragging && "opacity-40",
       )}

@@ -86,12 +86,15 @@ const screenReaderInstructions = {
 export function SortableGrid({
   ids,
   onDrop,
+  onDragging,
   children,
 }: {
   /** The shown sections, in order. */
   ids: DashboardWidget[];
   /** `id` was dropped where `over` is. */
   onDrop: (id: DashboardWidget, over: DashboardWidget) => void;
+  /** A section was picked up, or put down (dropped or cancelled). */
+  onDragging?: (dragging: boolean) => void;
   children: ReactNode;
 }) {
   const sensors = useSensors(
@@ -99,7 +102,11 @@ export function SortableGrid({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: stepThrough(ids) }),
   );
-  const [active, setActive] = useState<DashboardWidget | null>(null);
+  const [active, setActiveState] = useState<DashboardWidget | null>(null);
+  const setActive = (id: DashboardWidget | null) => {
+    setActiveState(id);
+    onDragging?.(id !== null);
+  };
   // Over its own place at pick-up too: say nothing then, or "Picked up" would be cut off.
   const left = useRef(false);
 

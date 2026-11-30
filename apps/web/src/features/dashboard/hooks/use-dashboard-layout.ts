@@ -1,6 +1,10 @@
-import { type DashboardLayout, DEFAULT_DASHBOARD_LAYOUT } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import {
+  type DashboardLayout,
+  DEFAULT_DASHBOARD_LAYOUT,
+  normalizeDashboardLayout,
+} from "@automate/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 
 import { dashboardService } from "@/features/dashboard/services/dashboard-service";
 
@@ -16,6 +20,8 @@ export function useDashboardLayout() {
     queryKey: layoutKey,
     queryFn: dashboardService.layout,
     staleTime: Infinity,
+    // An API older or newer than this app may list other sections: keep the ones this app has.
+    select: normalizeDashboardLayout,
   });
   return {
     layout: query.data ?? DEFAULT_DASHBOARD_LAYOUT,
@@ -25,37 +31,96 @@ export function useDashboardLayout() {
   };
 }
 
-export function useSaveDashboardLayout() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: dashboardService.saveLayout,
-    onSuccess: (layout) => queryClient.setQueryData(layoutKey, layout),
-    // The edit bar shows the save status, so no toast on top of it.
-    onError: () => {},
-  });
-}
-
 export type SaveStatus = "saved" | "saving" | "error";
 
 /**
  * Edit mode (Stitch "Dashboard — Edit Mode"): the layout being arranged, shown at once, and each
- * change saved to the account as it's made (no Save button). Leaving edit mode keeps what was saved.
+ * change saved to the account as it's made (no Save button). One save at a time: changes made
+ * while one is on its way go together in the next, so saves never overtake each other and the
+ * last change wins. A failed save is kept for Retry; a newer change replaces it.
  */
 export function useLayoutEditor(saved: DashboardLayout) {
-  const save = useSaveDashboardLayout();
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState<DashboardLayout | null>(null);
+  const [status, setStatus] = useState<SaveStatus>("saved");
+  const [leaving, setLeaving] = useState(false);
+  const sending = useRef(false);
+  /** The newest layout not saved yet. */
+  const unsaved = useRef<DashboardLayout | null>(null);
+  /** Done was pressed while saving: leave once it's saved. */
+  const leaveWhenSaved = useRef(false);
+
+  const leave = () => {
+    leaveWhenSaved.current = false;
+    setLeaving(false);
+    setDraft(null);
+  };
+
+  // Keeps going after the page unmounts, so a change made just before leaving still saves.
+  const flush = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    while (unsaved.current) {
+      const layout = unsaved.current;
+      unsaved.current = null;
+      setStatus("saving");
+      try {
+        queryClient.setQueryData(layoutKey, await dashboardService.saveLayout(layout));
+      } catch {
+        if (unsaved.current) continue; // A newer change replaces the one that failed.
+        unsaved.current = layout;
+        sending.current = false;
+        leaveWhenSaved.current = false;
+        setLeaving(false);
+        setStatus("error");
+        return;
+      }
+    }
+    sending.current = false;
+    setStatus("saved");
+    if (leaveWhenSaved.current) leave();
+  };
+
   const change = (next: DashboardLayout) => {
     setDraft(next);
-    save.mutate(next);
+    unsaved.current = next;
+    void flush();
   };
+
+  // Closing the tab while a change is unsaved asks first (the browser's own prompt).
+  const unsafe = draft !== null && status !== "saved";
+  useEffect(() => {
+    if (!unsafe) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsafe]);
+
   return {
     editing: draft !== null,
     /** The layout on screen: the one being arranged while editing. */
     layout: draft ?? saved,
-    start: () => setDraft(saved),
-    stop: () => setDraft(null),
+    status,
+    /** Done was pressed and the last change is still saving. */
+    leaving,
+    start: () => {
+      setStatus("saved");
+      setDraft(saved);
+    },
     change,
-    retry: () => draft && save.mutate(draft),
-    status: (save.isPending ? "saving" : save.isError ? "error" : "saved") as SaveStatus,
+    retry: () => void flush(),
+    /** Done: leaves now, or once the change on its way has saved. Not after a failed save. */
+    done: () => {
+      if (status === "error") return;
+      if (!sending.current) return leave();
+      leaveWhenSaved.current = true;
+      setLeaving(true);
+    },
+    /** Leaves without the unsaved change: back to the layout saved on the account. */
+    discard: () => {
+      unsaved.current = null;
+      setStatus("saved");
+      leave();
+    },
   };
 }

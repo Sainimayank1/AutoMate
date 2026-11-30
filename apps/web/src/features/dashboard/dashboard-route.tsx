@@ -9,7 +9,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Fuel, Gauge, Plus, SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { PageContainer } from "@/components/common/page-container";
@@ -52,6 +52,7 @@ import {
   useLayoutEditor,
 } from "@/features/dashboard/hooks/use-dashboard-layout";
 import { useDashboardPeriod } from "@/features/dashboard/hooks/use-dashboard-period";
+import { useSlideIntoPlace } from "@/features/dashboard/hooks/use-slide-into-place";
 import {
   moveWidget,
   moveWidgetTo,
@@ -99,15 +100,24 @@ export function Component() {
     if (missing) void queryClient.invalidateQueries({ queryKey: vehicleKeys.all });
   }, [missing, queryClient]);
 
+  // Edit mode: every change glides the sections to their new places, and Escape leaves unless a
+  // section is being dragged (then it cancels the drag).
+  const gridRef = useRef<HTMLDivElement>(null);
+  const slide = useSlideIntoPlace(gridRef, shownIds(editor.layout).join());
+  const change = (next: DashboardLayout) => {
+    slide();
+    editor.change(next);
+  };
+  const [dragging, setDragging] = useState(false);
+  // Into edit mode: focus on its title, so screen readers hear where they are. Out: on Customise.
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editor.editing === wasEditing.current) return;
+    wasEditing.current = editor.editing;
+    focusSoon(editor.editing ? "dashboard-edit-title" : "dashboard-customise");
+  }, [editor.editing]);
+
   const retry = () => void overview.refetch();
-  const startEditing = () => {
-    editor.start();
-    focusSoon("dashboard-edit-title");
-  };
-  const stopEditing = () => {
-    editor.stop();
-    focusSoon("dashboard-customise");
-  };
 
   if (garage.isPending) return <DashboardSkeleton />;
   if (garage.isError && !garage.data) {
@@ -129,9 +139,12 @@ export function Component() {
       {editor.editing ? (
         <EditBar
           status={editor.status}
+          leaving={editor.leaving}
+          escapeLeaves={!dragging}
           onRetry={editor.retry}
-          onReset={() => editor.change(DEFAULT_DASHBOARD_LAYOUT)}
-          onDone={stopEditing}
+          onReset={() => change(DEFAULT_DASHBOARD_LAYOUT)}
+          onDone={editor.done}
+          onDiscard={editor.discard}
         />
       ) : (
         <DashboardTitle>
@@ -150,7 +163,7 @@ export function Component() {
               className="max-md:size-10 max-md:px-0"
               // Until the saved layout has loaded, editing would save the default over it.
               disabled={!saved.loaded || !overview.data}
-              onClick={startEditing}
+              onClick={editor.start}
             >
               <SlidersHorizontal data-icon="inline-start" className="max-md:m-0" />
               <span className="max-md:sr-only">Customise</span>
@@ -198,7 +211,9 @@ export function Component() {
             overview={overview.data}
             layout={editor.layout}
             onRetry={retry}
-            onChange={editor.editing ? editor.change : undefined}
+            gridRef={gridRef}
+            onChange={editor.editing ? change : undefined}
+            onDragging={setDragging}
           />
         </div>
       )}
@@ -215,12 +230,16 @@ function Sections({
   overview,
   layout,
   onRetry,
+  gridRef,
   onChange,
+  onDragging,
 }: {
   overview: DashboardOverview;
   layout: DashboardLayout;
   onRetry: () => void;
+  gridRef: RefObject<HTMLDivElement | null>;
   onChange?: (next: DashboardLayout) => void;
+  onDragging?: (dragging: boolean) => void;
 }) {
   const [announcement, setAnnouncement] = useState("");
   const shown = shownIds(layout);
@@ -302,15 +321,22 @@ function Sections({
       <DropdownMenuLabel>Key figures to show</DropdownMenuLabel>
       {METRICS.map((metric) => {
         const checked = layout.metrics.includes(metric);
+        // The last one can't go (the strip needs a figure). aria-disabled, not disabled: it stays
+        // reachable by keyboard and says why.
+        const last = checked && layout.metrics.length === 1;
         return (
           <DropdownMenuCheckboxItem
             key={metric}
             checked={checked}
-            // The last one can't go: the strip needs a figure.
-            disabled={checked && layout.metrics.length === 1}
+            aria-disabled={last || undefined}
+            className="aria-disabled:opacity-50"
             // Stay open to choose several.
             onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(on) => onChange?.(setMetric(layout, metric, on))}
+            onCheckedChange={(on) =>
+              last
+                ? setAnnouncement("At least one key figure stays on the dashboard.")
+                : onChange?.(setMetric(layout, metric, on))
+            }
           >
             {METRIC_LABELS[metric]}
           </DropdownMenuCheckboxItem>
@@ -320,9 +346,9 @@ function Sections({
   );
 
   const grid = placed.length ? (
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-6">
+    <div ref={gridRef} className="grid gap-4 md:gap-6 lg:grid-cols-6">
       {placed.map((id, index) => (
-        <div key={id} className={cn("min-w-0 *:h-full", spans.get(id))}>
+        <div key={id} data-slide={id} className={cn("min-w-0 *:h-full", spans.get(id))}>
           {onChange ? (
             <EditableSection
               widget={WIDGETS[id]}
@@ -352,7 +378,7 @@ function Sections({
   return (
     <>
       {placed.length ? (
-        <SortableGrid ids={placed} onDrop={drop}>
+        <SortableGrid ids={placed} onDrop={drop} onDragging={onDragging}>
           {grid}
         </SortableGrid>
       ) : (

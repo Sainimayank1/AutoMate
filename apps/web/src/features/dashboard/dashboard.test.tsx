@@ -786,6 +786,10 @@ describe("dashboard", () => {
       "aria-disabled",
       "true",
     );
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Spent" }));
+    expect(
+      await screen.findByText("At least one key figure stays on the dashboard."),
+    ).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     await waitFor(() =>
@@ -985,6 +989,149 @@ describe("dashboard", () => {
     await user.click(within(status).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(status).toHaveTextContent("Saved"));
     expect(attempts).toBe(2);
+  });
+
+  it("saves one change at a time: changes made meanwhile go together, the last one winning", async () => {
+    const puts: DashboardLayout[] = [];
+    let release = () => {};
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+      "PUT /dashboard/layout": (config) => {
+        const body = JSON.parse(config.data as string) as DashboardLayout;
+        puts.push(body);
+        return puts.length > 1
+          ? ok(body)
+          : new Promise<MockReply>((resolve) => (release = () => resolve(ok(body))));
+      },
+    });
+    renderApp("/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Customise" }));
+
+    for (const name of ["Spending", "Driving", "Recent activity"]) {
+      await user.click(screen.getByRole("switch", { name: `Show ${name}` }));
+    }
+    expect(saveStatus()).toHaveTextContent("Saving…");
+    expect(puts).toHaveLength(1);
+    release();
+    await waitFor(() => expect(saveStatus()).toHaveTextContent("Saved"));
+    expect(puts).toHaveLength(2);
+    expect(puts[1]!.widgets.filter((widget) => !widget.visible).map(({ id }) => id)).toEqual([
+      "spending",
+      "driving",
+      "activity",
+    ]);
+  });
+
+  it("waits for a change on its way before leaving, and asks before leaving one that failed", async () => {
+    let attempts = 0;
+    let release = () => {};
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+      "PUT /dashboard/layout": (config) =>
+        ++attempts === 1
+          ? new Promise<MockReply>(
+              (resolve) => (release = () => resolve(ok(JSON.parse(config.data as string)))),
+            )
+          : fail(500, "INTERNAL_ERROR", "Something went wrong"),
+    });
+    renderApp("/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Customise" }));
+
+    await user.click(screen.getByRole("switch", { name: "Show Driving" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("heading", { name: "Arrange your dashboard" })).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Customise" })).toHaveFocus());
+
+    // The next change fails: Done asks first.
+    await user.click(screen.getByRole("button", { name: "Customise" }));
+    await user.click(await screen.findByRole("switch", { name: "Show Spending" }));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent("Couldn't save"));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    const dialog = within(
+      await screen.findByRole("alertdialog", { name: "Leave without your latest change?" }),
+    );
+    await user.click(dialog.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByRole("heading", { name: "Arrange your dashboard" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Leave without saving",
+      }),
+    );
+    // Back to the layout saved on the account: Spending shown, Driving hidden.
+    expect(await screen.findByText("Monthly spending")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Driving" })).not.toBeInTheDocument();
+  });
+
+  it("leaves edit mode with Escape, once an open menu has closed", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+    });
+    renderApp("/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Customise" }));
+
+    await user.click(screen.getByRole("button", { name: "More options for Spending" }));
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Arrange your dashboard" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Customise" })).toHaveFocus());
+  });
+
+  it("wiggles the sections very slightly while arranging, and fades a section in when shown", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+      "PUT /dashboard/layout": (config) => ok(JSON.parse(config.data as string)),
+    });
+    renderApp("/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Customise" }));
+
+    const groups = screen.getAllByRole("group");
+    // motion-safe: still with reduced motion; staggered so they don't sway together.
+    expect(groups[0]!.className).toMatch(/motion-safe:.*animate-wiggle/);
+    expect(groups[0]!.style.animationDelay).not.toBe(groups[1]!.style.animationDelay);
+
+    await user.click(screen.getByRole("switch", { name: "Show Spending" }));
+    const animate = vi.mocked(Element.prototype.animate);
+    animate.mockClear();
+    await user.click(await screen.findByRole("button", { name: "Show Spending" }));
+    await waitFor(() =>
+      expect(animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], expect.anything()),
+    );
+  });
+
+  it("arranges only the sections this app knows, whatever the saved layout lists", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+      "GET /dashboard/layout": () =>
+        ok({
+          version: 2,
+          widgets: [
+            { id: "weather", visible: true },
+            ...DEFAULT_DASHBOARD_LAYOUT.widgets.filter((widget) => widget.id !== "driving"),
+          ],
+          metrics: ["spent"],
+        }),
+    });
+    renderApp("/dashboard");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Customise" }));
+    expect(screen.getAllByRole("group")).toHaveLength(8);
+    expect(screen.getByRole("switch", { name: "Show Driving" })).toBeInTheDocument();
   });
 
   it("keeps Customise off when the saved layout can't load, and shows the default", async () => {
