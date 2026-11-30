@@ -198,6 +198,8 @@ model Vehicle {
   components           VehicleComponent[]
   inspections          Inspection[]
   trips                Trip[]
+  /// Its photo (one; a new one replaces it).
+  attachments          Attachment[]
 
   @@unique([userId, registrationNumber])
   @@index([userId, archivedAt])
@@ -1189,6 +1191,8 @@ model Attachment {
   serviceRecordId String?   @map("service_record_id") @db.Uuid
   componentId     String?   @map("component_id") @db.Uuid
   inspectionId    String?   @map("inspection_id") @db.Uuid
+  /// A vehicle's file is its photo.
+  vehicleId       String?   @map("vehicle_id") @db.Uuid
   /// users/<userId>/<uuid>: server-made; the client's file name is metadata only.
   key             String    @unique
   fileName        String    @map("file_name")
@@ -1205,11 +1209,13 @@ model Attachment {
   serviceRecord ServiceRecord?    @relation(fields: [serviceRecordId], references: [id], onDelete: Cascade)
   component     VehicleComponent? @relation(fields: [componentId], references: [id], onDelete: Cascade)
   inspection    Inspection?       @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  vehicle       Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
 
   @@index([expenseId])
   @@index([serviceRecordId])
   @@index([componentId])
   @@index([inspectionId])
+  @@index([vehicleId])
   @@index([confirmedAt, createdAt])
   @@map("attachments")
 }

@@ -44,6 +44,17 @@ export const VEHICLE_SCHEMA: Schema = {
     warrantyKmLimit: int(100000),
     notes: text(),
     profileCompletion: { type: "integer", minimum: 0, maximum: 100, example: 92 },
+    photo: {
+      type: "object",
+      nullable: true,
+      description:
+        "Its photo (upload with POST /attachments/uploads, owner `vehicle`): links valid for an hour",
+      properties: {
+        id: { type: "string", format: "uuid" },
+        url: { type: "string", format: "uri" },
+        thumbnailUrl: { type: "string", format: "uri" },
+      },
+    },
     archivedAt: { type: "string", format: "date-time", nullable: true },
     createdAt: { type: "string", format: "date-time" },
     updatedAt: { type: "string", format: "date-time" },

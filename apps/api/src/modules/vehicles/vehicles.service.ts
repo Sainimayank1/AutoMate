@@ -4,24 +4,35 @@ import {
   type UpdateVehicleValues,
   type Vehicle,
   type VehicleListQuery,
+  type VehiclePhoto,
 } from "@automate/shared";
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
-import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
+import type {
+  Attachment as AttachmentRow,
+  Prisma,
+  Vehicle as VehicleRow,
+} from "@/generated/prisma/client";
+import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 
 import { OdometerHistoryService } from "./odometer-history.service";
 import { toVehicle, toVehicleData } from "./vehicles.mapper";
 
 const NOT_FOUND = "Vehicle not found";
+/** Photo links last an hour: lists are refetched long before that. */
+const PHOTO_LINK_SECONDS = 60 * 60;
 
 /** Owns the `vehicles` table. Every query is scoped by `userId`; other users' vehicles are 404. */
 @Injectable()
 export class VehiclesService {
+  private readonly logger = new Logger(VehiclesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly history: OdometerHistoryService,
+    @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
   /** Vehicles in use (default) or archived ones, oldest first so pages stay stable. */
@@ -35,11 +46,11 @@ export class VehiclesService {
         ...pageArgs(page),
       }),
     ]);
-    return new Paginated(rows.map(toVehicle), pageMeta(page, total));
+    return new Paginated(await this.withPhotos(rows), pageMeta(page, total));
   }
 
   async get(userId: string, id: string): Promise<Vehicle> {
-    return toVehicle(await this.findOwned(userId, id));
+    return this.withPhoto(await this.findOwned(userId, id));
   }
 
   async create(userId: string, input: CreateVehicleValues): Promise<Vehicle> {
@@ -47,7 +58,7 @@ export class VehiclesService {
     const row = await this.prisma.vehicle.create({
       data: { ...(toVehicleData(input) as Prisma.VehicleUncheckedCreateInput), userId },
     });
-    return toVehicle(row);
+    return toVehicle(row); // a new vehicle has no photo yet
   }
 
   async update(userId: string, id: string, input: UpdateVehicleValues): Promise<Vehicle> {
@@ -56,21 +67,21 @@ export class VehiclesService {
       await this.assertRegistrationFree(userId, input.registrationNumber, id);
     }
     const row = await this.prisma.vehicle.update({ where: { id }, data: toVehicleData(input) });
-    return toVehicle(row);
+    return this.withPhoto(row);
   }
 
   /** Hides the vehicle from the switcher and lists; every record is kept. Idempotent. */
   async archive(userId: string, id: string): Promise<Vehicle> {
     const current = await this.findOwned(userId, id);
-    if (current.archivedAt) return toVehicle(current);
-    return toVehicle(
+    if (current.archivedAt) return this.withPhoto(current);
+    return this.withPhoto(
       await this.prisma.vehicle.update({ where: { id }, data: { archivedAt: new Date() } }),
     );
   }
 
   async restore(userId: string, id: string): Promise<Vehicle> {
     await this.findOwned(userId, id);
-    return toVehicle(
+    return this.withPhoto(
       await this.prisma.vehicle.update({ where: { id }, data: { archivedAt: null } }),
     );
   }
@@ -79,6 +90,44 @@ export class VehiclesService {
   async remove(userId: string, id: string): Promise<void> {
     const { count } = await this.prisma.vehicle.deleteMany({ where: { id, userId } });
     if (count === 0) throw new NotFoundException(NOT_FOUND);
+  }
+
+  private async withPhoto(row: VehicleRow): Promise<Vehicle> {
+    return (await this.withPhotos([row]))[0]!;
+  }
+
+  /** The vehicles with their photos (the newest confirmed one each), in one query. */
+  private async withPhotos(rows: VehicleRow[]): Promise<Vehicle[]> {
+    const files = rows.length
+      ? await this.prisma.attachment.findMany({
+          where: { vehicleId: { in: rows.map((row) => row.id) }, confirmedAt: { not: null } },
+          orderBy: { createdAt: "desc" },
+        })
+      : [];
+    const photos = new Map<string, AttachmentRow>();
+    for (const file of files) if (!photos.has(file.vehicleId!)) photos.set(file.vehicleId!, file);
+    return Promise.all(
+      rows.map(async (row) => toVehicle(row, await this.photo(photos.get(row.id)))),
+    );
+  }
+
+  /** Links to the photo and its preview; none when storage can't sign them (no bucket set up). */
+  private async photo(file: AttachmentRow | undefined): Promise<VehiclePhoto | null> {
+    if (!file) return null;
+    try {
+      const [url, thumbnailUrl] = await Promise.all([
+        this.storage.createDownloadUrl(file.key, PHOTO_LINK_SECONDS, file.fileName),
+        this.storage.createDownloadUrl(
+          file.thumbKey ?? file.key,
+          PHOTO_LINK_SECONDS,
+          file.fileName,
+        ),
+      ]);
+      return { id: file.id, url, thumbnailUrl };
+    } catch (error) {
+      this.logger.warn(`No photo link for vehicle ${file.vehicleId}: ${String(error)}`);
+      return null;
+    }
   }
 
   /** The user's vehicle row, or 404. Also used by modules that record against a vehicle. */

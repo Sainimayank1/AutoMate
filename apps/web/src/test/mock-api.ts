@@ -124,6 +124,7 @@ export const testVehicle = (overrides: Partial<Vehicle> = {}): Vehicle => ({
   warrantyKmLimit: null,
   notes: null,
   profileCompletion: 63,
+  photo: null,
   archivedAt: null,
   createdAt: "2026-11-27T05:00:00.000Z",
   updatedAt: "2026-11-27T05:00:00.000Z",

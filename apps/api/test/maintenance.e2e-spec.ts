@@ -41,6 +41,9 @@ describe("Maintenance (e2e)", () => {
   let priya: string;
   const keyed = new Map<string, string>();
   const today = istToday(new Date());
+  // The rolling 12 months run from the day after the same day a year ago to today: 13 calendar
+  // months (both ends partial), or 12 on a month's last day (the window then starts on the 1st).
+  const calendarMonths = addDays(today, 1).endsWith("-01") ? 12 : 13;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -251,8 +254,7 @@ describe("Maintenance (e2e)", () => {
     const empty = dataOf<MaintenanceOverview>(await as(arjun).get(overviewUrl).expect(200));
     expect(empty).toMatchObject({ state: "INCOMPLETE", overdue: [], next: null });
     expect(empty.spend.total).toBe("0.00");
-    // 12 rolling months touch 13 calendar months (both ends partial).
-    expect(empty.spend.months).toHaveLength(13);
+    expect(empty.spend.months).toHaveLength(calendarMonths);
 
     await as(arjun).post(schedules(car.id), oil()).expect(201);
     await as(arjun)
@@ -502,8 +504,8 @@ describe("Maintenance (e2e)", () => {
         repairVisits: 1,
         averagePerService: "6850.00",
       });
-      // Today back to the same day a year ago: 13 calendar months, as on the Overview.
-      expect(analytics.months).toHaveLength(13);
+      // The same 12 rolling months as on the Overview.
+      expect(analytics.months).toHaveLength(calendarMonths);
       expect(analytics.frequency).toEqual({ averageDays: 30, averageKm: 1000, intervals: 1 });
       expect(analytics.categories.map((row) => row.percent).reduce((a, b) => a + b, 0)).toBe(100);
       expect(analytics.insights).toContain(

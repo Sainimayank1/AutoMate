@@ -99,9 +99,9 @@ describe("Attachments (e2e)", () => {
   });
   const dataOf = <T>(res: request.Response) => (res.body as ApiSuccessResponse<T>).data;
 
-  async function expense(token: string) {
+  async function vehicle(token: string) {
     const plate = `HR${Math.floor(10 + Math.random() * 89)}EV${Math.floor(1000 + Math.random() * 9000)}`;
-    const car = dataOf<Vehicle>(
+    return dataOf<Vehicle>(
       await as(token)
         .post("/api/v1/vehicles", {
           make: "Maruti Suzuki",
@@ -116,6 +116,10 @@ describe("Attachments (e2e)", () => {
         })
         .expect(201),
     );
+  }
+
+  async function expense(token: string) {
+    const car = await vehicle(token);
     return dataOf<Expense>(
       await as(token)
         .post("/api/v1/expenses", {
@@ -134,11 +138,12 @@ describe("Attachments (e2e)", () => {
     token: string,
     ownerId: string,
     file = { bytes: PNG, contentType: "image/png", fileName: "receipt.png" },
+    owner = "expense",
   ) {
     const slot = dataOf<UploadSlot>(
       await as(token)
         .post("/api/v1/attachments/uploads", {
-          owner: "expense",
+          owner,
           ownerId,
           fileName: file.fileName,
           contentType: file.contentType,
@@ -179,6 +184,69 @@ describe("Attachments (e2e)", () => {
     await as(token).delete(`/api/v1/attachments/${receipt.id}`).expect(204);
     expect(await exists(stored(row.key))).toBe(false);
     await as(token).get(`/api/v1/attachments/${receipt.id}/link`).expect(404);
+  });
+
+  it("keeps one photo on a vehicle: linked on the vehicle, replaced by the next, gone with it", async () => {
+    const token = await signUp();
+    const car = await vehicle(token);
+    const shot = (background: string, format: "jpeg" | "png") =>
+      sharp({ create: { width: 800, height: 600, channels: 3, background } })
+        [format]()
+        .toBuffer();
+    const photo = (bytes: typeof PNG, contentType: string, fileName: string) =>
+      upload(token, car.id, { bytes, contentType, fileName }, "vehicle").then(({ confirm }) =>
+        confirm().expect(200),
+      );
+
+    const first = dataOf<Attachment>(
+      await photo(await shot("#33669a", "jpeg"), "image/jpeg", "victoris.jpg"),
+    );
+    const shown = dataOf<Vehicle>(await as(token).get(`/api/v1/vehicles/${car.id}`).expect(200));
+    expect(shown.photo).toMatchObject({ id: first.id });
+    expect(shown.photo!.url).toContain("/storage/local/");
+    expect(shown.photo!.thumbnailUrl).not.toBe(shown.photo!.url);
+    const garage = dataOf<Vehicle[]>(await as(token).get("/api/v1/vehicles").expect(200));
+    expect(garage.find((item) => item.id === car.id)?.photo?.id).toBe(first.id);
+
+    // The next photo replaces it, stored file and all.
+    const firstRow = await prisma.attachment.findUniqueOrThrow({ where: { id: first.id } });
+    const second = dataOf<Attachment>(
+      await photo(await shot("#9a3366", "png"), "image/png", "victoris.png"),
+    );
+    expect(await prisma.attachment.findUnique({ where: { id: first.id } })).toBeNull();
+    expect(await exists(stored(firstRow.key))).toBe(false);
+    expect(
+      dataOf<Vehicle>(await as(token).get(`/api/v1/vehicles/${car.id}`).expect(200)).photo?.id,
+    ).toBe(second.id);
+
+    // Only a photo browsers can show, and only on your own vehicle.
+    const pdf = await as(token)
+      .post("/api/v1/attachments/uploads", {
+        owner: "vehicle",
+        ownerId: car.id,
+        fileName: "rc.pdf",
+        contentType: "application/pdf",
+        size: 1000,
+      })
+      .expect(400);
+    expect((pdf.body as ApiErrorResponse).error.details[0]).toMatchObject({
+      field: "contentType",
+    });
+    await as(await signUp())
+      .post("/api/v1/attachments/uploads", {
+        owner: "vehicle",
+        ownerId: car.id,
+        fileName: "car.jpg",
+        contentType: "image/jpeg",
+        size: 1000,
+      })
+      .expect(404);
+
+    // Deleting the vehicle deletes its photo; the sweep removes the stored file.
+    const secondRow = await prisma.attachment.findUniqueOrThrow({ where: { id: second.id } });
+    await as(token).delete(`/api/v1/vehicles/${car.id}`).expect(204);
+    expect(await prisma.attachment.findUnique({ where: { id: second.id } })).toBeNull();
+    expect(await prisma.storageOrphan.findUnique({ where: { key: secondRow.key } })).not.toBeNull();
   });
 
   it("keeps a small WebP preview of a photo, linked with ?size=thumb and removed with it", async () => {
@@ -268,15 +336,17 @@ describe("Attachments (e2e)", () => {
     const left = await prisma.attachment.findUniqueOrThrow({
       where: { id: abandoned.slot.fileId },
     });
-    const swept = await sweep.run();
-    expect(swept.abandoned).toBeGreaterThanOrEqual(1);
+    // Checked by the end state, not this sweep's counts: test files run side by side on one
+    // database, and another file's background sweep may get there first.
+    await sweep.run();
     expect(await prisma.attachment.findUnique({ where: { id: left.id } })).toBeNull();
     expect(await exists(stored(left.key))).toBe(false);
     expect(await exists(stored(kept.key))).toBe(true);
 
-    // Deleting the expense takes its receipt with it: the trigger queues the object.
+    // Deleting the expense takes its receipt with it: the trigger queues the object (the row is
+    // gone, so only the queue can lead the sweep to the file).
     await as(token).delete(`/api/v1/expenses/${wash.id}`).expect(204);
-    expect(await prisma.storageOrphan.findUnique({ where: { key: kept.key } })).not.toBeNull();
+    expect(await prisma.attachment.findUnique({ where: { id: kept.id } })).toBeNull();
     await sweep.run();
     expect(await exists(stored(kept.key))).toBe(false);
     expect(await prisma.storageOrphan.findUnique({ where: { key: kept.key } })).toBeNull();

@@ -314,7 +314,7 @@ Built from the Stitch screens "Login — Desktop/Mobile" and "Register — Deskt
 - **Layout** (`AuthLayout`):
   - Desktop (`lg+`): a 5/7 split. On the left, a plain brand panel: `bg-card` (no glow), `BrandLogo size="lg"`, a sentence-case `text-sm text-muted-foreground` eyebrow, a headline and three highlights with muted icons. On the right, the form column (`max-w-md`) with the theme switch top-right and a short footer line.
   - Mobile: the form only, with the logo and theme switch on top.
-  - Stitch's panel uses a vehicle photograph; it stays a plain graphite panel until a licensed photo is added to the repo.
+  - Stitch's panel uses a vehicle photograph: the user's own photo when they've added one (from the vehicle details hero), otherwise the plain graphite panel.
 - **Built screens:**
   - **Sign in** (`/login`, titled "Log in"): email, password (reveal toggle), "Keep me signed in on this device" (on by default: a 30-day session; off: ends with the browser session). Wrong credentials show one form-level message ("Incorrect email or password."), never revealing whether the email exists.
   - **Create account** (`/register`): full name, email, password (hint: at least 8 characters with a letter and a number) and a required terms checkbox. A taken email is shown on the email field (registration can't hide it until email verification exists).

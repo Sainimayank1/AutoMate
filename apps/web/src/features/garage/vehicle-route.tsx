@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DeleteVehicleDialog } from "@/features/garage/components/delete-vehicle-dialog";
 import { DetailList } from "@/features/garage/components/detail-list";
+import { VehiclePhotoControl } from "@/features/garage/components/vehicle-photo";
 import {
   PendingTransfer,
   TransferVehicleDialog,
@@ -210,6 +211,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
         <VehicleImage
           make={vehicle.make}
           model={vehicle.model}
+          photo={vehicle.photo}
           className="aspect-video lg:col-span-5 lg:aspect-auto lg:min-h-56"
         >
           {isActive && (
@@ -222,6 +224,9 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
             value={vehicle.registrationNumber}
             className="absolute top-4 right-4 lg:hidden"
           />
+          <div className="absolute right-4 bottom-4">
+            <VehiclePhotoControl vehicle={vehicle} />
+          </div>
         </VehicleImage>
 
         <div className="flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-7">
