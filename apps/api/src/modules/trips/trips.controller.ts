@@ -27,7 +27,7 @@ import {
   ApiEnvelopeResponse,
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
-import { UsesRouting } from "@/common/decorators/uses-routing.decorator";
+import { createsRoute, editsRoute, UsesRouting } from "@/common/decorators/uses-routing.decorator";
 import type { Paginated } from "@/common/pagination/paginated";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
@@ -148,7 +148,7 @@ export class TripsController {
   }
 
   @Post("trips")
-  @UsesRouting()
+  @UsesRouting(createsRoute)
   @ApiOperation({ summary: "Log a trip (a retried client id returns the same trip)" })
   @ApiEnvelopeResponse(TRIP_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -165,7 +165,7 @@ export class TripsController {
   }
 
   @Patch("trips/:id")
-  @UsesRouting()
+  @UsesRouting(editsRoute)
   @ApiOperation({ summary: "Change a trip (merged and re-checked whole)" })
   @ApiEnvelopeResponse(TRIP_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
