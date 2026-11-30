@@ -17,7 +17,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
@@ -284,6 +284,10 @@ beforeEach(() => {
   useSessionStore.getState().setSession({ user: testUser, accessToken: "t" });
   useActiveVehicleStore.setState({ activeVehicleId: null });
 });
+
+/** Edit mode's save status (the drag and drop has its own live region too). */
+const saveStatus = () =>
+  within(screen.getByRole("region", { name: "Arrange your dashboard" })).getByRole("status");
 
 describe("dashboard", () => {
   it("invites the first vehicle", async () => {
@@ -750,7 +754,7 @@ describe("dashboard", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Arrange your dashboard" })).toHaveFocus(),
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+    expect(saveStatus()).toHaveTextContent("Saved");
     expect(screen.getByText("Your vehicle and its status always stay at the top.")).toBeVisible();
 
     // Hiding a section moves focus to its Show button, to undo.
@@ -800,7 +804,7 @@ describe("dashboard", () => {
         metrics: ["spent"],
       }),
     );
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved"));
+    await waitFor(() => expect(saveStatus()).toHaveTextContent("Saved"));
 
     await user.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Customise" })).toHaveFocus());
@@ -839,6 +843,86 @@ describe("dashboard", () => {
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-labelledby"));
     expect(groups.indexOf("dashboard-edit-metrics-title")).toBe(1);
+  });
+
+  it("moves a section with the keyboard: pick it up, arrow to its place, drop it", async () => {
+    const saves: DashboardLayout[] = [];
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () => ok(overview()),
+      "PUT /dashboard/layout": (config) => {
+        saves.push(JSON.parse(config.data as string) as DashboardLayout);
+        return ok(saves.at(-1));
+      },
+    });
+    // jsdom has no layout: stack the sections 200px apart so the drag can measure them.
+    const box = (top: number, left: number, width: number, height: number) =>
+      ({
+        top,
+        left,
+        width,
+        height,
+        x: left,
+        y: top,
+        right: left + width,
+        bottom: top + height,
+      }) as DOMRect;
+    const measure = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const sections = [
+          ...document.querySelectorAll('[role="group"][aria-labelledby^="dashboard-edit-"]'),
+        ];
+        const index = sections.indexOf(this);
+        if (index >= 0) return box(index * 200, 0, 800, 180);
+        if (this instanceof HTMLElement && this.style.position === "fixed") {
+          return box(parseFloat(this.style.top) || 0, parseFloat(this.style.left) || 0, 288, 64);
+        }
+        return box(0, 0, 0, 0);
+      });
+    try {
+      renderApp("/dashboard");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Customise" }));
+
+      screen.getByRole("button", { name: "Move Key figures" }).focus();
+      await user.keyboard(" ");
+      expect(
+        await screen.findByText("Picked up Key figures, position 1 of 8."),
+      ).toBeInTheDocument();
+      // Left and right only move between cards sharing a row: here every section has its own.
+      await user.keyboard("{ArrowRight}");
+      expect(screen.getByText("Picked up Key figures, position 1 of 8.")).toBeInTheDocument();
+      await user.keyboard("{ArrowDown}");
+      expect(
+        await screen.findByText("Key figures will go to position 2 of 8."),
+      ).toBeInTheDocument();
+      await user.keyboard(" ");
+      expect(await screen.findByText("Key figures moved to position 2 of 8.")).toBeInTheDocument();
+
+      await waitFor(() =>
+        expect(
+          saves
+            .at(-1)
+            ?.widgets.slice(0, 2)
+            .map((widget) => widget.id),
+        ).toEqual(["insights", "metrics"]),
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Move Key figures" })).toHaveFocus(),
+      );
+
+      // Escape puts it back.
+      await user.keyboard(" ");
+      await user.keyboard("{ArrowDown}");
+      await user.keyboard("{Escape}");
+      expect(
+        await screen.findByText("Move cancelled. Key figures is back at position 2 of 8."),
+      ).toBeInTheDocument();
+      expect(saves).toHaveLength(1);
+    } finally {
+      measure.mockRestore();
+    }
   });
 
   it("asks before resetting the layout, then shows every section in the original order", async () => {
@@ -896,7 +980,7 @@ describe("dashboard", () => {
     await user.click(await screen.findByRole("button", { name: "Customise" }));
     await user.click(screen.getByRole("switch", { name: "Show Driving" }));
 
-    const status = screen.getByRole("status");
+    const status = saveStatus();
     await waitFor(() => expect(status).toHaveTextContent("Couldn't save"));
     await user.click(within(status).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(status).toHaveTextContent("Saved"));

@@ -90,8 +90,12 @@ export const WIDGETS: Record<DashboardWidget, WidgetDefinition> = {
 /** Element ids of a section's edit controls, so focus can follow a move, hide or show. */
 export const editMenuId = (id: string) => `dashboard-edit-${id}-menu`;
 export const showButtonId = (id: string) => `dashboard-show-${id}`;
+export const dragHandleId = (id: string) => `dashboard-edit-${id}-handle`;
 
-const SPAN = { 1: "lg:col-span-6", 2: "lg:col-span-3", 3: "lg:col-span-2" } as const;
+/** A section alone in its row. */
+export const FULL_ROW = "lg:col-span-6";
+
+const SPAN = { 1: FULL_ROW, 2: "lg:col-span-3", 3: "lg:col-span-2" } as const;
 
 /**
  * The grid column class of each shown section in a 6-column grid: a full section takes the row;

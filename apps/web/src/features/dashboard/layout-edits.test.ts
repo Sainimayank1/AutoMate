@@ -1,7 +1,7 @@
 import { DEFAULT_DASHBOARD_LAYOUT } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
-import { moveWidget, setMetric, setWidgetVisible, shownIds } from "./layout-edits";
+import { moveWidget, moveWidgetTo, setMetric, setWidgetVisible, shownIds } from "./layout-edits";
 import { gridSpans } from "./widgets";
 
 const ids = (layout: typeof DEFAULT_DASHBOARD_LAYOUT) => layout.widgets.map((widget) => widget.id);
@@ -26,6 +26,24 @@ describe("dashboard layout edits", () => {
   it("leaves the layout alone at either end", () => {
     expect(moveWidget(DEFAULT_DASHBOARD_LAYOUT, "metrics", -1)).toBe(DEFAULT_DASHBOARD_LAYOUT);
     expect(moveWidget(DEFAULT_DASHBOARD_LAYOUT, "activity", 1)).toBe(DEFAULT_DASHBOARD_LAYOUT);
+  });
+
+  it("drops a section after the one it's over when moving down, before it when moving up", () => {
+    const hidden = setWidgetVisible(DEFAULT_DASHBOARD_LAYOUT, "fuel", false);
+    const down = moveWidgetTo(hidden, "insights", "maintenance");
+    expect(ids(down)).toEqual([
+      "metrics",
+      "spending",
+      "fuel",
+      "maintenance",
+      "insights",
+      "expiries",
+      "driving",
+      "activity",
+    ]);
+    const up = moveWidgetTo(down, "activity", "spending");
+    expect(shownIds(up).slice(0, 3)).toEqual(["metrics", "activity", "spending"]);
+    expect(moveWidgetTo(hidden, "spending", "spending")).toBe(hidden);
   });
 
   it("keeps key figures in their fixed order and never empty", () => {

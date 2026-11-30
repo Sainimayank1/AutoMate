@@ -41,6 +41,7 @@ import { MetricStrip } from "@/features/dashboard/components/metric-strip";
 import { RecentActivity } from "@/features/dashboard/components/recent-activity";
 import { SectionState } from "@/features/dashboard/components/section-state";
 import { SmartInsights } from "@/features/dashboard/components/smart-insights";
+import { SortableGrid } from "@/features/dashboard/components/sortable-grid";
 import { SpendingSection } from "@/features/dashboard/components/spending-section";
 import { StatusPanel } from "@/features/dashboard/components/status-panel";
 import { VehicleHero } from "@/features/dashboard/components/vehicle-hero";
@@ -53,11 +54,19 @@ import {
 import { useDashboardPeriod } from "@/features/dashboard/hooks/use-dashboard-period";
 import {
   moveWidget,
+  moveWidgetTo,
   setMetric,
   setWidgetVisible,
   shownIds,
 } from "@/features/dashboard/layout-edits";
-import { editMenuId, gridSpans, showButtonId, WIDGETS } from "@/features/dashboard/widgets";
+import {
+  dragHandleId,
+  editMenuId,
+  FULL_ROW,
+  gridSpans,
+  showButtonId,
+  WIDGETS,
+} from "@/features/dashboard/widgets";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { formatDateRange } from "@/utils/format";
@@ -276,6 +285,11 @@ function Sections({
     );
     focusSoon(editMenuId(id));
   };
+  // A drop is announced by the drag and drop itself; React moves the section, so focus goes back.
+  const drop = (id: DashboardWidget, over: DashboardWidget) => {
+    onChange?.(moveWidgetTo(layout, id, over));
+    focusSoon(dragHandleId(id));
+  };
   const setVisible = (id: DashboardWidget, visible: boolean) => {
     onChange?.(setWidgetVisible(layout, id, visible));
     setAnnouncement(`${WIDGETS[id].label} ${visible ? "shown" : "hidden"}`);
@@ -314,6 +328,7 @@ function Sections({
               widget={WIDGETS[id]}
               position={index + 1}
               count={placed.length}
+              inRow={spans.get(id) !== FULL_ROW}
               onMove={(by) => move(id, by)}
               onHide={() => setVisible(id, false)}
               menu={id === DashboardWidget.METRICS ? metricsMenu : undefined}
@@ -336,7 +351,13 @@ function Sections({
   if (!onChange) return grid;
   return (
     <>
-      {grid}
+      {placed.length ? (
+        <SortableGrid ids={placed} onDrop={drop}>
+          {grid}
+        </SortableGrid>
+      ) : (
+        grid
+      )}
       <HiddenWidgets
         hidden={layout.widgets.filter((widget) => !widget.visible).map(({ id }) => WIDGETS[id])}
         onShow={(id) => setVisible(id, true)}

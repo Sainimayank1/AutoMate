@@ -3,22 +3,34 @@ import { type DashboardLayout, DashboardMetric, type DashboardWidget } from "@au
 const METRICS = Object.values(DashboardMetric);
 
 /**
- * Moves a shown section one place among the shown ones (hidden sections keep their spot in the
- * order, so showing one again puts it back where it was). Returns the layout unchanged at an end.
+ * Puts a section where another one is, as a drop does: after it when moving down, before it when
+ * moving up. Hidden sections keep their place in the order, so showing one puts it back where it
+ * was. Returns the layout unchanged when there's nothing to move.
  */
+export function moveWidgetTo(
+  layout: DashboardLayout,
+  id: DashboardWidget,
+  over: DashboardWidget,
+): DashboardLayout {
+  const widgets = [...layout.widgets];
+  const from = widgets.findIndex((widget) => widget.id === id);
+  const to = widgets.findIndex((widget) => widget.id === over);
+  if (from < 0 || to < 0 || from === to) return layout;
+  const [moved] = widgets.splice(from, 1);
+  widgets.splice(to, 0, moved!);
+  return { ...layout, widgets };
+}
+
+/** Moves a shown section one place among the shown ones (the menu's Move up / Move down). */
 export function moveWidget(
   layout: DashboardLayout,
   id: DashboardWidget,
   by: -1 | 1,
 ): DashboardLayout {
-  const widgets = [...layout.widgets];
-  const from = widgets.findIndex((widget) => widget.id === id);
-  let to = from + by;
-  while (to >= 0 && to < widgets.length && !widgets[to]!.visible) to += by;
-  if (from < 0 || to < 0 || to >= widgets.length) return layout;
-  const [moved] = widgets.splice(from, 1);
-  widgets.splice(to, 0, moved!);
-  return { ...layout, widgets };
+  const shown = shownIds(layout);
+  const at = shown.indexOf(id);
+  const over = at < 0 ? undefined : shown[at + by];
+  return over ? moveWidgetTo(layout, id, over) : layout;
 }
 
 export function setWidgetVisible(

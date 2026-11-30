@@ -44,7 +44,7 @@ export function EditBar({
           Arrange your dashboard
         </h1>
         <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
-          Switch a section off to hide it, or use its menu to move it.
+          Drag a section to move it. Switch it off to hide it.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
