@@ -339,22 +339,33 @@ const WIDGETS = Object.values(DashboardWidget);
 const METRICS = Object.values(DashboardMetric);
 const distinct = (values: string[]) => new Set(values).size === values.length;
 
-/** The whole layout: every section once, in order, and at least one key figure. */
+/** Bumped when the stored layout's shape changes; `normalizeDashboardLayout` upgrades older ones. */
+export const DASHBOARD_LAYOUT_VERSION = 1;
+
+/** A layout as stored and returned: every section once, in order, and at least one key figure. */
+export type DashboardLayout = {
+  version: number;
+  widgets: { id: DashboardWidget; visible: boolean }[];
+  metrics: DashboardMetric[];
+};
+
+/**
+ * `PUT /dashboard/layout`. Tolerant on purpose: a browser tab opened before a release may not know
+ * a new section, or still send a removed one, so unknown ids are dropped and missing sections are
+ * added back by `normalizeDashboardLayout` instead of failing the save.
+ */
 export const dashboardLayoutSchema = z.object({
+  version: z.number().int().positive().max(1000).optional(),
   widgets: z
-    .array(z.object({ id: z.enum(DashboardWidget), visible: z.boolean() }))
-    .refine(
-      (widgets) => widgets.length === WIDGETS.length && distinct(widgets.map((w) => w.id)),
-      "List every section once",
-    ),
-  metrics: z
-    .array(z.enum(DashboardMetric))
-    .min(1, "Choose at least one key figure")
-    .refine(distinct, "Choose each key figure once"),
+    .array(z.object({ id: z.string().min(1).max(40), visible: z.boolean() }))
+    .min(1, "List the sections")
+    .max(50),
+  metrics: z.array(z.string().min(1).max(40)).min(1, "Choose at least one key figure").max(50),
 });
-export type DashboardLayout = z.output<typeof dashboardLayoutSchema>;
+export type DashboardLayoutValues = z.output<typeof dashboardLayoutSchema>;
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
+  version: DASHBOARD_LAYOUT_VERSION,
   widgets: WIDGETS.map((id) => ({ id, visible: true })),
   metrics: METRICS,
 };
@@ -365,9 +376,10 @@ const isMetric = (value: unknown): value is DashboardMetric =>
   (METRICS as unknown[]).includes(value);
 
 /**
- * A saved layout made current: sections that no longer exist are dropped, and new ones are added,
- * shown, where the default has them (after the section they follow); key figures keep their fixed
- * order, and none chosen means all.
+ * A saved or submitted layout made current: sections that no longer exist are dropped, duplicates
+ * keep their first place, and new ones are added, shown, where the default has them (after the
+ * section they follow), so a user's order is never reset; key figures keep their fixed order, and
+ * none chosen means all. Always returns the current `DASHBOARD_LAYOUT_VERSION`.
  */
 export function normalizeDashboardLayout(saved: unknown): DashboardLayout {
   const value = (saved ?? {}) as { widgets?: unknown; metrics?: unknown };
@@ -385,6 +397,7 @@ export function normalizeDashboardLayout(saved: unknown): DashboardLayout {
   });
   const chosen = Array.isArray(value.metrics) ? value.metrics.filter(isMetric) : [];
   return {
+    version: DASHBOARD_LAYOUT_VERSION,
     widgets,
     metrics: chosen.length ? METRICS.filter((metric) => chosen.includes(metric)) : METRICS,
   };

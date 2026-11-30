@@ -2,7 +2,7 @@ import type { Vehicle, VehicleTransfer } from "@automate/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
@@ -200,6 +200,83 @@ describe("vehicle details", () => {
     // "Add" opens the edit page on that exact field, focused.
     await user.click(screen.getByRole("link", { name: "Add engine oil" }));
     expect(await screen.findByLabelText("Engine oil (optional)")).toHaveFocus();
+  });
+
+  it("adds a photo, shows it on the vehicle and in the switcher, and removes it", async () => {
+    const photo = {
+      id: "0190d4a2-0000-7000-8000-0000000f0001",
+      url: "http://storage.test/get/victoris.png",
+      thumbnailUrl: "http://storage.test/get/victoris-thumb.webp",
+    };
+    let current: Vehicle = victoris;
+    const put = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    const calls = api({
+      "GET /vehicles": () => okPage([current]),
+      [`GET /vehicles/${victoris.id}`]: () => ok(current),
+      "POST /attachments/uploads": () =>
+        ok(
+          {
+            fileId: photo.id,
+            url: "http://storage.test/put/victoris",
+            headers: { "content-type": "image/png" },
+            expiresAt: "",
+          },
+          201,
+        ),
+      [`POST /attachments/uploads/${photo.id}/confirm`]: () => {
+        current = { ...victoris, photo };
+        return ok({ id: photo.id, fileName: "victoris.png", contentType: "image/png", size: 3 });
+      },
+      [`DELETE /attachments/${photo.id}`]: () => {
+        current = victoris;
+        return { status: 204 };
+      },
+    });
+    renderApp(`/garage/${victoris.id}`);
+    const user = userEvent.setup();
+    const name = "Maruti Suzuki Victoris";
+
+    // A file that isn't a photo browsers can show is refused before anything is sent.
+    await userEvent
+      .setup({ applyAccept: false })
+      .upload(
+        await screen.findByLabelText(`Upload a photo of ${name}`),
+        new File(["%PDF"], "rc.pdf", { type: "application/pdf" }),
+      );
+    expect(await screen.findByText("Use a JPEG, PNG or WebP photo.")).toBeInTheDocument();
+    expect(calls.some((call) => call.url === "/attachments/uploads")).toBe(false);
+
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeInTheDocument();
+    await user.upload(
+      screen.getByLabelText(`Upload a photo of ${name}`),
+      new File(["png"], "victoris.png", { type: "image/png" }),
+    );
+    expect(bodyOf(calls.find((call) => call.url === "/attachments/uploads"))).toEqual({
+      owner: "vehicle",
+      ownerId: victoris.id,
+      fileName: "victoris.png",
+      contentType: "image/png",
+      size: 3,
+    });
+    expect(put).toHaveBeenCalledWith(
+      "http://storage.test/put/victoris",
+      expect.objectContaining({ method: "PUT" }),
+    );
+    // The hero shows the photo (named for screen readers); the switcher its small preview.
+    expect(await screen.findByRole("img", { name })).toHaveAttribute("src", photo.url);
+    await waitFor(() =>
+      expect(document.querySelector(`img[src="${photo.thumbnailUrl}"]`)).not.toBeNull(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit photo" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove photo" }));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Remove the photo?" }));
+    await user.click(dialog.getByRole("button", { name: "Remove photo" }));
+    expect(await screen.findByRole("button", { name: "Add photo" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name })).not.toBeInTheDocument();
+    put.mockRestore();
   });
 
   it("deletes only after the registration is typed, then returns to the garage", async () => {

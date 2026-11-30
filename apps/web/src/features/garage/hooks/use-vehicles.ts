@@ -2,6 +2,7 @@ import type { UpdateVehicleValues, Vehicle } from "@automate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { attachmentsService } from "@/features/attachments/services/attachments-service";
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { vehicleName } from "@/features/garage/constants";
 import { vehicleService } from "@/features/garage/services/vehicle-service";
@@ -112,4 +113,33 @@ export function useDeleteVehicle() {
       toast.success(`${vehicleName(vehicle)} deleted.`);
     },
   });
+}
+
+/**
+ * The vehicle's photo (an attachment owned by the vehicle): a new one replaces the old. Every
+ * place the vehicle shows refreshes; failures get the app's error toast.
+ */
+export function useVehiclePhoto(vehicleId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+    ]);
+  return {
+    upload: useMutation({
+      mutationFn: (file: File) => attachmentsService.upload("vehicle", vehicleId, file),
+      onSuccess: async () => {
+        await refresh();
+        toast.success("Photo saved.");
+      },
+    }),
+    remove: useMutation({
+      mutationFn: (photoId: string) => attachmentsService.remove(photoId),
+      onSuccess: async () => {
+        await refresh();
+        toast.success("Photo removed.");
+      },
+    }),
+  };
 }

@@ -39,6 +39,7 @@ export function VehicleHero({ vehicle }: { vehicle: Vehicle }) {
       <VehicleImage
         make={vehicle.make}
         model={vehicle.model}
+        photo={vehicle.photo}
         showLabel={false}
         className="min-h-36 md:col-span-5 md:min-h-56"
       >

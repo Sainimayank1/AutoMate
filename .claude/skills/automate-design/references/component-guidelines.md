@@ -61,7 +61,7 @@ The theme's signature (`components/common/plate-badge.tsx`): the registration se
 
 ### VehicleImage
 
-`components/common/vehicle-image.tsx`. Photos aren't supported yet (they arrive with secure file storage), so it always renders the fallback panel from `brand-identity.md`. Props: `make`, `model`, `variant: "panel" | "thumb"`, `showLabel`, and children for overlays (badges, plate). The thumb is `size-10 rounded-md`.
+`components/common/vehicle-image.tsx`. Pass `photo` (the vehicle's `photo`): it renders the photo `object-cover` (the 400px preview for `thumb`, a `srcset` of preview and full photo for `panel`), and the fallback panel without one or when the link fails, from `brand-identity.md`. Props: `make`, `model`, `variant: "panel" | "thumb"`, `showLabel`, and children for overlays (badges, plate). The thumb is `size-10 rounded-md`.
 
 ### VehicleCard
 

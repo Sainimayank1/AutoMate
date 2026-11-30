@@ -33,6 +33,7 @@ const OWNER_COLUMN = {
   "service-record": "serviceRecordId",
   component: "componentId",
   inspection: "inspectionId",
+  vehicle: "vehicleId",
 } as const satisfies Record<AttachmentOwner, keyof AttachmentRow>;
 
 const toAttachment = (row: AttachmentRow): Attachment => ({
@@ -48,7 +49,8 @@ const toAttachment = (row: AttachmentRow): Attachment => ({
  * Receipts and other files on an expense, a service record, a tracked part or an inspection: the
  * same private-storage flow as documents (announce, PUT straight to storage, confirm by size and
  * magic bytes, short-lived links). A file goes with its record: the delete trigger queues its
- * object for the storage sweep.
+ * object for the storage sweep. A vehicle's file is its photo: only a JPEG, PNG or WebP (the
+ * upload schema), and a new one, once confirmed, replaces the old.
  */
 @Injectable()
 export class AttachmentsService {
@@ -79,9 +81,12 @@ export class AttachmentsService {
   async createUpload(userId: string, values: CreateAttachmentUploadValues): Promise<UploadSlot> {
     const { owner, ownerId } = values;
     await this.assertOwner(userId, owner, ownerId);
-    const count = await this.prisma.attachment.count({
-      where: { userId, [OWNER_COLUMN[owner]]: ownerId, confirmedAt: { not: null } },
-    });
+    const count =
+      owner === "vehicle"
+        ? 0 // a new photo replaces the old one
+        : await this.prisma.attachment.count({
+            where: { userId, [OWNER_COLUMN[owner]]: ownerId, confirmedAt: { not: null } },
+          });
     if (count >= MAX_ATTACHMENTS) {
       throw new BadRequestException(
         fieldError("file", `Up to ${MAX_ATTACHMENTS} files each: remove one first.`),
@@ -136,12 +141,24 @@ export class AttachmentsService {
       );
     }
     const thumbKey = await this.thumbs.make(userId, row.key, row.contentType);
-    return toAttachment(
-      await this.prisma.attachment.update({
-        where: { id: row.id },
-        data: { confirmedAt: new Date(), thumbKey },
-      }),
-    );
+    const confirmed = await this.prisma.attachment.update({
+      where: { id: row.id },
+      data: { confirmedAt: new Date(), thumbKey },
+    });
+    if (row.vehicleId) {
+      // The new photo is in place: the old one goes.
+      const older = await this.prisma.attachment.findMany({
+        where: {
+          userId,
+          vehicleId: row.vehicleId,
+          confirmedAt: { not: null },
+          id: { not: row.id },
+        },
+        select: { id: true },
+      });
+      for (const { id } of older) await this.remove(userId, id);
+    }
+    return toAttachment(confirmed);
   }
 
   /** A link to the file, valid for a few minutes. */
@@ -182,7 +199,9 @@ export class AttachmentsService {
           ? this.prisma.serviceRecord.findFirst({ where, select: { id: true } })
           : owner === "component"
             ? this.prisma.vehicleComponent.findFirst({ where, select: { id: true } })
-            : this.prisma.inspection.findFirst({ where, select: { id: true } });
+            : owner === "vehicle"
+              ? this.prisma.vehicle.findFirst({ where, select: { id: true } })
+              : this.prisma.inspection.findFirst({ where, select: { id: true } });
     if (!(await found)) throw new NotFoundException("Record not found");
   }
 }

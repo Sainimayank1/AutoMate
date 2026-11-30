@@ -45,6 +45,7 @@ export function VehicleCard({
       <VehicleImage
         make={vehicle.make}
         model={vehicle.model}
+        photo={vehicle.photo}
         showLabel={false}
         className={cn("h-44 sm:h-60", isArchived && "opacity-60")}
       >
@@ -63,6 +64,13 @@ export function VehicleCard({
           )}
           <PlateBadge value={vehicle.registrationNumber} />
         </div>
+        {vehicle.photo && (
+          // The design system's photo scrim: the name stays readable on any photo.
+          <div
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-background/90 via-background/40 to-transparent"
+          />
+        )}
         <div className="absolute inset-x-4 bottom-4">
           <h2 className="font-heading text-lg font-medium sm:text-xl">{vehicleName(vehicle)}</h2>
           <p className="text-xs text-muted-foreground">{vehicleSummary(vehicle)}</p>

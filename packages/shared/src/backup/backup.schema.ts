@@ -45,7 +45,11 @@ export interface BackupCategoryRef {
   costClass: CostClass | null;
 }
 
-export type BackupVehicleRow = Omit<CreateVehicleInput, "id"> & { archived: boolean };
+export type BackupVehicleRow = Omit<CreateVehicleInput, "id"> & {
+  archived: boolean;
+  /** The vehicle's photo (none in backups made before photos). */
+  files?: BackupFileRef[];
+};
 
 /**
  * A stored file the backup refers to: `path` names it inside a backup ZIP (`files/…`). A plain
@@ -204,7 +208,15 @@ export interface BackupFileTarget {
   path: string;
   fileName: string;
   contentType: string;
-  kind: "document" | "expense" | "service-record" | "component" | "inspection" | "trip" | "avatar";
+  kind:
+    | "document"
+    | "expense"
+    | "service-record"
+    | "component"
+    | "inspection"
+    | "trip"
+    | "avatar"
+    | "vehicle";
   /** The restored record (null for the profile photo). */
   id: string | null;
   /** A trip receipt's restored cost. */

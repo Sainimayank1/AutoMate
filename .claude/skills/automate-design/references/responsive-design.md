@@ -44,7 +44,7 @@ Breakpoints are Tailwind defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280.
 - **Inputs:** 16 px text (the primitive does `text-base md:text-sm`) to avoid iOS zoom. Use the right `inputMode` (`decimal`, `numeric`, `email`, `tel`), `autoComplete` attributes and `enterKeyHint`.
 - **Safe areas:** the bottom nav and sticky bars get `pb-[env(safe-area-inset-bottom)]`. Full-height layouts use `min-h-dvh`/`h-dvh`, never `100vh`.
 - **Keyboard:** when the keyboard is open, sticky bars sit above it (the Drawer handles this). Hide the bottom nav on form routes.
-- **Images:** serve appropriately sized vehicle photos (`srcset` once R2 storage exists). Use `loading="lazy"` below the fold.
+- **Images:** serve appropriately sized vehicle photos (`VehicleImage` gives a `srcset` of the 400px preview and the full photo). Use `loading="lazy"` below the fold.
 
 ## Preventing horizontal overflow
 

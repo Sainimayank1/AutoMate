@@ -60,7 +60,7 @@ export class GeocodingController {
       },
     },
   })
-  @ApiErrorResponses(400, 401)
+  @ApiErrorResponses(400, 401, 503)
   search(@Body() body: PlaceSearchDto): Promise<PlaceResult[]> {
     return this.geocoding.search(body.query);
   }

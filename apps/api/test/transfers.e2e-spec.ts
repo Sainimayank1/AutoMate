@@ -149,6 +149,26 @@ describe("Vehicle transfers (e2e)", () => {
       .send(PNG)
       .expect(200);
     await as(arjun.token).post(`/api/v1/attachments/uploads/${slot.fileId}/confirm`).expect(200);
+    // And the car's photo.
+    const photoSlot = dataOf<UploadSlot>(
+      await as(arjun.token)
+        .post("/api/v1/attachments/uploads", {
+          owner: "vehicle",
+          ownerId: car.id,
+          fileName: "victoris.png",
+          contentType: "image/png",
+          size: PNG.length,
+        })
+        .expect(201),
+    );
+    await request(app.getHttpServer())
+      .put(new URL(photoSlot.url).pathname)
+      .set(photoSlot.headers)
+      .send(PNG)
+      .expect(200);
+    await as(arjun.token)
+      .post(`/api/v1/attachments/uploads/${photoSlot.fileId}/confirm`)
+      .expect(200);
 
     // The same answer whether or not the email has an account; never your own.
     const sent = dataOf<VehicleTransfer>(
@@ -205,6 +225,12 @@ describe("Vehicle transfers (e2e)", () => {
     expect(newWash.attachments).toHaveLength(1);
     expect(newWash.attachments[0]!.confirmedAt).not.toBeNull();
     expect(await exists(newWash.attachments[0]!.key)).toBe(true);
+    // The photo came too, as the recipient's own copy.
+    const priyaId = (await prisma.user.findUniqueOrThrow({ where: { email: priya.email } })).id;
+    const photo = await prisma.attachment.findFirstOrThrow({ where: { vehicleId: moved } });
+    expect(photo).toMatchObject({ userId: priyaId, fileName: "victoris.png" });
+    expect(photo.key.startsWith(`users/${priyaId}/`)).toBe(true);
+    expect(await exists(photo.key)).toBe(true);
     const outgoing = dataOf<VehicleTransfer[]>(
       await as(arjun.token).get("/api/v1/vehicle-transfers?direction=outgoing").expect(200),
     );

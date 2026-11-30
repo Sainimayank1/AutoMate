@@ -1,5 +1,5 @@
 import type { PlaceResult } from "@automate/shared";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import type { Env } from "@/config/env.validation";
@@ -13,6 +13,9 @@ export type ReverseResponse = {
 
 const MAX_ADDRESS = 200;
 const TIMEOUT_MS = 5000;
+/** A search is explicit and shows a spinner: it can wait longer than a form's background lookup. */
+const SEARCH_TIMEOUT_MS = 8000;
+export const PLACE_SEARCH_UNAVAILABLE = "Couldn't search places right now.";
 /** Nominatim's usage policy asks every client to identify itself. */
 const USER_AGENT = "AutoMate/0.1 (vehicle ownership app)";
 
@@ -90,7 +93,8 @@ export class GeocodingService {
   /**
    * Places matching what the user typed (the provider's `/search`, beside the configured
    * `/reverse`), in India first. Explicit searches only: Nominatim's policy forbids
-   * search-as-you-type. Never throws; place names are personal data and never logged.
+   * search-as-you-type. When the provider fails or refuses, a 503 (not an empty list, which
+   * would read as "no such place"); the status is logged, place names never are.
    */
   async search(query: string): Promise<PlaceResult[]> {
     const url = new URL(
@@ -109,16 +113,17 @@ export class GeocodingService {
     try {
       const response = await fetch(url, {
         headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
       });
       if (!response.ok) {
         this.logger.warn(`Place search failed with HTTP ${response.status}`);
-        return [];
+        throw new ServiceUnavailableException(PLACE_SEARCH_UNAVAILABLE);
       }
       return toPlaces((await response.json()) as SearchResponse[]);
     } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
       this.logger.warn(`Place search failed: ${(error as Error).name}`);
-      return [];
+      throw new ServiceUnavailableException(PLACE_SEARCH_UNAVAILABLE);
     }
   }
 }

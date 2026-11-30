@@ -160,6 +160,8 @@ interface VehiclePlan {
     paused: boolean;
   })[];
   budgets: (Planned<CreateBudgetValues> & { category: BackupCategoryRef | null })[];
+  /** The vehicle's photo. */
+  photos: BackupFileRef[];
   /** Filled while restoring: where this vehicle's files go. */
   files: BackupFileTarget[];
 }
@@ -317,6 +319,7 @@ export class BackupService {
       "service-record": "serviceRecordId",
       component: "componentId",
       inspection: "inspectionId",
+      vehicle: "vehicleId",
     } as const;
     for (const target of targets) {
       const source = sources.get(target.path);
@@ -386,6 +389,8 @@ export class BackupService {
             { serviceRecord: vehicleId ? { vehicleId } : { isNot: null } },
             { component: { ...ofVehicle, removedAt: null } },
             { inspection: vehicleId ? { vehicleId } : { isNot: null } },
+            // The vehicle's photo.
+            vehicleId ? { vehicleId } : { vehicleId: { not: null } },
           ],
         },
       }),
@@ -436,6 +441,7 @@ export class BackupService {
           .reduce(
             (sum, plan) =>
               sum +
+              plan.photos.length +
               [...plan.services, ...plan.expenses, ...plan.documents].reduce(
                 (count, row) => count + row.files.length,
                 0,
@@ -554,12 +560,13 @@ export class BackupService {
           { serviceRecordId: { in: records.map((record) => record.id) } },
           { componentId: { in: parts.map((part) => part.id) } },
           { inspectionId: { in: inspections.map((inspection) => inspection.id) } },
+          { vehicleId: row.id },
         ],
       },
       orderBy: { createdAt: "asc" },
     });
     const filesOf = (
-      owner: "expenseId" | "serviceRecordId" | "componentId" | "inspectionId",
+      owner: "expenseId" | "serviceRecordId" | "componentId" | "inspectionId" | "vehicleId",
       id: string,
     ): BackupFileRef[] =>
       attachments
@@ -576,6 +583,7 @@ export class BackupService {
       archivedAt,
       createdAt: _created,
       updatedAt: _updated,
+      photo: _photo,
       ...vehicle
     } = toVehicle(row);
     const refunds = new Map<string, typeof expenses>();
@@ -584,7 +592,7 @@ export class BackupService {
       refunds.set(expense.refundOfId, [...(refunds.get(expense.refundOfId) ?? []), expense]);
     }
     return {
-      vehicle: { ...vehicle, archived: archivedAt !== null },
+      vehicle: { ...vehicle, archived: archivedAt !== null, files: filesOf("vehicleId", row.id) },
       fuel: fills.map((fill) => ({
         backupId: fill.id,
         filledAt: fill.filledAt.toISOString(),
@@ -837,6 +845,7 @@ export class BackupService {
       loans: [],
       recurring: [],
       budgets: [],
+      photos: fileRefs(entry.vehicle.files),
       files: [],
     };
     if (!parsed.success) {
@@ -1115,6 +1124,7 @@ export class BackupService {
       outcome.counts = emptyCounts();
       return;
     }
+    plan.files.push(...this.targets(plan.photos, "vehicle", vehicleId));
     const counts = emptyCounts();
     const documentIds: string[] = [];
     try {

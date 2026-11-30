@@ -1,4 +1,5 @@
 import {
+  DASHBOARD_LAYOUT_VERSION,
   dashboardLayoutSchema,
   DEFAULT_DASHBOARD_LAYOUT,
   normalizeDashboardLayout,
@@ -65,14 +66,29 @@ describe("normalizeDashboardLayout", () => {
 });
 
 describe("dashboardLayoutSchema", () => {
-  it("needs every section once and at least one key figure", () => {
+  it("accepts a layout from an older or newer client, and the save makes it current", () => {
     const { widgets } = DEFAULT_DASHBOARD_LAYOUT;
     expect(dashboardLayoutSchema.safeParse(DEFAULT_DASHBOARD_LAYOUT).success).toBe(true);
+    // Missing a section (a tab opened before it shipped) and naming one since removed.
+    const submitted = dashboardLayoutSchema.parse({
+      widgets: [{ id: "weather", visible: true }, ...widgets.slice(1)],
+      metrics: ["spent", "someday"],
+    });
+    const saved = normalizeDashboardLayout(submitted);
+    expect(ids(saved)).toEqual(ids(DEFAULT_DASHBOARD_LAYOUT));
+    expect(saved.metrics).toEqual(["spent"]);
+    expect(saved.version).toBe(DASHBOARD_LAYOUT_VERSION);
+  });
+
+  it("still refuses what can't be a layout", () => {
+    const { widgets } = DEFAULT_DASHBOARD_LAYOUT;
     for (const layout of [
-      { widgets: widgets.slice(1), metrics: ["spent"] },
-      { widgets: [...widgets.slice(1), widgets[1]], metrics: ["spent"] },
       { widgets, metrics: [] },
-      { widgets, metrics: ["spent", "spent"] },
+      { widgets: [], metrics: ["spent"] },
+      { widgets: "all", metrics: ["spent"] },
+      { widgets: [{ id: "metrics", visible: "yes" }], metrics: ["spent"] },
+      { widgets: [{ id: "x".repeat(41), visible: true }], metrics: ["spent"] },
+      { version: 0, widgets, metrics: ["spent"] },
     ]) {
       expect(dashboardLayoutSchema.safeParse(layout).success).toBe(false);
     }

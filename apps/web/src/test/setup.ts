@@ -48,4 +48,6 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 Element.prototype.scrollIntoView ??= () => {};
+// The dashboard's edit mode slides sections with the Web Animations API.
+Element.prototype.animate ??= vi.fn() as unknown as Element["animate"];
 window.scrollTo = vi.fn() as typeof window.scrollTo;

@@ -128,6 +128,14 @@ export type CreateVehicleValues = z.output<typeof createVehicleSchema>;
 export type UpdateVehicleInput = z.input<typeof updateVehicleSchema>;
 export type UpdateVehicleValues = z.output<typeof updateVehicleSchema>;
 
+/** A vehicle's photo: short-lived links (an hour), the full photo and a small preview. */
+export interface VehiclePhoto {
+  /** The attachment's id (remove it with `DELETE /attachments/:id`). */
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+}
+
 /** A vehicle as the API returns it. Dates are YYYY-MM-DD, money is a decimal string. */
 export interface Vehicle {
   id: string;
@@ -160,6 +168,8 @@ export interface Vehicle {
   notes: string | null;
   /** 0–100: how much of the applicable profile is filled in (computed by the API). */
   profileCompletion: number;
+  /** Null without a photo, or when storage can't sign a link. */
+  photo: VehiclePhoto | null;
   /** ISO timestamp when archived; null for vehicles in use. */
   archivedAt: string | null;
   createdAt: string;
