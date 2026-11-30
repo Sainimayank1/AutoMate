@@ -508,6 +508,7 @@ describe("Dashboard (e2e)", () => {
     expect(layoutOf(await get(fresh, LAYOUT).expect(200))).toEqual(DEFAULT_DASHBOARD_LAYOUT);
 
     const mine: DashboardLayout = {
+      version: 1,
       widgets: [...DEFAULT_DASHBOARD_LAYOUT.widgets]
         .reverse()
         .map((widget) => ({ ...widget, visible: widget.id !== "spending" })),
@@ -524,9 +525,19 @@ describe("Dashboard (e2e)", () => {
     expect(errorOf(invalid).details).toEqual([
       { field: "metrics", message: "Choose at least one key figure" },
     ]);
-    await put(fresh, { ...mine, widgets: mine.widgets.slice(1) }).expect(400);
-    await put(fresh, { ...mine, widgets: [{ id: "weather", visible: true }] }).expect(400);
+    await put(fresh, { ...mine, widgets: "all" }).expect(400);
     expect(layoutOf(await get(fresh, LAYOUT).expect(200))).toEqual(saved);
+
+    // A tab from before a release: an unknown section is dropped and a missing one comes back.
+    const old = layoutOf(
+      await put(fresh, {
+        metrics: ["spent"],
+        widgets: [{ id: "weather", visible: true }, ...mine.widgets.slice(1)],
+      }).expect(200),
+    );
+    expect(old.widgets.map((widget) => widget.id)).not.toContain("weather");
+    expect(old.widgets).toHaveLength(DEFAULT_DASHBOARD_LAYOUT.widgets.length);
+    expect(old.version).toBe(1);
 
     await put(fresh, DEFAULT_DASHBOARD_LAYOUT).expect(200);
     expect(layoutOf(await get(fresh, LAYOUT).expect(200))).toEqual(DEFAULT_DASHBOARD_LAYOUT);

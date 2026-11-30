@@ -279,7 +279,10 @@ export const ACTIVITY_ITEM_SCHEMA: Schema = {
 /** OpenAPI shape of `DashboardLayout` (@automate/shared). */
 export const DASHBOARD_LAYOUT_SCHEMA: Schema = {
   type: "object",
+  description:
+    "Saved in canonical form: unknown section ids are dropped, missing ones added where the default has them",
   properties: {
+    version: { type: "integer", example: 1, description: "Layout format version" },
     widgets: {
       type: "array",
       description: "Every section once, in display order",
