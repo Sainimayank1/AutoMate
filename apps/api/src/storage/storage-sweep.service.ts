@@ -6,6 +6,11 @@ import { STORAGE_PROVIDER, type StorageProvider } from "./storage.provider";
 
 /** An upload announced but not confirmed (or a document file never attached) this long ago is abandoned. */
 export const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+/**
+ * Every upload slot is signed for 10 minutes. A queued key waits longer than that before its object
+ * is deleted, so a slot still usable when its row went can't leave an object nothing points to.
+ */
+export const DRAIN_AFTER_MS = 15 * 60 * 1000;
 const EVERY_MS = 10 * 60 * 1000;
 const BATCH = 100;
 
@@ -52,12 +57,14 @@ export class StorageSweepService implements OnApplicationBootstrap {
       }),
       this.prisma.attachment.deleteMany({ where: { ...old, confirmedAt: null } }),
       this.prisma.tripAttachment.deleteMany({ where: { ...old, confirmedAt: null } }),
+      this.prisma.avatarUpload.deleteMany({ where: { ...old, confirmedAt: null } }),
     ]);
     const abandoned = removed.reduce((sum, result) => sum + result.count, 0);
 
     let deleted = 0;
     for (;;) {
       const batch = await this.prisma.storageOrphan.findMany({
+        where: { createdAt: { lt: new Date(now.getTime() - DRAIN_AFTER_MS) } },
         orderBy: { createdAt: "asc" },
         take: BATCH,
       });

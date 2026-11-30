@@ -96,6 +96,8 @@ export class TripPlansService {
   }
 
   async create(userId: string, input: CreateTripPlanValues): Promise<TripPlan> {
+    // Ownership first: the provider is only called for the caller's own active vehicle.
+    assertActive(await this.vehicles.findOwned(userId, input.vehicleId));
     // The route provider is called before the transaction (it can be slow).
     const route = input.method === "ROUTE" ? await this.trips.routeFor(input) : null;
     const id = await this.prisma.$transaction(async (tx) => {

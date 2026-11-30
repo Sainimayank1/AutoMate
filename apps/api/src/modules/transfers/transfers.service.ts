@@ -1,8 +1,12 @@
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+
 import {
   addDays,
   type CreateTransferValues,
   istToday,
   pageMeta,
+  TRANSFER_CODE_ALPHABET,
+  TRANSFER_CODE_LENGTH,
   TRANSFER_EXPIRY_DAYS,
   type TransferListQuery,
   type VehicleTransfer,
@@ -26,13 +30,20 @@ type TransferRow = Prisma.VehicleTransferGetPayload<{
 }>;
 
 const GONE = "This transfer is no longer open.";
+const hashCode = (code: string) => createHash("sha256").update(code).digest();
+const newCode = () =>
+  Array.from({ length: TRANSFER_CODE_LENGTH }, () =>
+    TRANSFER_CODE_ALPHABET.charAt(randomInt(TRANSFER_CODE_ALPHABET.length)),
+  ).join("");
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 
 /**
  * Direct vehicle transfer between accounts (docs/architecture/backup.md §transfer): the owner
- * offers a vehicle to an email address; the account with that email accepts or declines within
- * TRANSFER_EXPIRY_DAYS. Accepting moves the vehicle and everything recorded against it
- * (BackupService.moveVehicle). The sender never learns whether the email has an account.
+ * offers a vehicle to an email address and gets a one-time code to give the buyer; the account with
+ * that email accepts or declines with the code within TRANSFER_EXPIRY_DAYS. Emails aren't verified,
+ * so the code, not the address, is what proves the right person is taking the vehicle. Accepting
+ * moves the vehicle and everything recorded against it (BackupService.moveVehicle). The sender
+ * never learns whether the email has an account.
  */
 @Injectable()
 export class TransfersService {
@@ -60,8 +71,11 @@ export class TransfersService {
     if (open) {
       throw new ConflictException("This vehicle already has a transfer waiting. Cancel it first.");
     }
+    // Shown to the sender once; only its hash is kept.
+    const code = newCode();
     const row = await this.prisma.vehicleTransfer.create({
       data: {
+        codeHash: hashCode(code).toString("hex"),
         fromUserId: userId,
         vehicleId,
         vehicleName: [vehicle.make, vehicle.model, vehicle.variant].filter(Boolean).join(" "),
@@ -75,7 +89,7 @@ export class TransfersService {
       include: { fromUser: { select: { name: true, email: true } } },
     });
     this.logger.log(`Transfer ${row.id} offered`);
-    return this.present(row, "outgoing");
+    return { ...this.present(row, "outgoing"), code };
   }
 
   async list(userId: string, { direction, ...page }: TransferListQuery) {
@@ -102,8 +116,8 @@ export class TransfersService {
   }
 
   /** The recipient takes the vehicle. */
-  async accept(userId: string, id: string): Promise<VehicleTransfer> {
-    const row = await this.incoming(userId, id);
+  async accept(userId: string, id: string, code: string): Promise<VehicleTransfer> {
+    const row = await this.incoming(userId, id, code);
     // Claimed first, so two accepts can't both move it.
     const claimed = await this.prisma.vehicleTransfer.updateMany({
       where: { id, status: TransferStatus.PENDING },
@@ -131,8 +145,8 @@ export class TransfersService {
     );
   }
 
-  async decline(userId: string, id: string): Promise<VehicleTransfer> {
-    await this.incoming(userId, id);
+  async decline(userId: string, id: string, code: string): Promise<VehicleTransfer> {
+    await this.incoming(userId, id, code);
     return this.close(id, TransferStatus.DECLINED, "incoming", { toUserId: userId });
   }
 
@@ -142,14 +156,22 @@ export class TransfersService {
     return this.close(id, TransferStatus.CANCELLED, "outgoing");
   }
 
-  /** An open transfer to this user's email (404 for anyone else's, as for any record). */
-  private async incoming(userId: string, id: string) {
+  /**
+   * An open transfer to this user's email (404 for anyone else's, as for any record), and the
+   * sender's code for it.
+   */
+  private async incoming(userId: string, id: string, code: string) {
     const row = await this.prisma.vehicleTransfer.findFirst({
       where: { id, toEmail: await this.emailOf(userId) },
     });
     if (!row) throw new NotFoundException("Transfer not found");
     if (row.status !== TransferStatus.PENDING || row.expiresAt <= new Date()) {
       throw new ConflictException(GONE);
+    }
+    if (!row.codeHash || !timingSafeEqual(Buffer.from(row.codeHash, "hex"), hashCode(code))) {
+      throw new BadRequestException(
+        fieldError("code", "That code doesn't match. Check it with the sender."),
+      );
     }
     return row;
   }
@@ -197,6 +219,7 @@ export class TransfersService {
       createdAt: row.createdAt.toISOString(),
       vehicleId:
         direction === "incoming" && row.status === TransferStatus.ACCEPTED ? row.vehicleId : null,
+      code: null,
     };
   }
 }

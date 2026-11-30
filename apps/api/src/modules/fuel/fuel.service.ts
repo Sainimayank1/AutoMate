@@ -104,7 +104,15 @@ export class FuelService {
     vehicleId: string,
     input: CreateFuelEntryValues,
   ): Promise<FuelEntry> {
-    const id = await this.prisma.$transaction(async (tx) => {
+    return this.get(userId, vehicleId, await this.insert(userId, vehicleId, input));
+  }
+
+  /**
+   * Saves one fill-up and returns its id without re-reading the history. Bulk paths (restore,
+   * transfer) use it: get() loads the whole history, which per row would be quadratic.
+   */
+  async insert(userId: string, vehicleId: string, input: CreateFuelEntryValues): Promise<string> {
+    return this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertWritable(vehicle, input.fuelType);
       const filledAt = new Date(input.filledAt);
@@ -114,7 +122,6 @@ export class FuelService {
       await this.vehicles.raiseOdometer(vehicleId, row.odometerKm, tx);
       return row.id;
     });
-    return this.get(userId, vehicleId, id);
   }
 
   async update(

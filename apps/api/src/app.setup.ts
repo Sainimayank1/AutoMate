@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { BACKUP_MAX_BYTES } from "@automate/shared";
 import { HttpStatus, VersioningType } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { JwtService } from "@nestjs/jwt";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
@@ -30,17 +31,32 @@ export function configureApp(app: NestExpressApplication): void {
   app.set("trust proxy", config.get("TRUST_PROXY", { infer: true }));
   app.use(helmet());
   app.use(cookieParser());
-  // Restoring a backup posts the whole file, so only those routes take a larger body.
+  // Restoring a backup posts the whole file, so only those two routes take a larger body, and
+  // only for a caller with a valid access token: body parsing runs before the guards.
   const restore = `/${prefix}/${version}/backup/restore`;
+  const restorePaths = new Set([restore, `${restore}/preview`]);
   const isJson = (req: IncomingMessage) => /\bjson\b/i.test(req.headers["content-type"] ?? "");
-  const isRestore = (req: IncomingMessage) => req.url?.startsWith(restore) ?? false;
+  const isRestore = (req: IncomingMessage) => restorePaths.has((req.url ?? "").split("?")[0]!);
+  const jwt = app.get(JwtService, { strict: false });
+  const signedIn = (req: IncomingMessage) => {
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
+    try {
+      return !!token && !!jwt.verify(token);
+    } catch {
+      return false;
+    }
+  };
+  // inflate: false — the web never compresses request bodies, and decompressing would let a
+  // tiny request expand to the full limit, so each limit must bound the bytes on the wire.
   app.useBodyParser("json", {
     limit: JSON_BODY_LIMIT,
+    inflate: false,
     type: (req: IncomingMessage) => isJson(req) && !isRestore(req),
   });
   app.useBodyParser("json", {
     limit: BACKUP_MAX_BYTES,
-    type: (req: IncomingMessage) => isJson(req) && isRestore(req),
+    inflate: false,
+    type: (req: IncomingMessage) => isJson(req) && isRestore(req) && signedIn(req),
   });
   app.enableCors({
     // "*" is rejected in production by env validation.

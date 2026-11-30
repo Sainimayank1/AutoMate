@@ -21,7 +21,7 @@ import type { Paginated } from "@/common/pagination/paginated";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
-import { CreateTransferDto, TransferListQueryDto } from "./dto/transfers.dto";
+import { CreateTransferDto, TransferDecisionDto, TransferListQueryDto } from "./dto/transfers.dto";
 import { TransfersService } from "./transfers.service";
 
 /** OpenAPI shape of `VehicleTransfer` (@automate/shared). */
@@ -47,6 +47,12 @@ const TRANSFER_SCHEMA: ApiResponseSchemaHost["schema"] = {
     decidedAt: { type: "string", format: "date-time", nullable: true },
     createdAt: { type: "string", format: "date-time" },
     vehicleId: { type: "string", format: "uuid", nullable: true },
+    code: {
+      type: "string",
+      nullable: true,
+      description: "The one-time acceptance code, only when the offer is created",
+      example: "K7MXQ4PA",
+    },
   },
 };
 
@@ -70,7 +76,8 @@ export class TransfersController {
 
   @Post()
   @ApiOperation({
-    summary: "Offer a vehicle to an email address (the same answer whether it has an account)",
+    summary:
+      "Offer a vehicle to an email address and get its one-time code (the same answer whether it has an account)",
   })
   @ApiEnvelopeResponse(TRANSFER_SCHEMA, { status: 201 })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -80,26 +87,30 @@ export class TransfersController {
 
   @Post(":id/accept")
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Take the vehicle with all its records and files" })
+  @ApiOperation({
+    summary: "Take the vehicle with all its records and files (needs the sender's code)",
+  })
   @ApiEnvelopeResponse(TRANSFER_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409, 503)
   accept(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: TransferDecisionDto,
   ): Promise<VehicleTransfer> {
-    return this.transfers.accept(user.id, id);
+    return this.transfers.accept(user.id, id, body.code);
   }
 
   @Post(":id/decline")
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Turn a transfer down" })
+  @ApiOperation({ summary: "Turn a transfer down (needs the sender's code)" })
   @ApiEnvelopeResponse(TRANSFER_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   decline(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: TransferDecisionDto,
   ): Promise<VehicleTransfer> {
-    return this.transfers.decline(user.id, id);
+    return this.transfers.decline(user.id, id, body.code);
   }
 
   @Post(":id/cancel")

@@ -23,6 +23,16 @@ function keyBytes(base64url: string) {
 const currentSubscription = async () =>
   (await navigator.serviceWorker.getRegistration(WORKER))?.pushManager.getSubscription() ?? null;
 
+/** On sign-out: the server dropped this device's push row with the session; drop the browser's too. */
+export async function dropBrowserPush() {
+  if (!pushSupported()) return;
+  try {
+    await (await currentSubscription())?.unsubscribe();
+  } catch {
+    // Best effort: the server no longer pushes to it anyway.
+  }
+}
+
 /**
  * Push to this device (notifications.md §1): the server's key, whether this browser is already
  * subscribed, and turning it on (permission, worker, subscription) or off.
@@ -37,7 +47,16 @@ export function usePushDevice() {
   });
   const subscribed = useQuery({
     queryKey: ["push", "subscribed"],
-    queryFn: async () => !!(await currentSubscription()),
+    queryFn: async () => {
+      const subscription = await currentSubscription();
+      // The server ties a device to the sign-in that turned push on; re-register with this one.
+      if (subscription) {
+        await notificationsService
+          .subscribePush(subscription.toJSON() as PushSubscriptionValues)
+          .catch(() => undefined);
+      }
+      return !!subscription;
+    },
     enabled: supported,
   });
   const refresh = () => client.invalidateQueries({ queryKey: ["push", "subscribed"] });

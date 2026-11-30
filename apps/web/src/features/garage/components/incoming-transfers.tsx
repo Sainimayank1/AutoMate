@@ -1,4 +1,4 @@
-import type { VehicleTransfer } from "@automate/shared";
+import { transferCodeSchema, type VehicleTransfer } from "@automate/shared";
 import { CircleAlert, Inbox } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { useTransferAction, useTransfers } from "@/features/garage/hooks/use-transfers";
 import { normalizeApiError } from "@/lib/api-error";
@@ -17,7 +19,8 @@ const COMES_WITH = ["Fill-ups", "Expenses", "Service records", "Documents", "Tri
 /**
  * Stitch "Incoming Transfer — Desktop / Mobile": vehicles other accounts offered you, on top of
  * the Garage. Accepting moves the vehicle in and opens it; a refusal (say, the registration is
- * already yours) shows on the card.
+ * already yours) shows on the card. Accepting or declining needs the one-time code the sender was
+ * given (to design in Stitch: the code field is not on the Stitch screens yet).
  */
 export function IncomingTransfers() {
   const incoming = useTransfers("incoming");
@@ -36,10 +39,18 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
   const action = useTransferAction();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string | null>(null);
   const act = (kind: "accept" | "decline") => {
     setError(null);
+    const parsed = transferCodeSchema.safeParse(code);
+    if (!parsed.success) {
+      setCodeError(parsed.error.issues[0]?.message ?? "Enter the code from the sender");
+      return;
+    }
+    setCodeError(null);
     action.mutate(
-      { id: transfer.id, action: kind },
+      { id: transfer.id, action: kind, code: parsed.data },
       {
         onSuccess: (done) => {
           if (kind === "accept") {
@@ -49,7 +60,11 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
             toast.success("Transfer declined.");
           }
         },
-        onError: (failure) => setError(normalizeApiError(failure).message),
+        onError: (failure) => {
+          const problem = normalizeApiError(failure);
+          if (problem.fieldErrors.code) setCodeError(problem.fieldErrors.code);
+          else setError(problem.message);
+        },
       },
     );
   };
@@ -93,6 +108,27 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
             Accept vehicle
           </Button>
         </div>
+      </div>
+      <div className="flex flex-col gap-1.5 sm:max-w-xs">
+        <Label htmlFor={`transfer-code-${transfer.id}`}>Code from the sender</Label>
+        <Input
+          id={`transfer-code-${transfer.id}`}
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="XXXX-XXXX"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className="h-10 font-mono uppercase tracking-wider"
+          aria-invalid={!!codeError}
+          aria-describedby={`transfer-code-${transfer.id}-hint`}
+        />
+        <p
+          id={`transfer-code-${transfer.id}-hint`}
+          className={codeError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
+        >
+          {codeError ?? `Ask ${transfer.otherParty.name ?? "the sender"} for the 8-character code.`}
+        </p>
       </div>
       <ul className="flex flex-wrap gap-2 border-t pt-3" aria-label="What comes with it">
         {COMES_WITH.map((item) => (

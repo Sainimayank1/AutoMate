@@ -93,7 +93,7 @@ export class NotificationsController {
     @Body() body: PushSubscriptionDto,
     @Headers("user-agent") userAgent: string | undefined,
   ): Promise<void> {
-    return this.push.subscribe(user.id, body, userAgent ?? null);
+    return this.push.subscribe(user, body, userAgent ?? null);
   }
 
   @Post("push/unsubscribe")

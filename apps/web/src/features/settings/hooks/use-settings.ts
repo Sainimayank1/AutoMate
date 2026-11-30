@@ -2,6 +2,7 @@ import type { UpdatePreferencesValues, UserProfile } from "@automate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { dropBrowserPush } from "@/features/notifications/hooks/use-push";
 import { settingsService } from "@/features/settings/services/settings-service";
 import { useSessionStore } from "@/stores/session-store";
 
@@ -112,7 +113,8 @@ export const useDeleteAccount = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: settingsService.deleteAccount,
-    onSuccess: () => {
+    onSuccess: async () => {
+      await dropBrowserPush();
       useSessionStore.getState().clearSession();
       client.clear();
     },

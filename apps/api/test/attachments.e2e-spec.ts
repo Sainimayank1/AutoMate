@@ -30,7 +30,7 @@ import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
 import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
-import { StorageSweepService } from "@/storage/storage-sweep.service";
+import { DRAIN_AFTER_MS, StorageSweepService } from "@/storage/storage-sweep.service";
 
 const DOMAIN = "attachments.e2e.automate.test";
 const PNG = Buffer.from([
@@ -268,7 +268,9 @@ describe("Attachments (e2e)", () => {
     const left = await prisma.attachment.findUniqueOrThrow({
       where: { id: abandoned.slot.fileId },
     });
-    const swept = await sweep.run();
+    // Queued keys are deleted only once every upload slot for them has expired.
+    const later = () => new Date(Date.now() + DRAIN_AFTER_MS + 60_000);
+    const swept = await sweep.run(later());
     expect(swept.abandoned).toBeGreaterThanOrEqual(1);
     expect(await prisma.attachment.findUnique({ where: { id: left.id } })).toBeNull();
     expect(await exists(stored(left.key))).toBe(false);
@@ -277,7 +279,7 @@ describe("Attachments (e2e)", () => {
     // Deleting the expense takes its receipt with it: the trigger queues the object.
     await as(token).delete(`/api/v1/expenses/${wash.id}`).expect(204);
     expect(await prisma.storageOrphan.findUnique({ where: { key: kept.key } })).not.toBeNull();
-    await sweep.run();
+    await sweep.run(later());
     expect(await exists(stored(kept.key))).toBe(false);
     expect(await prisma.storageOrphan.findUnique({ where: { key: kept.key } })).toBeNull();
   });

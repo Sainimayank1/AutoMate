@@ -273,6 +273,7 @@ describe("vehicle transfer", () => {
     decidedAt: null,
     createdAt: "2026-11-28T06:00:00.000Z",
     vehicleId: null,
+    code: null,
     ...overrides,
   });
 
@@ -293,9 +294,17 @@ describe("vehicle transfer", () => {
       }),
     );
     expect(card.getByText("Expires 05/12/2026")).toBeInTheDocument();
+    // The sender's code is needed: without it nothing is sent.
+    await user.click(card.getByRole("button", { name: "Accept vehicle" }));
+    expect(card.getByText("Enter the 8-character code from the sender")).toBeInTheDocument();
+    expect(calls.some((call) => call.url?.endsWith("/accept"))).toBe(false);
+
+    await user.type(card.getByLabelText("Code from the sender"), "k7mx-q4pa");
     await user.click(card.getByRole("button", { name: "Accept vehicle" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/garage/${victoris.id}`));
-    expect(calls.some((call) => call.url?.endsWith("/accept"))).toBe(true);
+    expect(bodyOf(calls.find((call) => call.url?.endsWith("/accept")))).toEqual({
+      code: "K7MXQ4PA",
+    });
   });
 
   it("shows why a transfer can't be accepted", async () => {
@@ -307,7 +316,8 @@ describe("vehicle transfer", () => {
     });
     renderApp("/garage");
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Accept vehicle" }));
+    await user.type(await screen.findByLabelText("Code from the sender"), "K7MXQ4PA");
+    await user.click(screen.getByRole("button", { name: "Accept vehicle" }));
     expect(
       await screen.findByText("A vehicle with this registration is already in your garage."),
     ).toBeInTheDocument();
@@ -326,7 +336,7 @@ describe("vehicle transfer", () => {
             otherParty: { name: null, email: "priya@example.test" },
           }),
         ];
-        return ok(sent[0], 201);
+        return ok({ ...sent[0], code: "K7MXQ4PA" }, 201);
       },
     });
     renderApp(`/garage/${victoris.id}`);
@@ -342,6 +352,9 @@ describe("vehicle transfer", () => {
         email: "priya@example.test",
       }),
     );
+    // The one-time code is shown once, to pass on to the buyer.
+    expect(await screen.findByText("K7MX-Q4PA")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Done" }));
     expect(
       await screen.findByText(/Transfer to priya@example\.test waiting since 28\/11\/2026/),
     ).toBeInTheDocument();

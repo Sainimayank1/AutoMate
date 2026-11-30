@@ -71,8 +71,7 @@ describe("Vehicle transfers (e2e)", () => {
     await app?.close();
   });
 
-  const signUp = async (name: string) => {
-    const email = `transfer-${randomUUID()}@${DOMAIN}`;
+  const signUp = async (name: string, email = `transfer-${randomUUID()}@${DOMAIN}`) => {
     const { session } = await app
       .get(AuthService)
       .register({ name, email, password: "Drive2026safe", acceptedTerms: true }, {});
@@ -82,6 +81,8 @@ describe("Vehicle transfers (e2e)", () => {
     get: (url: string) => request(app.getHttpServer()).get(url).auth(token, { type: "bearer" }),
     post: (url: string, body?: object) =>
       request(app.getHttpServer()).post(url).auth(token, { type: "bearer" }).send(body),
+    patch: (url: string, body: object) =>
+      request(app.getHttpServer()).patch(url).auth(token, { type: "bearer" }).send(body),
   });
   const dataOf = <T>(res: request.Response) => (res.body as ApiSuccessResponse<T>).data;
   const plate = () =>
@@ -160,6 +161,8 @@ describe("Vehicle transfers (e2e)", () => {
       otherParty: { name: null, email: priya.email },
       vehicleId: null,
     });
+    expect(sent.code).toMatch(/^[A-Z2-9]{8}$/);
+    const code = sent.code!;
     await offer(arjun.token, car.id, "nobody@example.test").expect(409);
     const other = await vehicle(arjun.token);
     const unknown = dataOf<VehicleTransfer>(
@@ -177,6 +180,7 @@ describe("Vehicle transfers (e2e)", () => {
         id: sent.id,
         otherParty: { name: "Arjun Mehta", email: arjun.email },
         status: "PENDING",
+        code: null, // shown to the sender once, never to anyone else
       }),
     ]);
     const inbox = dataOf<NotificationSummary>(
@@ -186,14 +190,24 @@ describe("Vehicle transfers (e2e)", () => {
       "Arjun Mehta wants to move Maruti Suzuki Victoris LXI to your garage",
     );
     const rahul = await signUp("Rahul Verma");
-    await as(rahul.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`).expect(404);
+    await as(rahul.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`, { code }).expect(404);
+    // Holding the email isn't enough: the sender's code is needed (typed any way).
+    await as(priya.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`).expect(400);
+    const wrong = code === "AAAAAAAA" ? "BBBBBBBB" : "AAAAAAAA";
+    await as(priya.token)
+      .post(`/api/v1/vehicle-transfers/${sent.id}/accept`, { code: wrong })
+      .expect(400);
 
     const accepted = dataOf<VehicleTransfer>(
-      await as(priya.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`).expect(200),
+      await as(priya.token)
+        .post(`/api/v1/vehicle-transfers/${sent.id}/accept`, {
+          code: `${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`,
+        })
+        .expect(200),
     );
     expect(accepted.status).toBe("ACCEPTED");
     expect(accepted.vehicleId).toBeTruthy();
-    await as(priya.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`).expect(409);
+    await as(priya.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`, { code }).expect(409);
 
     await as(arjun.token).get(`/api/v1/vehicles/${car.id}`).expect(404);
     const moved = accepted.vehicleId!;
@@ -223,7 +237,9 @@ describe("Vehicle transfers (e2e)", () => {
     );
     expect(
       dataOf<VehicleTransfer>(
-        await as(priya.token).post(`/api/v1/vehicle-transfers/${declined.id}/decline`).expect(200),
+        await as(priya.token)
+          .post(`/api/v1/vehicle-transfers/${declined.id}/decline`, { code: declined.code })
+          .expect(200),
       ).status,
     ).toBe("DECLINED");
     await as(arjun.token).get(`/api/v1/vehicles/${first.id}`).expect(200);
@@ -237,18 +253,56 @@ describe("Vehicle transfers (e2e)", () => {
         await as(arjun.token).post(`/api/v1/vehicle-transfers/${cancelled.id}/cancel`).expect(200),
       ).status,
     ).toBe("CANCELLED");
-    await as(priya.token).post(`/api/v1/vehicle-transfers/${cancelled.id}/accept`).expect(409);
+    await as(priya.token)
+      .post(`/api/v1/vehicle-transfers/${cancelled.id}/accept`, { code: cancelled.code })
+      .expect(409);
 
     // Priya already has this registration: the move is refused and stays open.
     await vehicle(priya.token, first.registrationNumber);
     const clash = dataOf<VehicleTransfer>(
       await offer(arjun.token, first.id, priya.email).expect(201),
     );
-    await as(priya.token).post(`/api/v1/vehicle-transfers/${clash.id}/accept`).expect(409);
+    await as(priya.token)
+      .post(`/api/v1/vehicle-transfers/${clash.id}/accept`, { code: clash.code })
+      .expect(409);
     const [still] = dataOf<VehicleTransfer[]>(
       await as(priya.token).get("/api/v1/vehicle-transfers").expect(200),
     );
     expect(still).toMatchObject({ id: clash.id, status: "PENDING" });
     await as(arjun.token).get(`/api/v1/vehicles/${first.id}`).expect(200);
+  });
+
+  it("doesn't hand a vehicle to whoever takes over the offered address", async () => {
+    const arjun = await signUp("Arjun Mehta");
+    const priya = await signUp("Priya Nair");
+    const car = await vehicle(arjun.token);
+    const status = async (id: string) =>
+      dataOf<VehicleTransfer[]>(
+        await as(arjun.token).get("/api/v1/vehicle-transfers?direction=outgoing").expect(200),
+      ).find((item) => item.id === id)?.status;
+
+    // Priya moves to a new address: the offer to the old one closes.
+    const first = dataOf<VehicleTransfer>(
+      await offer(arjun.token, car.id, priya.email).expect(201),
+    );
+    await as(priya.token)
+      .patch("/api/v1/users/me", {
+        email: `moved-${randomUUID()}@${DOMAIN}`,
+        currentPassword: "Drive2026safe",
+      })
+      .expect(200);
+    expect(await status(first.id)).toBe("CANCELLED");
+
+    // Someone registering the freed address sees a fresh offer but can't take it without the code.
+    const second = dataOf<VehicleTransfer>(
+      await offer(arjun.token, car.id, priya.email).expect(201),
+    );
+    const squatter = await signUp("Mallory", priya.email);
+    await as(squatter.token).post(`/api/v1/vehicle-transfers/${second.id}/accept`).expect(400);
+    const guess = second.code === "AAAAAAAA" ? "BBBB-BBBB" : "AAAA-AAAA";
+    await as(squatter.token)
+      .post(`/api/v1/vehicle-transfers/${second.id}/decline`, { code: guess })
+      .expect(400);
+    expect(await status(second.id)).toBe("PENDING");
   });
 });

@@ -160,6 +160,31 @@ describe("Settings (e2e)", () => {
     expect(removed.avatarUrl).toBeNull();
   });
 
+  it("tracks every photo slot, so an unused one is reclaimed and can't be confirmed", async () => {
+    const { token } = await account();
+    const announce = async () =>
+      dataOf<UploadSlot>(
+        await as(token)
+          .post("/api/v1/users/me/avatar/uploads", { contentType: "image/png", size: PNG.length })
+          .expect(201),
+      );
+    const first = await announce();
+    await request(app.getHttpServer())
+      .put(new URL(first.url).pathname)
+      .set(first.headers)
+      .send(PNG)
+      .expect(200);
+    // A second slot replaces the first: its key is queued for deletion and it can't be confirmed.
+    await announce();
+    const firstKey = (await prisma.storageOrphan.findMany()).find((row) =>
+      row.key.endsWith(`/${first.fileId}`),
+    );
+    expect(firstKey).toBeDefined();
+    await as(token).post(`/api/v1/users/me/avatar/uploads/${first.fileId}/confirm`).expect(400);
+    // An id that was never a photo slot is refused too.
+    await as(token).post(`/api/v1/users/me/avatar/uploads/${randomUUID()}/confirm`).expect(400);
+  });
+
   it("keeps preferences, with the defaults until changed and a vehicle of your own", async () => {
     const { token } = await account();
     const defaults = dataOf<UserPreferences>(

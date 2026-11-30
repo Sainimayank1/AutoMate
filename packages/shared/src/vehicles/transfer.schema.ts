@@ -13,6 +13,34 @@ export const createTransferSchema = z.object({
 });
 export type CreateTransferValues = z.output<typeof createTransferSchema>;
 
+/**
+ * The one-time code the sender gives the buyer (by phone or chat): emails aren't verified, so
+ * holding the offered email alone must not be enough to take a vehicle. No 0/O, 1/I/L to misread.
+ */
+export const TRANSFER_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const TRANSFER_CODE_LENGTH = 8;
+
+/** A typed code: any case, spaces and dashes ignored. */
+export const transferCodeSchema = z
+  .string()
+  .max(40)
+  .transform((value) => value.replace(/[\s-]/g, "").toUpperCase())
+  .pipe(
+    z
+      .string()
+      .regex(
+        new RegExp(`^[${TRANSFER_CODE_ALPHABET}]{${TRANSFER_CODE_LENGTH}}$`),
+        "Enter the 8-character code from the sender",
+      ),
+  );
+
+/** `POST /vehicle-transfers/:id/accept|decline`. */
+export const transferDecisionSchema = z.object({ code: transferCodeSchema });
+export type TransferDecisionValues = z.output<typeof transferDecisionSchema>;
+
+/** "K7MXQ4PA" shown as "K7MX-Q4PA". */
+export const formatTransferCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
+
 export const TRANSFER_DIRECTIONS = ["incoming", "outgoing"] as const;
 export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
 
@@ -37,4 +65,6 @@ export interface VehicleTransfer {
   createdAt: string;
   /** The recipient's new vehicle, once accepted (incoming only). */
   vehicleId: string | null;
+  /** The acceptance code: only in the response that creates the offer, never shown again. */
+  code: string | null;
 }

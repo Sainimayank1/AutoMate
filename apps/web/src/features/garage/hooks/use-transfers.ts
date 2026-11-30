@@ -30,8 +30,15 @@ export function useOfferTransfer() {
 export function useTransferAction() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "accept" | "decline" | "cancel" }) =>
-      transfersService.act(id, action),
+    mutationFn: ({
+      id,
+      action,
+      code,
+    }: {
+      id: string;
+      action: "accept" | "decline" | "cancel";
+      code?: string;
+    }) => transfersService.act(id, action, code),
     onSuccess: (_, { action }) =>
       action === "accept"
         ? queryClient.invalidateQueries()
