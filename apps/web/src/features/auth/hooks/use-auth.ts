@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { authService } from "@/features/auth/services/auth-service";
+import { dropBrowserPush } from "@/features/notifications/hooks/use-push";
 import { useSessionStore } from "@/stores/session-store";
 
 /** Stores the new session. RequireGuest then redirects away from the auth pages. */
@@ -42,11 +43,13 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: authService.logout,
-    // Sign out locally even if the request fails (e.g. offline); RequireAuth then shows the sign-in page.
-    onSettled: () => {
+    // Only the server's answer deletes the session and clears the httpOnly refresh cookie,
+    // so a failed sign-out must not look signed out (the next page load would sign back in).
+    onSuccess: async () => {
+      await dropBrowserPush();
       useSessionStore.getState().clearSession();
       queryClient.clear();
     },
-    onError: () => {},
+    onError: () => toast.error("Couldn't sign you out. Check your connection and try again."),
   });
 }

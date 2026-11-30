@@ -22,12 +22,12 @@ import {
   Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { Throttle } from "@nestjs/throttler";
 
 import {
   ApiEnvelopeResponse,
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
+import { createsRoute, editsRoute, UsesRouting } from "@/common/decorators/uses-routing.decorator";
 import type { Paginated } from "@/common/pagination/paginated";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
@@ -131,7 +131,7 @@ export class TripsController {
 
   @Post("trips/routes/calculate")
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UsesRouting()
   @ApiOperation({ summary: "Driving routes through places, from the configured provider" })
   @ApiEnvelopeResponse(ROUTE_RESULT_SCHEMA)
   @ApiErrorResponses(400, 401, 503)
@@ -148,6 +148,7 @@ export class TripsController {
   }
 
   @Post("trips")
+  @UsesRouting(createsRoute)
   @ApiOperation({ summary: "Log a trip (a retried client id returns the same trip)" })
   @ApiEnvelopeResponse(TRIP_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -164,6 +165,7 @@ export class TripsController {
   }
 
   @Patch("trips/:id")
+  @UsesRouting(editsRoute)
   @ApiOperation({ summary: "Change a trip (merged and re-checked whole)" })
   @ApiEnvelopeResponse(TRIP_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)

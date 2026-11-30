@@ -192,9 +192,31 @@ export interface PushConfig {
   publicKey: string | null;
 }
 
+/**
+ * The browsers' push services (Chrome/Samsung/Opera, Firefox, Edge, Safari). The server POSTs
+ * to the endpoint, so anything else would let a user aim that request at any host it can reach.
+ */
+export const PUSH_SERVICE_HOSTS = [
+  "fcm.googleapis.com",
+  "push.services.mozilla.com",
+  "notify.windows.com",
+  "push.apple.com",
+] as const;
+
+/** https, a push-service host, and nothing else: no port, no user info. */
+export function isPushServiceUrl(value: string): boolean {
+  const host = /^https:\/\/([a-z0-9.-]+)(?:[/?#]|$)/i.exec(value)?.[1]?.toLowerCase();
+  return (
+    !!host && PUSH_SERVICE_HOSTS.some((service) => host === service || host.endsWith(`.${service}`))
+  );
+}
+
 /** The browser's PushSubscription, as `toJSON()` gives it. */
 export const pushSubscriptionSchema = z.object({
-  endpoint: z.url({ protocol: /^https$/ }).max(2000),
+  endpoint: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .refine(isPushServiceUrl, "This browser's push service isn't supported"),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 export type PushSubscriptionValues = z.output<typeof pushSubscriptionSchema>;

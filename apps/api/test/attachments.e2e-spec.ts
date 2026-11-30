@@ -30,7 +30,7 @@ import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
 import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
-import { StorageSweepService } from "@/storage/storage-sweep.service";
+import { DRAIN_AFTER_MS, StorageSweepService } from "@/storage/storage-sweep.service";
 
 const DOMAIN = "attachments.e2e.automate.test";
 const PNG = Buffer.from([
@@ -246,7 +246,8 @@ describe("Attachments (e2e)", () => {
     const secondRow = await prisma.attachment.findUniqueOrThrow({ where: { id: second.id } });
     await as(token).delete(`/api/v1/vehicles/${car.id}`).expect(204);
     expect(await prisma.attachment.findUnique({ where: { id: second.id } })).toBeNull();
-    expect(await prisma.storageOrphan.findUnique({ where: { key: secondRow.key } })).not.toBeNull();
+    await sweep.run(new Date(Date.now() + DRAIN_AFTER_MS + 60_000));
+    expect(await exists(stored(secondRow.key))).toBe(false);
   });
 
   it("keeps a small WebP preview of a photo, linked with ?size=thumb and removed with it", async () => {
@@ -336,9 +337,11 @@ describe("Attachments (e2e)", () => {
     const left = await prisma.attachment.findUniqueOrThrow({
       where: { id: abandoned.slot.fileId },
     });
-    // Checked by the end state, not this sweep's counts: test files run side by side on one
-    // database, and another file's background sweep may get there first.
-    await sweep.run();
+    // Queued keys are deleted only once every upload slot for them has expired. Checked by the
+    // end state, not this sweep's counts: test files run side by side on one database, and
+    // another file's background sweep may get there first.
+    const later = () => new Date(Date.now() + DRAIN_AFTER_MS + 60_000);
+    await sweep.run(later());
     expect(await prisma.attachment.findUnique({ where: { id: left.id } })).toBeNull();
     expect(await exists(stored(left.key))).toBe(false);
     expect(await exists(stored(kept.key))).toBe(true);
@@ -347,7 +350,7 @@ describe("Attachments (e2e)", () => {
     // gone, so only the queue can lead the sweep to the file).
     await as(token).delete(`/api/v1/expenses/${wash.id}`).expect(204);
     expect(await prisma.attachment.findUnique({ where: { id: kept.id } })).toBeNull();
-    await sweep.run();
+    await sweep.run(later());
     expect(await exists(stored(kept.key))).toBe(false);
     expect(await prisma.storageOrphan.findUnique({ where: { key: kept.key } })).toBeNull();
   });

@@ -1,7 +1,7 @@
 import type { AuthSession } from "@automate/shared";
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from "@nestjs/common";
 import { ApiOperation, type ApiResponseSchemaHost, ApiTags } from "@nestjs/swagger";
-import { Throttle } from "@nestjs/throttler";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 
 import {
@@ -93,6 +93,8 @@ export class AuthController {
 
   @Post("logout")
   @HttpCode(HttpStatus.NO_CONTENT)
+  // One indexed delete: other clients' requests from this IP must never be able to block a sign-out.
+  @SkipThrottle()
   @ApiOperation({ summary: "Sign out this device" })
   @ApiErrorResponses(403)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {

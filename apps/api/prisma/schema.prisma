@@ -48,6 +48,7 @@ model User {
   tripAttachments      TripAttachment[]
   attachments          Attachment[]
   pushSubscriptions    PushSubscription[]
+  avatarUploads        AvatarUpload[]
   transfersSent        VehicleTransfer[]
 
   @@map("users")
@@ -109,7 +110,8 @@ model Session {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushSubscriptions PushSubscription[]
 
   @@index([userId])
   @@map("sessions")
@@ -1222,6 +1224,25 @@ model Attachment {
 
 /// Stored objects whose row is gone (filled by delete triggers on the file tables); the storage
 /// sweep deletes each object, then its row.
+/// Every profile-photo key the API has signed an upload for, so cleanup can always find it: a
+/// pending slot is swept after a day, and deleting a row (new slot, failed check, new photo,
+/// photo removed, account deleted) queues its key in storage_orphans through a trigger.
+model AvatarUpload {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  /// users/<userId>/<uuid>, recorded before the upload slot is signed.
+  key         String    @unique
+  /// Set when the photo becomes users.avatar_key.
+  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([confirmedAt, createdAt])
+  @@map("avatar_uploads")
+}
+
 model StorageOrphan {
   key       String   @id
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1240,6 +1261,8 @@ enum ReminderRepeat {
 model PushSubscription {
   id         String    @id @default(uuid(7)) @db.Uuid
   userId     String    @map("user_id") @db.Uuid
+  /// The sign-in that turned push on: signing that device out ends its pushes.
+  sessionId  String    @map("session_id") @db.Uuid
   endpoint   String    @unique
   p256dh     String
   auth       String
@@ -1248,9 +1271,11 @@ model PushSubscription {
   lastPushAt DateTime? @map("last_push_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([sessionId])
   @@map("push_subscriptions")
 }
 
@@ -1273,6 +1298,8 @@ model VehicleTransfer {
   /// Lower-cased; matched to the recipient's account email.
   toEmail            String         @map("to_email")
   toUserId           String?        @map("to_user_id") @db.Uuid
+  /// SHA-256 (hex) of the one-time code the sender passes to the buyer; accept and decline need it.
+  codeHash           String?        @map("code_hash")
   status             TransferStatus @default(PENDING)
   expiresAt          DateTime       @map("expires_at") @db.Timestamptz(3)
   decidedAt          DateTime?      @map("decided_at") @db.Timestamptz(3)

@@ -6,6 +6,7 @@ import { LoggerModule } from "nestjs-pino";
 import { ZodValidationPipe } from "nestjs-zod";
 
 import { DEFAULT_RATE_LIMIT } from "./common/constants/http.constants";
+import { ROUTING_THROTTLER } from "./common/decorators/uses-routing.decorator";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor";
 import { type Env, validateEnv } from "./config/env.validation";
@@ -44,7 +45,7 @@ import { StorageModule } from "./storage/storage.module";
         }),
     }),
     // shortcut: in-memory rate-limit counters are per instance; move to Redis storage when running >1 instance.
-    ThrottlerModule.forRoot([DEFAULT_RATE_LIMIT]),
+    ThrottlerModule.forRoot([DEFAULT_RATE_LIMIT, ROUTING_THROTTLER]),
     DatabaseModule,
     AuthModule,
     UsersModule,

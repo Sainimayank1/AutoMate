@@ -101,7 +101,7 @@ describe("Push (e2e)", () => {
       dataOf<PushConfig>(await as(token).get("/api/v1/notifications/push/config").expect(200))
         .publicKey,
     ).toBeTruthy();
-    const endpoint = `https://push.example.test/${randomUUID()}`;
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
     await as(token).post("/api/v1/notifications/push/subscriptions", device(endpoint)).expect(204);
     await as(token)
       .post("/api/v1/reminders", { title: "Renew FASTag KYC", dueDate: addDays(today, -2) })
@@ -134,7 +134,7 @@ describe("Push (e2e)", () => {
 
   it("drops a device the push service no longer knows", async () => {
     const token = await signUp();
-    const endpoint = `https://push.example.test/${randomUUID()}`;
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
     await as(token).post("/api/v1/notifications/push/subscriptions", device(endpoint)).expect(204);
     await as(token)
       .post("/api/v1/reminders", { title: "Pay the parking fee", dueDate: addDays(today, -1) })
@@ -143,6 +143,42 @@ describe("Push (e2e)", () => {
     await dispatch().expect(200);
     outcome = "sent";
     expect(await prisma.pushSubscription.findUnique({ where: { endpoint } })).toBeNull();
+  });
+
+  it("refuses endpoints that aren't a browser push service", async () => {
+    const token = await signUp();
+    for (const endpoint of [
+      "https://127.0.0.1:8443/hook",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://postgres:5432/",
+      "https://fcm.googleapis.com:8443/fcm/send/x",
+      "https://evil.example/fcm.googleapis.com",
+    ]) {
+      await as(token)
+        .post("/api/v1/notifications/push/subscriptions", device(endpoint))
+        .expect(400);
+    }
+  });
+
+  it("stops pushing to a device once its sign-in ends", async () => {
+    const auth = app.get(AuthService);
+    const email = `push-${randomUUID()}@${DOMAIN}`;
+    const values = { name: "Arjun Mehta", email, password: "Drive2026safe", acceptedTerms: true };
+    const phone = (await auth.register(values, {})).session.accessToken;
+    const laptop = (await auth.login({ email, password: values.password, rememberMe: true }, {}))
+      .session.accessToken;
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
+    await as(phone).post("/api/v1/notifications/push/subscriptions", device(endpoint)).expect(204);
+    expect(await prisma.pushSubscription.findUnique({ where: { endpoint } })).not.toBeNull();
+
+    // Signing the phone out from the laptop takes its push subscription with it.
+    await as(laptop).post("/api/v1/auth/sessions/revoke-others").expect(200);
+    expect(await prisma.pushSubscription.findUnique({ where: { endpoint } })).toBeNull();
+    await as(laptop)
+      .post("/api/v1/reminders", { title: "Renew insurance", dueDate: addDays(today, -1) })
+      .expect(201);
+    await dispatch().expect(200);
+    expect(sent.filter((item) => item.endpoint === endpoint)).toEqual([]);
   });
 
   it("moves a repeating reminder to its next date when done", async () => {

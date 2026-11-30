@@ -1,3 +1,6 @@
+import { Agent, type RequestOptions } from "node:https";
+import type { Duplex } from "node:stream";
+
 import {
   inQuietHours,
   NotificationPriority,
@@ -12,6 +15,7 @@ import webpush, { WebPushError } from "web-push";
 import type { Env } from "@/config/env.validation";
 import { PrismaService } from "@/database/prisma.service";
 import type { PushSubscription as SubscriptionRow } from "@/generated/prisma/client";
+import type { AuthUser } from "@/modules/auth/auth.types";
 import { deviceName } from "@/modules/settings/device";
 import { SettingsService } from "@/modules/settings/settings.service";
 
@@ -21,12 +25,35 @@ import { NotificationsService } from "./notifications.service";
 const MAX_SEPARATE = 3;
 /** Push services may hold a push this long for an offline device. */
 const TTL_SECONDS = 24 * 60 * 60;
+/** A push service answers well within this; a slow or silent endpoint must not hold the run. */
+const SEND_DEADLINE_MS = 10_000;
+/** Devices kept per user; the oldest go beyond this, so one account can't multiply a run. */
+const MAX_DEVICES = 10;
 const indiaTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
 });
+
+/** web-push's `timeout` only bounds idle time, so each socket also gets a hard deadline. */
+class DeadlineAgent extends Agent {
+  override createConnection(
+    options: RequestOptions,
+    callback?: (err: Error | null, stream: Duplex) => void,
+  ): Duplex | null | undefined {
+    const socket = super.createConnection(options, callback);
+    if (socket) {
+      const timer = setTimeout(
+        () => socket.destroy(new Error("Push send deadline passed")),
+        SEND_DEADLINE_MS,
+      );
+      socket.once("close", () => clearTimeout(timer));
+    }
+    return socket;
+  }
+}
+const pushAgent = new DeadlineAgent({ keepAlive: false });
 
 /**
  * Web Push (notifications.md §1): devices subscribe with the browser's PushSubscription; a
@@ -38,6 +65,8 @@ const indiaTime = new Intl.DateTimeFormat("en-GB", {
 export class PushService {
   private readonly logger = new Logger(PushService.name);
   private readonly vapid: { subject: string; publicKey: string; privateKey: string } | null;
+  /** Overlapping scheduled runs (a retried CI call) would only repeat the same pushes. */
+  private dispatching = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -55,11 +84,15 @@ export class PushService {
     return { publicKey: this.vapid?.publicKey ?? null };
   }
 
-  /** This device, for this user (a device that changes accounts moves with the sign-in). */
-  async subscribe(userId: string, values: PushSubscriptionValues, userAgent: string | null) {
+  /**
+   * This device, for this sign-in: the row belongs to the session that turned push on, so
+   * signing that device out (logout, device sign-out, password change) ends its pushes.
+   */
+  async subscribe(user: AuthUser, values: PushSubscriptionValues, userAgent: string | null) {
     if (!this.vapid) throw new ServiceUnavailableException("Push notifications aren't set up yet.");
     const data = {
-      userId,
+      userId: user.id,
+      sessionId: user.sessionId,
       p256dh: values.keys.p256dh,
       auth: values.keys.auth,
       device: deviceName(userAgent),
@@ -69,6 +102,17 @@ export class PushService {
       create: { endpoint: values.endpoint, ...data },
       update: data,
     });
+    const extra = await this.prisma.pushSubscription.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      skip: MAX_DEVICES,
+      select: { id: true },
+    });
+    if (extra.length) {
+      await this.prisma.pushSubscription.deleteMany({
+        where: { id: { in: extra.map((row) => row.id) } },
+      });
+    }
   }
 
   async unsubscribe(userId: string, endpoint: string) {
@@ -76,7 +120,16 @@ export class PushService {
   }
 
   async dispatch(now = new Date()): Promise<{ users: number; pushed: number }> {
-    if (!this.vapid) return { users: 0, pushed: 0 };
+    if (!this.vapid || this.dispatching) return { users: 0, pushed: 0 };
+    this.dispatching = true;
+    try {
+      return await this.dispatchAll(now);
+    } finally {
+      this.dispatching = false;
+    }
+  }
+
+  private async dispatchAll(now: Date): Promise<{ users: number; pushed: number }> {
     const subscriptions = await this.prisma.pushSubscription.findMany({
       select: { userId: true, createdAt: true },
       orderBy: { createdAt: "asc" },
@@ -145,7 +198,10 @@ export class PushService {
 
   /** True when at least one device took the pushes; devices the push service dropped are removed. */
   private async sendTo(userId: string, payloads: PushPayload[]): Promise<boolean> {
-    const devices = await this.prisma.pushSubscription.findMany({ where: { userId } });
+    // Only devices whose sign-in is still live (expired sessions are deleted lazily).
+    const devices = await this.prisma.pushSubscription.findMany({
+      where: { userId, session: { expiresAt: { gt: new Date() } } },
+    });
     let delivered = false;
     for (const device of devices) {
       let gone = false;
@@ -155,7 +211,8 @@ export class PushService {
           gone = true;
           break;
         }
-        if (outcome === "sent") delivered = true;
+        if (outcome === "failed") break; // the rest would wait on the same failing endpoint
+        delivered = true;
       }
       if (gone) await this.prisma.pushSubscription.deleteMany({ where: { id: device.id } });
       else
@@ -176,7 +233,12 @@ export class PushService {
       await webpush.sendNotification(
         { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
         JSON.stringify(payload),
-        { TTL: TTL_SECONDS, vapidDetails: this.vapid! },
+        {
+          TTL: TTL_SECONDS,
+          vapidDetails: this.vapid!,
+          timeout: SEND_DEADLINE_MS,
+          agent: pushAgent,
+        },
       );
       return "sent";
     } catch (error) {

@@ -26,12 +26,20 @@ test("offer a vehicle to another account, which accepts it with its records", as
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Their account email").fill(priya.email);
   await dialog.getByRole("button", { name: "Send transfer request" }).click();
+  // The one-time code, shown once: Arjun gives it to Priya by phone or chat.
+  const sent = page.getByRole("dialog", { name: "Transfer request sent" });
+  const code = (await sent
+    .getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    .first()
+    .textContent())!;
+  await sent.getByRole("button", { name: "Done" }).click();
   await expect(visible(page, `Transfer to ${priya.email} waiting since`)).toBeVisible();
 
   const recipient = await other.newPage();
   await recipient.goto("/garage");
   const offer = recipient.getByRole("region", { name: /Arjun Mehta .* wants to move/ });
   await expect(offer).toBeVisible();
+  await offer.getByLabel("Code from the sender").fill(code);
   await offer.getByRole("button", { name: "Accept vehicle" }).click();
   await expect(recipient).toHaveURL(/\/garage\/[0-9a-f-]{36}$/);
   await expect(visible(recipient, "Maruti Suzuki Victoris")).toBeVisible();

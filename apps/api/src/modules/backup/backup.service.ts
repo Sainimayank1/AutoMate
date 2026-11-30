@@ -1153,8 +1153,8 @@ export class BackupService {
       const fillIds = new Map<string, string>();
       for (const { index, values, backupId } of plan.fuel) {
         const ok = await this.attempt(issues, "fuel", index, async () => {
-          const fill = await this.fuel.create(userId, vehicleId, values);
-          if (backupId) fillIds.set(backupId, fill.id);
+          const fillId = await this.fuel.insert(userId, vehicleId, values);
+          if (backupId) fillIds.set(backupId, fillId);
         });
         if (ok) counts.fuel += 1;
       }

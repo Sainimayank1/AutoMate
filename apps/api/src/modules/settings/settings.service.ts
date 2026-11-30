@@ -5,6 +5,7 @@ import {
   type CreateAvatarUploadValues,
   DEFAULT_REMINDER_TIMING,
   type DeleteAccountValues,
+  MAX_AVATAR_BYTES,
   type NotificationPreferences,
   pageMeta,
   type PaginationQuery,
@@ -29,12 +30,18 @@ import {
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
-import type { User, UserPreference } from "@/generated/prisma/client";
+import {
+  type Prisma,
+  TransferStatus,
+  type User,
+  type UserPreference,
+} from "@/generated/prisma/client";
 import { PasswordService } from "@/modules/auth/password.service";
 import { UsersService } from "@/modules/users/users.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
+import { StorageSweepService } from "@/storage/storage-sweep.service";
 
 import { deviceName } from "./device";
 
@@ -65,6 +72,7 @@ export class SettingsService {
     private readonly passwords: PasswordService,
     private readonly vehicles: VehiclesService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    private readonly sweep: StorageSweepService,
   ) {}
 
   /** A new email is checked with the current password and must be free. */
@@ -78,17 +86,30 @@ export class SettingsService {
         );
       }
     }
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: { name: values.name, email: values.email },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Offers addressed to the old email aren't this account's any more.
+      if (values.email && values.email !== user.email) await closeTransfersTo(tx, user.email);
+      return tx.user.update({
+        where: { id: userId },
+        data: { name: values.name, email: values.email },
+      });
     });
     this.logger.log(`Profile of user ${userId} updated`);
     return this.users.profile(updated);
   }
 
-  /** A slot for a new photo, straight to storage; confirmed before it replaces the old one. */
+  /**
+   * A slot for a new photo, straight to storage; confirmed before it replaces the old one. The key
+   * gets a row before it's signed, so an upload that's never confirmed is still swept.
+   */
   async createAvatarUpload(userId: string, values: CreateAvatarUploadValues): Promise<UploadSlot> {
     const key = `users/${userId}/${randomUUID()}`;
+    // One pending photo per user: earlier unconfirmed slots go (the trigger queues their keys).
+    await this.prisma.$transaction([
+      this.prisma.avatarUpload.deleteMany({ where: { userId, confirmedAt: null } }),
+      this.prisma.avatarUpload.create({ data: { userId, key } }),
+    ]);
+    this.sweep.soon();
     const { url, headers } = await this.storage.createUploadUrl({
       key,
       contentType: values.contentType,
@@ -107,8 +128,12 @@ export class SettingsService {
   /** The upload arrived and is a photo: it becomes the profile photo and the old one goes. */
   async confirmAvatar(userId: string, fileId: string): Promise<UserProfile> {
     const key = `users/${userId}/${fileId}`;
-    const size = await this.storage.size(key);
-    if (size === null) {
+    // Only a slot this user was given and hasn't used: never an attachment or document file.
+    const pending = await this.prisma.avatarUpload.findFirst({
+      where: { userId, key, confirmedAt: null },
+    });
+    const size = pending ? await this.storage.size(key) : null;
+    if (!pending || size === null) {
       throw new BadRequestException(
         fieldError("file", "The photo didn't arrive. Upload it again."),
       );
@@ -117,28 +142,35 @@ export class SettingsService {
     if (
       !type ||
       !["image/jpeg", "image/png", "image/webp"].includes(type) ||
-      size > 5 * 1024 * 1024
+      size > MAX_AVATAR_BYTES
     ) {
+      // Deleting the row queues the key too, so a later PUT on the same slot is still reclaimed.
+      await this.prisma.avatarUpload.delete({ where: { id: pending.id } });
       await this.forget([key]);
       throw new BadRequestException(
         fieldError("file", "Use a JPEG, PNG or WebP photo of 5 MB or less."),
       );
     }
     const before = await this.user(userId);
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: { avatarKey: key },
-    });
+    const [, updated] = await this.prisma.$transaction([
+      // The previous photo's row goes (the trigger queues it); this one becomes the photo.
+      this.prisma.avatarUpload.deleteMany({ where: { userId, confirmedAt: { not: null } } }),
+      this.prisma.user.update({ where: { id: userId }, data: { avatarKey: key } }),
+      this.prisma.avatarUpload.update({
+        where: { id: pending.id },
+        data: { confirmedAt: new Date() },
+      }),
+    ]);
     if (before.avatarKey && before.avatarKey !== key) await this.forget([before.avatarKey]);
     return this.users.profile(updated);
   }
 
   async removeAvatar(userId: string): Promise<UserProfile> {
     const before = await this.user(userId);
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: { avatarKey: null },
-    });
+    const [, updated] = await this.prisma.$transaction([
+      this.prisma.avatarUpload.deleteMany({ where: { userId, confirmedAt: { not: null } } }),
+      this.prisma.user.update({ where: { id: userId }, data: { avatarKey: null } }),
+    ]);
     if (before.avatarKey) await this.forget([before.avatarKey]);
     return this.users.profile(updated);
   }
@@ -251,7 +283,11 @@ export class SettingsService {
       where: { userId },
       select: { key: true },
     });
-    await this.prisma.user.delete({ where: { id: userId } });
+    await this.prisma.$transaction(async (tx) => {
+      // The next account to register this email must not inherit its open offers.
+      await closeTransfersTo(tx, user.email);
+      await tx.user.delete({ where: { id: userId } });
+    });
     await this.forget([
       ...files.map((file) => file.key),
       ...(user.avatarKey ? [user.avatarKey] : []),
@@ -280,6 +316,14 @@ export class SettingsService {
       }
     }
   }
+}
+
+/** Open vehicle transfers offered to an email are cancelled when it leaves its account. */
+function closeTransfersTo(tx: Prisma.TransactionClient, email: string) {
+  return tx.vehicleTransfer.updateMany({
+    where: { toEmail: email.toLowerCase(), status: TransferStatus.PENDING },
+    data: { status: TransferStatus.CANCELLED, decidedAt: new Date() },
+  });
 }
 
 function toPreferences(row: UserPreference | null): UserPreferences {

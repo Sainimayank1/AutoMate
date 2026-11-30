@@ -32,6 +32,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useSearch } from "@/features/search/hooks/use-search";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { RECENT_SEARCHES_KEY } from "@/stores/session-store";
 
 const KIND: Record<SearchKind, { label: string; icon: LucideIcon }> = {
   vehicle: { label: "Vehicles", icon: Car },
@@ -43,13 +44,12 @@ const KIND: Record<SearchKind, { label: string; icon: LucideIcon }> = {
   trip: { label: "Trips", icon: Route },
   reminder: { label: "Reminders", icon: Bell },
 };
-const RECENT_KEY = "automate.recent-searches";
 const RECENT_MAX = 5;
 
 /** The last few searches on this device (a convenience: storage may be unavailable). */
 function readRecent(): string[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) ?? "[]");
     return Array.isArray(saved) ? saved.filter((item) => typeof item === "string") : [];
   } catch {
     return [];
@@ -57,7 +57,7 @@ function readRecent(): string[] {
 }
 function writeRecent(items: string[]) {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(items));
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items));
   } catch {
     // Private mode or blocked storage: recent searches just aren't kept.
   }

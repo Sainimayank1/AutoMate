@@ -11,6 +11,11 @@ export const transfersService = {
     }),
   offer: (values: CreateTransferValues) =>
     request<VehicleTransfer>({ method: "POST", url: "/vehicle-transfers", data: values }),
-  act: (id: string, action: "accept" | "decline" | "cancel") =>
-    request<VehicleTransfer>({ method: "POST", url: `/vehicle-transfers/${id}/${action}` }),
+  /** Accept and decline need the code the sender was given; cancel doesn't. */
+  act: (id: string, action: "accept" | "decline" | "cancel", code?: string) =>
+    request<VehicleTransfer>({
+      method: "POST",
+      url: `/vehicle-transfers/${id}/${action}`,
+      data: code ? { code } : undefined,
+    }),
 };
