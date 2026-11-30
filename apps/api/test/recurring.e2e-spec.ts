@@ -234,8 +234,9 @@ describe("Recurring payments and loans (e2e)", () => {
 
   it("amortises a loan, schedules its EMIs and records each with its split", async () => {
     const car = await vehicle(arjun);
-    // The first EMI was due a month ago less a day: one EMI has fallen due, the next hasn't.
-    const first = addDays(addMonths(today, -1), 1);
+    // The first EMI fell due 20 days ago: one has, and the next (a month on, so at least 28 days)
+    // hasn't. ("A month ago less a day" fails on month ends: 31 Oct's next EMI is 30 Nov, today.)
+    const first = addDays(today, -20);
     const loan = dataOf<VehicleLoan>(
       await as(arjun)
         .post(LOANS, {

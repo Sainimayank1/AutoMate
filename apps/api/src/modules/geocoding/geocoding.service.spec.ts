@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Env } from "@/config/env.validation";
 
-import { GeocodingService, toShortAddress } from "./geocoding.service";
+import { GeocodingService, PLACE_SEARCH_UNAVAILABLE, toShortAddress } from "./geocoding.service";
 
 describe("toShortAddress", () => {
   it("keeps place, road, area, city and state, without repeats", () => {
@@ -62,5 +62,35 @@ describe("GeocodingService", () => {
     await expect(service.reverse(28.4595, 77.0726)).resolves.toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 429 })));
     await expect(service.reverse(28.4595, 77.0726)).resolves.toBeNull();
+  });
+
+  it("searches the provider's /search in India and keeps places with coordinates", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify([
+            { lat: "26.9154", lon: "75.8189", name: "Jaipur", address: { state: "Rajasthan" } },
+            { name: "No coordinates" },
+          ]),
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(service.search("Jaipur")).resolves.toEqual([
+      { label: "Jaipur, Rajasthan", latitude: 26.9154, longitude: 75.8189 },
+    ]);
+    const [url] = fetch.mock.calls[0] as [URL];
+    expect(url.pathname).toBe("/search");
+    expect(url.searchParams.get("q")).toBe("Jaipur");
+    expect(url.searchParams.get("countrycodes")).toBe("in");
+    expect(url.searchParams.get("key")).toBe("k1");
+  });
+
+  it("says the search is unavailable, not that nothing matched, when the provider fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 403 })));
+    await expect(service.search("Jaipur")).rejects.toThrow(PLACE_SEARCH_UNAVAILABLE);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("", "TimeoutError")));
+    await expect(service.search("Jaipur")).rejects.toThrow(PLACE_SEARCH_UNAVAILABLE);
   });
 });

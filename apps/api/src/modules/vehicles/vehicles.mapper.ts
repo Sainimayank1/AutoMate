@@ -1,4 +1,9 @@
-import { FuelType, type UpdateVehicleValues, type Vehicle } from "@automate/shared";
+import {
+  FuelType,
+  type UpdateVehicleValues,
+  type Vehicle,
+  type VehiclePhoto,
+} from "@automate/shared";
 
 import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
 
@@ -40,8 +45,8 @@ export function profileCompletion(vehicle: VehicleRow): number {
 
 const toIsoDate = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
 
-/** The only public shape of a vehicle row. */
-export function toVehicle(row: VehicleRow): Vehicle {
+/** The only public shape of a vehicle row; its photo's links come from `VehiclesService`. */
+export function toVehicle(row: VehicleRow, photo: VehiclePhoto | null = null): Vehicle {
   return {
     id: row.id,
     make: row.make,
@@ -71,6 +76,7 @@ export function toVehicle(row: VehicleRow): Vehicle {
     warrantyKmLimit: row.warrantyKmLimit,
     notes: row.notes,
     profileCompletion: profileCompletion(row),
+    photo,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

@@ -64,6 +64,7 @@ export function VehicleSelector() {
                 variant="thumb"
                 make={activeVehicle.make}
                 model={activeVehicle.model}
+                photo={activeVehicle.photo}
                 className="size-8!"
               />
               <span className="grid min-w-0 flex-1 gap-0.5 text-left leading-tight">
@@ -105,6 +106,7 @@ function VehicleMenuItems({ onDone }: { onDone?: () => void }) {
             variant="thumb"
             make={vehicle.make}
             model={vehicle.model}
+            photo={vehicle.photo}
             className="size-8"
           />
           <span className="grid min-w-0 flex-1 gap-1">
@@ -151,6 +153,7 @@ export function HeaderVehicleSelector({ fallback }: { fallback: ReactNode }) {
             variant="thumb"
             make={activeVehicle.make}
             model={activeVehicle.model}
+            photo={activeVehicle.photo}
             className="size-8 shrink-0"
           />
           <span className="grid min-w-0 leading-tight">

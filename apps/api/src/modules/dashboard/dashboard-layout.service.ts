@@ -1,5 +1,6 @@
 import {
   type DashboardLayout,
+  type DashboardLayoutValues,
   type DismissDashboardItemValues,
   normalizeDashboardLayout,
 } from "@automate/shared";
@@ -55,8 +56,8 @@ export class DashboardLayoutService {
     });
   }
 
-  /** Validated by `dashboardLayoutSchema`; saved in its canonical form. */
-  async save(userId: string, layout: DashboardLayout): Promise<DashboardLayout> {
+  /** Validated by `dashboardLayoutSchema`; saved in its canonical form (unknown ids dropped). */
+  async save(userId: string, layout: DashboardLayoutValues): Promise<DashboardLayout> {
     const dashboard = normalizeDashboardLayout(layout);
     await this.prisma.userPreference.upsert({
       where: { userId },
