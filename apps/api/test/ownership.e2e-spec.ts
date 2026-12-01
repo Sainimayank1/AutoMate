@@ -178,9 +178,12 @@ describe("Ownership cost and CSV import (e2e)", () => {
     );
     expect(month.window).toEqual({ from: `${today.slice(0, 7)}-01`, to: today });
     expect(month.cashOutflow).toBe("35607.00");
-    // A sliver of the year's loss, never more than it.
-    expect(Number(month.depreciation!.amount)).toBeGreaterThan(0);
-    expect(Number(month.depreciation!.amount)).toBeLessThan(171750);
+    // A sliver of the year's loss, never more than it. Depreciation runs from date to date, so on
+    // the 1st the month's window (today to today) has none yet.
+    const sliver = Number(month.depreciation!.amount);
+    if (today.endsWith("-01")) expect(sliver).toBe(0);
+    else expect(sliver).toBeGreaterThan(0);
+    expect(sliver).toBeLessThan(171750);
     // The report: the same figures, by category (largest first) and by month.
     const report = dataOf<ExpenseReport>(
       await as(arjun).get(`${EXPENSES}/report?vehicleId=${car.id}&period=all_time`).expect(200),

@@ -640,23 +640,24 @@ describe("Trips (e2e)", () => {
         (await prisma.fuelEntry.findUniqueOrThrow({ where: { id: fuelId } })).tripId,
       ).toBeNull();
 
-      // The Costs tab and the overview read the same money.
+      // The Costs tab and the overview read the same money. All time: the trip is yesterday's but
+      // its costs are today's, and on the 1st of a month those fall in different months.
       await as(arjun)
         .post(`/api/v1/trips/${jaipur.id}/fuel-entries`, { fuelEntryId: fuelId })
         .expect(204);
       const summary = dataOf<TripCostsSummary>(
         await as(arjun)
-          .get(`/api/v1/trip-costs/summary?vehicleId=${car.id}&period=this_month`)
+          .get(`/api/v1/trip-costs/summary?vehicleId=${car.id}&period=all_time`)
           .expect(200),
       );
       expect(summary).toMatchObject({ total: "1040.00", perKm: "5.20" });
       const listed = dataOf<TripCost[]>(
-        await as(arjun).get(`/api/v1/trip-costs?vehicleId=${car.id}&period=this_month`).expect(200),
+        await as(arjun).get(`/api/v1/trip-costs?vehicleId=${car.id}&period=all_time`).expect(200),
       );
       expect(listed.map((row) => row.category)).toEqual(["TOLL"]);
       const overview = dataOf<TripOverview>(
         await as(arjun)
-          .get(`/api/v1/trips/overview?vehicleId=${car.id}&period=this_month`)
+          .get(`/api/v1/trips/overview?vehicleId=${car.id}&period=all_time`)
           .expect(200),
       );
       expect(overview.cost).toEqual({ total: "1040.00", perKm: "5.20" });
