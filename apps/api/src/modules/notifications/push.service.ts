@@ -16,7 +16,7 @@ import type { Env } from "@/config/env.validation";
 import { PrismaService } from "@/database/prisma.service";
 import type { PushSubscription as SubscriptionRow } from "@/generated/prisma/client";
 import type { AuthUser } from "@/modules/auth/auth.types";
-import { deviceName } from "@/modules/settings/device";
+import { deviceName } from "@/modules/auth/device";
 import { SettingsService } from "@/modules/settings/settings.service";
 
 import { NotificationsService } from "./notifications.service";

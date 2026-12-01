@@ -68,3 +68,13 @@ services:
       # The same value as the GitHub secret AUTOMATE_DISPATCH_SECRET (`openssl rand -base64 48`).
       - key: DISPATCH_SECRET
         sync: false
+      # Email through Resend, for sign-up codes and password reset: set EMAIL_PROVIDER=resend, the
+      # API key and a sender on a domain verified in Resend. Without them sign-up is unavailable.
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_REPLY_TO
+        sync: false

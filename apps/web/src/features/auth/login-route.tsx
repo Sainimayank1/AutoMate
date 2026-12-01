@@ -1,8 +1,7 @@
-import { type LoginInput, loginSchema, type LoginValues } from "@automate/shared";
+import { ErrorCode, type LoginInput, loginSchema, type LoginValues } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Gauge, ShieldCheck, Wrench } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
@@ -13,12 +12,19 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { AuthLayout } from "@/features/auth/components/auth-layout";
 import { PasswordInput } from "@/features/auth/components/password-input";
+import { SIGN_IN_PANEL } from "@/features/auth/components/sign-in-panel";
 import { useLogin } from "@/features/auth/hooks/use-auth";
+import { rememberPendingVerification } from "@/features/auth/pending-verification";
+import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 
-/** Stitch screen "Login — Desktop / Mobile". Google and OTP sign-in are intentionally not offered. */
+/**
+ * Stitch screen "Login — Desktop / Mobile", with "Forgot password?" beside "Keep me signed in".
+ * Google and OTP sign-in are intentionally not offered.
+ */
 export function Component() {
   const login = useLogin();
+  const navigate = useNavigate();
   const form = useForm<LoginInput, unknown, LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "", rememberMe: true },
@@ -29,6 +35,12 @@ export function Component() {
     try {
       await login.mutateAsync(values); // success: RequireGuest redirects to the requested page
     } catch (error) {
+      // The right password for an unverified address: a code is on its way, so go and enter it.
+      if (normalizeApiError(error).code === ErrorCode.EMAIL_NOT_VERIFIED) {
+        rememberPendingVerification(values.email);
+        void navigate("/verify-email");
+        return;
+      }
       applyServerErrors(form.setError, error);
     }
   });
@@ -37,14 +49,7 @@ export function Component() {
     <AuthLayout
       title="Log in"
       description="Sign in to access your garage and vehicle records."
-      eyebrow="Intelligent ownership"
-      headline="Know your car, track every rupee, stay ahead of service."
-      highlights={[
-        { icon: Gauge, text: "Verified full-tank mileage and cost-per-km tracking" },
-        { icon: ShieldCheck, text: "RC, insurance and PUC in one place, with expiry alerts" },
-        { icon: Wrench, text: "Service due by date or km, whichever comes first" },
-      ]}
-      footer="AutoMate India"
+      {...SIGN_IN_PANEL}
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <FormError message={errors.root?.server?.message} />
@@ -78,17 +83,25 @@ export function Component() {
           control={form.control}
           name="rememberMe"
           render={({ field }) => (
-            <Field orientation="horizontal">
-              <Checkbox
-                id="remember-me"
-                checked={field.value}
-                onCheckedChange={(checked) => field.onChange(checked === true)}
-                onBlur={field.onBlur}
-              />
-              <FieldLabel htmlFor="remember-me" className="font-normal text-muted-foreground">
-                Keep me signed in on this device
-              </FieldLabel>
-            </Field>
+            <div className="flex items-center justify-between gap-3">
+              <Field orientation="horizontal" className="w-auto">
+                <Checkbox
+                  id="remember-me"
+                  checked={field.value}
+                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                  onBlur={field.onBlur}
+                />
+                <FieldLabel htmlFor="remember-me" className="font-normal text-muted-foreground">
+                  Keep me signed in on this device
+                </FieldLabel>
+              </Field>
+              <Link
+                to="/forgot-password"
+                className="shrink-0 text-sm font-medium text-primary hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
           )}
         />
         <Button type="submit" size="lg" className="mt-2 h-10 w-full" disabled={isSubmitting}>

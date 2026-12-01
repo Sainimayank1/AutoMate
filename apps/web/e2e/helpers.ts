@@ -1,10 +1,33 @@
 import { randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 
 /** The API the web app talks to (the dev API locally, the started one in CI). */
 export const API = process.env.E2E_API_URL ?? "http://localhost:3000/api/v1";
 const ORIGIN = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+/** Where that API's local email provider writes (its EMAIL_LOCAL_DIR, relative to apps/api). */
+const MAIL_DIR =
+  process.env.E2E_MAIL_DIR ?? fileURLToPath(new URL("../../api/.mail", import.meta.url));
+
+/** The 6-digit code in the newest email to `email`, from the API's local outbox. */
+export async function latestCode(email: string): Promise<string> {
+  const suffix = `-${email.toLowerCase().replace(/[^a-z0-9@._-]/g, "_")}.txt`;
+  let code: string | undefined;
+  await expect
+    .poll(async () => {
+      const files = (await readdir(MAIL_DIR).catch(() => [] as string[]))
+        .filter((name) => name.endsWith(suffix))
+        .sort();
+      const last = files.at(-1);
+      code = last && /\b(\d{6})\b/.exec(await readFile(join(MAIL_DIR, last), "utf8"))?.[1];
+      return code;
+    }, `a code emailed to ${email} in ${MAIL_DIR}`)
+    .toBeTruthy();
+  return code!;
+}
 
 export type Account = {
   name: string;
@@ -14,10 +37,10 @@ export type Account = {
 };
 
 /**
- * A fresh account made through the API, with a caller for setting up its data quickly. Pass a
- * page's `request` (or a context's): registering stores the session cookie in that browser, so
- * it opens the app signed in without another credentials call. The API allows 10 of those a
- * minute per address; a 429 waits and tries again.
+ * A fresh, verified account made through the API (register, then the emailed code), with a caller
+ * for setting up its data quickly. Pass a page's `request` (or a context's): verifying stores the
+ * session cookie in that browser, so it opens the app signed in. The API allows 10 registrations
+ * a minute per address; a 429 waits and tries again.
  */
 export async function signUp(request: APIRequestContext, name: string): Promise<Account> {
   const id = randomBytes(5).toString("hex");
@@ -32,10 +55,12 @@ export async function signUp(request: APIRequestContext, name: string): Promise<
     res = await register(request, { name, email, password, acceptedTerms: true });
   }
   expect(res.ok(), await res.text()).toBe(true);
-  const body = (await res.json()) as {
-    data: { accessToken?: string; session?: { accessToken: string } };
-  };
-  const token = body.data.accessToken ?? body.data.session!.accessToken;
+  const verified = await request.post(`${API}/auth/verify-email`, {
+    headers: { origin: ORIGIN },
+    data: { email, otp: await latestCode(email) },
+  });
+  expect(verified.ok(), await verified.text()).toBe(true);
+  const token = ((await verified.json()) as { data: { accessToken: string } }).data.accessToken;
   const call = async <T>(method: string, url: string, data?: object) => {
     const reply = await request.fetch(`${API}${url}`, {
       method,

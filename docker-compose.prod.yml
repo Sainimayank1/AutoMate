@@ -77,6 +77,12 @@ services:
       PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
       PUSH_CONTACT: ${PUSH_CONTACT:-}
       DISPATCH_SECRET: ${DISPATCH_SECRET:-}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+      APP_WEB_URL: ${PUBLIC_URL:-http://localhost}
     volumes:
       - api-storage:/data/storage
     # backend for the database; frontend for Caddy and outbound calls (geocoding, push).

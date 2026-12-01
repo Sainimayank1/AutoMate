@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  type ChangeEmailValues,
   type ChangePasswordValues,
+  type ConfirmEmailChangeValues,
   type CreateAvatarUploadValues,
   DEFAULT_REMINDER_TIMING,
   type DeleteAccountValues,
@@ -17,10 +19,13 @@ import {
   type UploadSlot,
   type UserPreferences,
   type UserProfile,
+  type VerificationSent,
 } from "@automate/shared";
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -30,20 +35,24 @@ import {
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
+import { EmailService } from "@/email/email.service";
 import {
   type Prisma,
   TransferStatus,
   type User,
   type UserPreference,
 } from "@/generated/prisma/client";
+import { BREACHED_PASSWORD_MESSAGE } from "@/modules/auth/auth.constants";
+import { codeError } from "@/modules/auth/auth.service";
+import { AuthCodesService } from "@/modules/auth/auth-codes.service";
+import { deviceName } from "@/modules/auth/device";
 import { PasswordService } from "@/modules/auth/password.service";
+import { PwnedPasswordsService } from "@/modules/auth/pwned-passwords.service";
 import { UsersService } from "@/modules/users/users.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 import { StorageSweepService } from "@/storage/storage-sweep.service";
-
-import { deviceName } from "./device";
 
 const UPLOAD_SECONDS = 10 * 60;
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
@@ -70,31 +79,76 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     private readonly passwords: PasswordService,
+    private readonly pwned: PwnedPasswordsService,
+    private readonly codes: AuthCodesService,
     private readonly vehicles: VehiclesService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
+    private readonly email: EmailService,
   ) {}
 
-  /** A new email is checked with the current password and must be free. */
+  /** The name. The email changes with a code from the new inbox (requestEmailChange). */
   async updateProfile(userId: string, values: UpdateProfileValues): Promise<UserProfile> {
+    await this.user(userId);
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { name: values.name },
+    });
+    this.logger.log(`Profile of user ${userId} updated`);
+    return this.users.profile(updated);
+  }
+
+  /**
+   * Changing the email, step 1: the current password and a free address, then a code to the new
+   * inbox. The sign-in email stays the same until the code comes back (confirmEmailChange).
+   */
+  async requestEmailChange(userId: string, values: ChangeEmailValues): Promise<VerificationSent> {
+    this.email.assertAvailable();
     const user = await this.user(userId);
-    if (values.email && values.email !== user.email) {
-      await this.checkPassword(user, values.currentPassword!, "currentPassword");
-      if (await this.users.findByEmail(values.email)) {
-        throw new ConflictException(
-          fieldError("email", "An account with this email already exists"),
-        );
+    await this.checkPassword(user, values.currentPassword, "currentPassword");
+    if (values.email === user.email) {
+      throw new BadRequestException(fieldError("email", "That's already your email"));
+    }
+    if (await this.users.findByEmail(values.email)) {
+      throw new ConflictException(fieldError("email", "An account with this email already exists"));
+    }
+    const code = await this.codes.issueOtp(userId, "CHANGE_EMAIL", values.email);
+    if (!code) {
+      // On cooldown: the code already sent still works, but only for the address it was sent to.
+      if ((await this.codes.openEmail(userId, "CHANGE_EMAIL")) === values.email) {
+        return { email: values.email, sent: true };
       }
+      throw new HttpException(
+        "Wait a minute before asking for another code.",
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return { email: values.email, sent: await this.email.emailChangeCode(values.email, code) };
+  }
+
+  /** Step 2: the code proves the new inbox; the old address is told about the change. */
+  async confirmEmailChange(
+    userId: string,
+    { otp }: ConfirmEmailChangeValues,
+  ): Promise<UserProfile> {
+    const user = await this.user(userId);
+    const check = await this.codes.useOtp(userId, "CHANGE_EMAIL", otp);
+    if (!check.ok) throw codeError(check);
+    const email = check.email!;
+    // Someone may have registered it since the code went out; the unique index has the last word.
+    if (await this.users.findByEmail(email)) {
+      throw new ConflictException({ message: "An account with this email already exists." });
     }
     const updated = await this.prisma.$transaction(async (tx) => {
       // Offers addressed to the old email aren't this account's any more.
-      if (values.email && values.email !== user.email) await closeTransfersTo(tx, user.email);
+      await closeTransfersTo(tx, user.email);
       return tx.user.update({
         where: { id: userId },
-        data: { name: values.name, email: values.email },
+        data: { email, emailVerifiedAt: new Date() },
       });
     });
-    this.logger.log(`Profile of user ${userId} updated`);
+    this.logger.log(`Email of user ${userId} changed`);
+    void this.email.emailChanged(user.email, email, new Date());
     return this.users.profile(updated);
   }
 
@@ -215,7 +269,7 @@ export class SettingsService {
     return toPreferences(row);
   }
 
-  /** A new password signs every other device out (this one stays signed in). */
+  /** A new password signs every other device out (this one stays signed in) and is emailed about. */
   async changePassword(
     userId: string,
     sessionId: string,
@@ -223,6 +277,14 @@ export class SettingsService {
   ): Promise<void> {
     const user = await this.user(userId);
     await this.checkPassword(user, values.currentPassword, "currentPassword");
+    if (await this.passwords.verify(user.passwordHash, values.newPassword)) {
+      throw new BadRequestException(
+        fieldError("newPassword", "That's your current password. Choose a new one."),
+      );
+    }
+    if (await this.pwned.isBreached(values.newPassword)) {
+      throw new BadRequestException(fieldError("newPassword", BREACHED_PASSWORD_MESSAGE));
+    }
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
@@ -231,6 +293,7 @@ export class SettingsService {
       this.prisma.session.deleteMany({ where: { userId, id: { not: sessionId } } }),
     ]);
     this.logger.log(`Password of user ${userId} changed; other sessions signed out`);
+    void this.email.passwordChanged(user.email, new Date(), false);
   }
 
   async sessions(

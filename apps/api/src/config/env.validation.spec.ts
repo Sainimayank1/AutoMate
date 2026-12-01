@@ -75,4 +75,32 @@ describe("validateEnv", () => {
     expect(() => validateEnv(base)).not.toThrow();
     expect(() => validateEnv({ ...base, STORAGE_PROVIDER: "r2" })).toThrow(/STORAGE_BUCKET/);
   });
+
+  it("writes emails to files outside production and has no email provider in production", () => {
+    expect(validateEnv(base)).toMatchObject({
+      EMAIL_PROVIDER: "local",
+      EMAIL_FROM_NAME: "AutoMate",
+      APP_WEB_URL: "http://localhost:5173",
+      PASSWORD_BREACH_CHECK: true,
+    });
+    const production = { ...base, NODE_ENV: "production", FRONTEND_URL: "https://app.example.in" };
+    expect(validateEnv(production)).toMatchObject({
+      EMAIL_PROVIDER: undefined,
+      APP_WEB_URL: "https://app.example.in",
+    });
+    expect(() => validateEnv({ ...production, EMAIL_PROVIDER: "local" })).toThrow(/EMAIL_PROVIDER/);
+    expect(validateEnv({ ...base, NODE_ENV: "test" }).PASSWORD_BREACH_CHECK).toBe(false);
+  });
+
+  it("requires a key and a sender for Resend", () => {
+    expect(() => validateEnv({ ...base, EMAIL_PROVIDER: "resend" })).toThrow(/RESEND_API_KEY/);
+    expect(() => validateEnv({ ...base, EMAIL_PROVIDER: "resend" })).toThrow(/EMAIL_FROM_ADDRESS/);
+    const env = validateEnv({
+      ...base,
+      EMAIL_PROVIDER: "resend",
+      RESEND_API_KEY: "re_test",
+      EMAIL_FROM_ADDRESS: "no-reply@mail.example.in",
+    });
+    expect(env.EMAIL_PROVIDER).toBe("resend");
+  });
 });

@@ -57,6 +57,8 @@ const PRISMA_ERRORS: Partial<Record<string, ErrorShape>> = {
  * The single place errors become HTTP responses. 4xx messages are safe to show users;
  * 5xx responses are always generic and the real error is only logged.
  */
+const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a minute and try again.";
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -106,8 +108,9 @@ export function toErrorShape(exception: unknown): ErrorShape {
     const body = exception.getResponse();
     return {
       status,
-      code: CODE_BY_STATUS[status] ?? ErrorCode.BAD_REQUEST,
-      message: messageOf(body) ?? exception.message,
+      code: codeOf(body) ?? CODE_BY_STATUS[status] ?? ErrorCode.BAD_REQUEST,
+      // The throttler's own message ("ThrottlerException: Too Many Requests") isn't for people.
+      message: status === 429 ? RATE_LIMITED_MESSAGE : (messageOf(body) ?? exception.message),
       details: detailsOf(body),
     };
   }
@@ -142,6 +145,13 @@ function messageOf(body: string | object): string | undefined {
   if (typeof message === "string") return message;
   if (Array.isArray(message) && typeof message[0] === "string") return message[0];
   return undefined;
+}
+
+/** A specific code from `new XException({ code: ErrorCode.CODE_EXPIRED, message })`. */
+function codeOf(body: string | object): ErrorCode | undefined {
+  if (typeof body === "string") return undefined;
+  const { code } = body as { code?: unknown };
+  return Object.values(ErrorCode).find((known) => known === code);
 }
 
 /** Reads `details` from `new XException({ message, details: [...] })`. */

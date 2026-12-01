@@ -1,4 +1,10 @@
-import type { SessionInfo, UploadSlot, UserPreferences, UserProfile } from "@automate/shared";
+import type {
+  SessionInfo,
+  UploadSlot,
+  UserPreferences,
+  UserProfile,
+  VerificationSent,
+} from "@automate/shared";
 import {
   Body,
   Controller,
@@ -14,6 +20,7 @@ import {
   Res,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 import type { Response } from "express";
 
 import {
@@ -21,14 +28,17 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { CREDENTIALS_RATE_LIMIT } from "@/modules/auth/auth.constants";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 import { RefreshCookieService } from "@/modules/auth/refresh-cookie.service";
 import { UPLOAD_SLOT_SCHEMA } from "@/modules/documents/documents.constants";
-import { USER_PROFILE_SCHEMA } from "@/modules/users/users.constants";
+import { USER_PROFILE_SCHEMA, VERIFICATION_SENT_SCHEMA } from "@/modules/users/users.constants";
 
 import {
+  ChangeEmailDto,
   ChangePasswordDto,
+  ConfirmEmailChangeDto,
   CreateAvatarUploadDto,
   DeleteAccountDto,
   SessionListQueryDto,
@@ -49,14 +59,47 @@ export class SettingsController {
   ) {}
 
   @Patch("users/me")
-  @ApiOperation({ summary: "Change your name or email (the email needs your password)" })
+  @ApiOperation({ summary: "Change your name (the email has its own two steps)" })
   @ApiEnvelopeResponse(USER_PROFILE_SCHEMA)
-  @ApiErrorResponses(400, 401, 409)
+  @ApiErrorResponses(400, 401)
   updateProfile(
     @CurrentUser() user: AuthUser,
     @Body() body: UpdateProfileDto,
   ): Promise<UserProfile> {
     return this.settings.updateProfile(user.id, body);
+  }
+
+  @Post("users/me/email")
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle(CREDENTIALS_RATE_LIMIT)
+  @ApiOperation({
+    summary: "Start changing your email: the password, then a code to the new address",
+    description:
+      "The email stays the same until the code is confirmed. 409 when the address is taken.",
+  })
+  @ApiEnvelopeResponse(VERIFICATION_SENT_SCHEMA, { status: HttpStatus.ACCEPTED })
+  @ApiErrorResponses(400, 401, 409, 429, 503)
+  requestEmailChange(
+    @CurrentUser() user: AuthUser,
+    @Body() body: ChangeEmailDto,
+  ): Promise<VerificationSent> {
+    return this.settings.requestEmailChange(user.id, body);
+  }
+
+  @Post("users/me/email/confirm")
+  @HttpCode(HttpStatus.OK)
+  @Throttle(CREDENTIALS_RATE_LIMIT)
+  @ApiOperation({
+    summary: "Confirm the new email with its code",
+    description: "400 `CODE_INVALID`, `CODE_EXPIRED` or `CODE_ATTEMPTS_EXCEEDED`, as for sign-up.",
+  })
+  @ApiEnvelopeResponse(USER_PROFILE_SCHEMA)
+  @ApiErrorResponses(400, 401, 409, 429)
+  confirmEmailChange(
+    @CurrentUser() user: AuthUser,
+    @Body() body: ConfirmEmailChangeDto,
+  ): Promise<UserProfile> {
+    return this.settings.confirmEmailChange(user.id, body);
   }
 
   @Post("users/me/avatar/uploads")

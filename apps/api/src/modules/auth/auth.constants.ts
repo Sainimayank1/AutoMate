@@ -22,5 +22,7 @@ export const SESSION_TTL_MS = 30 * DAY_MS;
 export const CREDENTIALS_RATE_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 export const REFRESH_RATE_LIMIT = { default: { limit: 30, ttl: 60_000 } };
 
+export const BREACHED_PASSWORD_MESSAGE =
+  "This password has appeared in a data breach. Choose a different one.";
 export const INVALID_CREDENTIALS_MESSAGE = "Incorrect email or password.";
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";

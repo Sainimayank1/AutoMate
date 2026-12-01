@@ -126,21 +126,27 @@ Email + password. There is no Google or OTP sign-in.
 
 **Flow** (`modules/auth`, `modules/users`):
 
-| Route                 | Does                                                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /auth/register` | Validates `registerSchema`, rejects a taken email (409, field `email`), hashes the password with argon2id (`PasswordService`), creates the user, then signs in                             |
-| `POST /auth/login`    | Validates `loginSchema`. Unknown email and wrong password give the same 401 and take the same time (a dummy hash is verified). `rememberMe` picks a persistent or a browser-session cookie |
-| `POST /auth/refresh`  | Exchanges the refresh cookie for a new access token and **rotates** the cookie. The old token stops working; a dead token is cleared                                                       |
-| `POST /auth/logout`   | Deletes this device's session and clears the cookie. Idempotent                                                                                                                            |
-| `GET /users/me`       | The signed-in user's profile (bearer token)                                                                                                                                                |
+| Route                             | Does                                                                                                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Route                             | Does                                                                                                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /auth/register`             | Validates `registerSchema`, refuses breached passwords, hashes with argon2id (`PasswordService`), creates the user unverified and emails a 6-digit code. `202`, never signs in             |
+| `POST /auth/verify-email`         | The code proves the address: marks it verified and signs in                                                                                                                                |
+| `POST /auth/resend-verification`  | A new code for an unverified account (cooldown and hourly cap); the same answer for any address                                                                                            |
+| `POST /auth/login`                | Unknown email and wrong password give the same 401 and take the same time (a dummy hash is verified). An unverified address with the right password: `403 EMAIL_NOT_VERIFIED` and a code   |
+| `POST /auth/refresh`              | Exchanges the refresh cookie for a new access token and **rotates** the cookie. A token that was already rotated ends its session (reuse detection)                                        |
+| `POST /auth/logout`, `logout-all` | Deletes this device's session (idempotent) or, signed in, every session; clears the cookie                                                                                                 |
+| `POST /auth/forgot-password`      | Always `204`; an account gets a reset link                                                                                                                                                 |
+| `POST /auth/reset-password`       | Uses the link's token once, sets the password, verifies the address and signs every device out                                                                                             |
+| `GET /users/me`                   | The signed-in user's profile (bearer token)                                                                                                                                                |
 
-Register, login and refresh return `AuthSession` (`{ user, accessToken, expiresIn }`, from `@automate/shared`).
+Verify-email, login and refresh return `AuthSession` (`{ user, accessToken, expiresIn }`, from `@automate/shared`). The flows, limits and emails are in [authentication.md](authentication.md).
 
 **Tokens and sessions:**
 
 - **Access token:** a 2-hour JWT (`{ sub: userId, sid: sessionId }`), signed by the same `JwtModule` settings the strategy verifies. A refresh issues a new token for the same session. The previous one stays valid until it expires, so several open tabs sharing one session don't knock each other out.
 - **Refresh token:** 256 random bits, sent only as the httpOnly cookie `automate_rt` (path `/api/v1/auth`). The database stores only its SHA-256 hash, in `Session` (one row per signed-in device).
-- **Rotation:** a conditional update on the old hash, so two concurrent refreshes with one token can't both succeed.
+- **Rotation:** a conditional update on the old hash, so two concurrent refreshes with one token can't both succeed. The previous hash is kept (`previous_token_hash`); presenting it again deletes the session.
 - **Lifetime:** 30 days, sliding, renewed on each refresh. Without "Keep me signed in" the cookie is a browser-session cookie, so it also ends when the browser closes.
 - **Housekeeping:** a user's expired sessions are deleted when they next sign in.
 
@@ -148,10 +154,9 @@ Register, login and refresh return `AuthSession` (`{ user, accessToken, expiresI
 
 - `RefreshCookieService` sets, reads and clears the cookie (Secure in production, `SameSite` from `REFRESH_COOKIE_SAMESITE`).
 - `TrustedOriginGuard` refuses cookie routes called from origins outside `FRONTEND_URL` (CSRF).
-- Rate limits: `@Throttle()` allows 10/min per IP for login and register, 30/min for refresh.
+- Rate limits: `@Throttle()` allows 10/min per IP for every credentials route (register, verify, resend, login, forgot, reset, email change), 30/min for refresh; emailed codes and links also have per-account limits in the database (`AuthCodesService`).
+- `EmailService` (`src/email`) sends through the configured `EmailProvider`: Resend in production, files in `EMAIL_LOCAL_DIR` in development and tests.
 - `UsersService` owns the `users` table; `toUserProfile()` is the only way a user leaves the API, so the password hash never does.
-
-Not built yet: password reset and email verification (both need an email provider).
 
 Roles and permissions are not built. The product has no roles: every record belongs to exactly one user, and authorization means "is this the owner?", enforced by scoping queries (§4.5). Add a `@Roles()` decorator and guard only when a real role (e.g. admin) appears.
 
@@ -192,7 +197,7 @@ Files (RC, insurance PDFs, PUC, invoices, receipts, photos) are stored in privat
 Planned flow:
 
 1. The client asks the API for an upload slot: `POST /documents/uploads { fileName, contentType, size }`.
-2. The API checks ownership, allow-listed types (PDF, JPEG, PNG, WebP, HEIC) and the size limit, then returns a short-lived presigned PUT URL. The key is `users/<userId>/<uuid>`; the client's filename is stored only as metadata.
+2. The API checks ownership, allow-listed types (PDF, JPEG, PNG, WebP, HEIC) and the size limit, then returns a short-lived presigned PUT URL. The key is `<folder>/<userId>/<uuid>` (`users/` profile photo, `vehicles/` car photo, `documents/` everything else); the client's filename is stored only as metadata.
 3. The client uploads directly to R2, so the API never buffers file bytes and the 100 kB JSON body limit stays in place.
 4. The client confirms. The API checks the object exists and its size, sniffs the real type with `file-type`, and stores metadata (key, size, MIME type, checksum, owner) in PostgreSQL. Images are resized with `sharp` asynchronously.
 5. Downloads go through the API: ownership check, then a presigned GET URL valid for a few minutes. Buckets are never public.
