@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { BellRing, ChartNoAxesCombined, Warehouse } from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
+import { toast } from "sonner";
 
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
@@ -38,7 +39,12 @@ export function Component() {
 
   const onSubmit = form.handleSubmit(async ({ confirmPassword: _confirm, ...values }) => {
     try {
-      await register.mutateAsync(values);
+      const { sent } = await register.mutateAsync(values);
+      if (!sent) {
+        toast.error(
+          "Your account is ready, but we couldn't send the code just now. Choose Resend code in a minute.",
+        );
+      }
       void navigate("/verify-email");
     } catch (error) {
       applyServerErrors(form.setError, error);
