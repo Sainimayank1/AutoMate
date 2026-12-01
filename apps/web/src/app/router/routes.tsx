@@ -22,8 +22,12 @@ export const routes: RouteObject[] = [
         children: [
           { path: "/login", lazy: () => import("@/features/auth/login-route") },
           { path: "/register", lazy: () => import("@/features/auth/register-route") },
+          { path: "/verify-email", lazy: () => import("@/features/auth/verify-email-route") },
+          { path: "/forgot-password", lazy: () => import("@/features/auth/forgot-password-route") },
         ],
       },
+      // Signed in or out: an emailed link can be opened anywhere, and a reset signs everyone out.
+      { path: "/reset-password", lazy: () => import("@/features/auth/reset-password-route") },
       {
         element: <RequireAuth />,
         children: [

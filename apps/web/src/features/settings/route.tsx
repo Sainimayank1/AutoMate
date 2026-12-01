@@ -9,6 +9,7 @@ import { useTheme } from "next-themes";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { PageHeader } from "@/components/common/page-header";
 import { Pager } from "@/components/common/pager";
@@ -34,6 +35,7 @@ import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import { usePushDevice } from "@/features/notifications/hooks/use-push";
 import {
+  ChangeEmailDialog,
   ChangePasswordDialog,
   DeleteAccountDialog,
   EditProfileDialog,
@@ -97,8 +99,11 @@ const REMINDERS: {
 export function Component() {
   const user = useSessionStore((state) => state.session?.user);
   const preferences = usePreferences();
-  const [dialog, setDialog] = useState<"profile" | "password" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<
+    "profile" | "email" | "password" | "delete" | "everywhere" | null
+  >(null);
   const logout = useLogout();
+  const logoutEverywhere = useLogout({ everywhere: true });
 
   if (!user) return null;
   return (
@@ -107,7 +112,7 @@ export function Component() {
         title="Settings"
         description="Profile, preferences, reminders and account security"
       />
-      <ProfileCard onEdit={() => setDialog("profile")} />
+      <ProfileCard onEdit={() => setDialog("profile")} onChangeEmail={() => setDialog("email")} />
       {preferences.isError && !preferences.data ? (
         <ErrorState
           title="Couldn't load your preferences"
@@ -148,6 +153,9 @@ export function Component() {
             <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
               Sign out
             </Button>
+            <Button variant="outline" onClick={() => setDialog("everywhere")}>
+              Sign out everywhere
+            </Button>
             <Button variant="destructive" onClick={() => setDialog("delete")}>
               Delete account
             </Button>
@@ -158,6 +166,17 @@ export function Component() {
       {dialog === "profile" && (
         <EditProfileDialog user={user} open onOpenChange={(open) => !open && setDialog(null)} />
       )}
+      {dialog === "email" && (
+        <ChangeEmailDialog open onOpenChange={(open) => !open && setDialog(null)} />
+      )}
+      <ConfirmDialog
+        open={dialog === "everywhere"}
+        onOpenChange={(open) => !open && setDialog(null)}
+        title="Sign out everywhere?"
+        description="Every device signed in to your account, this one included, will need to log in again."
+        confirmLabel="Sign out everywhere"
+        onConfirm={() => logoutEverywhere.mutateAsync()}
+      />
       {dialog === "password" && (
         <ChangePasswordDialog open onOpenChange={(open) => !open && setDialog(null)} />
       )}
@@ -168,7 +187,7 @@ export function Component() {
   );
 }
 
-function ProfileCard({ onEdit }: { onEdit: () => void }) {
+function ProfileCard({ onEdit, onChangeEmail }: { onEdit: () => void; onChangeEmail: () => void }) {
   const user = useSessionStore((state) => state.session?.user)!;
   const upload = useUploadAvatar();
   const remove = useRemoveAvatar();
@@ -185,7 +204,18 @@ function ProfileCard({ onEdit }: { onEdit: () => void }) {
           </Avatar>
           <div className="min-w-0">
             <h2 className="truncate font-heading text-lg font-medium">{user.name}</h2>
-            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+            <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <span className="truncate">{user.email}</span>
+              {/* Signing in needs a verified address, so a signed-in user's always is. */}
+              <Badge variant="outline">Verified</Badge>
+              <button
+                type="button"
+                className="font-medium text-primary hover:underline max-md:min-h-10"
+                onClick={onChangeEmail}
+              >
+                Change email
+              </button>
+            </p>
             <p className="text-xs text-muted-foreground">
               Member since {formatDate(user.createdAt)}
             </p>

@@ -25,6 +25,8 @@ import { PrismaService } from "@/database/prisma.service";
 import { AuthService } from "@/modules/auth/auth.service";
 import { PushService } from "@/modules/notifications/push.service";
 
+import { signUp as registerAndVerify } from "./support/accounts";
+
 const DOMAIN = "push.e2e.automate.test";
 const SECRET = "dispatch-secret-".padEnd(48, "x");
 
@@ -64,7 +66,8 @@ describe("Push (e2e)", () => {
 
   const signUp = async () =>
     (
-      await app.get(AuthService).register(
+      await registerAndVerify(
+        app,
         {
           name: "Arjun Mehta",
           email: `push-${randomUUID()}@${DOMAIN}`,
@@ -164,7 +167,7 @@ describe("Push (e2e)", () => {
     const auth = app.get(AuthService);
     const email = `push-${randomUUID()}@${DOMAIN}`;
     const values = { name: "Arjun Mehta", email, password: "Drive2026safe", acceptedTerms: true };
-    const phone = (await auth.register(values, {})).session.accessToken;
+    const phone = (await registerAndVerify(app, values)).session.accessToken;
     const laptop = (await auth.login({ email, password: values.password, rememberMe: true }, {}))
       .session.accessToken;
     const endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;

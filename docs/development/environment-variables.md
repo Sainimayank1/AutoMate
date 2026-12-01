@@ -72,6 +72,22 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 | `PUSH_CONTACT`           | all three or none | `mailto:` or `https://` contact for push services.                                                                                                                                        |
 | `DISPATCH_SECRET`        | no                | 32+ characters. Protects `POST /api/v1/internal/notifications/dispatch`, called by `.github/workflows/notify.yml` (repository secrets `AUTOMATE_API_URL` and `AUTOMATE_DISPATCH_SECRET`). |
 
+### Email and passwords
+
+Sign-up sends a verification code and password reset sends a link, so production needs a real
+email provider. Setup: [authentication.md §7](../architecture/authentication.md#7-setup).
+
+| Variable                | Required      | Default                    | Description                                                                                                                                           |
+| ----------------------- | ------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_PROVIDER`        | for sign-up   | `local` outside production | `resend` (Resend's API) or `local` (writes each message to `EMAIL_LOCAL_DIR`; refused in production). Unset in production: sign-up and reset are off. |
+| `RESEND_API_KEY`        | with `resend` |                            | A Resend API key with sending access only. Secret.                                                                                                    |
+| `EMAIL_FROM_ADDRESS`    | with `resend` |                            | The sender, on a domain verified in Resend (e.g. `no-reply@mail.example.in`).                                                                         |
+| `EMAIL_FROM_NAME`       | no            | `AutoMate`                 | The sender's display name.                                                                                                                            |
+| `EMAIL_REPLY_TO`        | no            |                            | Where replies go (e.g. a support inbox).                                                                                                              |
+| `EMAIL_LOCAL_DIR`       | no            | `.mail`                    | Folder for `local` emails (git-ignored). Open the `.html` file to read a message.                                                                     |
+| `APP_WEB_URL`           | no            | the first `FRONTEND_URL`   | The web app's address used in email links (password reset, "Open AutoMate").                                                                          |
+| `PASSWORD_BREACH_CHECK` | no            | on, except `NODE_ENV=test` | Refuse new passwords found in Have I Been Pwned's breach list. Only the first 5 SHA-1 characters leave the server; if the service is down, allowed.   |
+
 ### Redis (optional)
 
 | Variable        | Default     | Description                                                            |
@@ -83,7 +99,7 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 ### Production checks
 
 With `NODE_ENV=production` the API refuses to start when `FRONTEND_URL` contains `*`, or when
-`STORAGE_PROVIDER=local` without `STORAGE_LOCAL_PERSISTENT=true`. It also turns Swagger off and
+`STORAGE_PROVIDER=local` without `STORAGE_LOCAL_PERSISTENT=true`, or when `EMAIL_PROVIDER=local`. It also turns Swagger off and
 logs at `info` unless told otherwise.
 
 ## Web app (`apps/web/.env`)

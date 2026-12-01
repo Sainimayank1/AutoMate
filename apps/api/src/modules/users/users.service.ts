@@ -56,4 +56,16 @@ export class UsersService {
   create(data: { name: string; email: string; passwordHash: string }): Promise<User> {
     return this.prisma.user.create({ data: { ...data, termsAcceptedAt: new Date() } });
   }
+
+  /** A new registration for an address nobody has verified yet takes the account over. */
+  replaceUnverified(id: string, data: { name: string; passwordHash: string }): Promise<User> {
+    return this.prisma.user.update({
+      where: { id, emailVerifiedAt: null },
+      data: { ...data, termsAcceptedAt: new Date() },
+    });
+  }
+
+  markVerified(id: string): Promise<User> {
+    return this.prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+  }
 }

@@ -12,6 +12,7 @@ import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-enve
 import { type Env, validateEnv } from "./config/env.validation";
 import { loggerConfig } from "./config/logger.config";
 import { DatabaseModule } from "./database/database.module";
+import { EmailModule } from "./email/email.module";
 import { HealthModule } from "./health/health.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
 import { AttachmentsModule } from "./modules/attachments/attachments.module";
@@ -63,6 +64,7 @@ import { StorageModule } from "./storage/storage.module";
     SearchModule,
     SettingsModule,
     StorageModule,
+    EmailModule,
     DashboardModule,
     GeocodingModule,
     HealthModule,

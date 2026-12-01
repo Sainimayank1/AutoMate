@@ -13,7 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 /** Unique per test file: files run in parallel and each cleans up only its own users. */
 const DOMAIN = "vehicles.e2e.automate.test";
@@ -54,7 +55,8 @@ describe("Vehicles (e2e)", () => {
 
     const signUp = async (name: string) =>
       (
-        await app.get(AuthService).register(
+        await registerAndVerify(
+          app,
           {
             name,
             email: `vehicles-${randomUUID()}@${DOMAIN}`,
@@ -120,7 +122,8 @@ describe("Vehicles (e2e)", () => {
   it("lists vehicles a page at a time, with the page meta", async () => {
     const user = await (async () =>
       (
-        await app.get(AuthService).register(
+        await registerAndVerify(
+          app,
           {
             name: "Kabir Rao",
             email: `vehicles-${randomUUID()}@${DOMAIN}`,

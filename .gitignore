@@ -14,6 +14,8 @@ graphify-out/
 
 # Document files kept by the local storage provider (apps/api)
 .storage/
+# Emails written by the local email provider (apps/api)
+.mail/
 
 # Playwright output (apps/web)
 playwright-report/

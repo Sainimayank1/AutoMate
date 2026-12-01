@@ -9,8 +9,13 @@
  *   pnpm dev:api               # in one terminal
  *   pnpm db:seed:demo          # in another; then sign in with the account printed at the end
  *
- * DEMO_API_URL (default http://localhost:3000/api/v1) points it at another local port.
+ * DEMO_API_URL (default http://localhost:3000/api/v1) points it at another local port. The demo
+ * account is verified with the code the API's local email provider writes to DEMO_MAIL_DIR
+ * (default .mail, the API's EMAIL_LOCAL_DIR).
  */
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import type { ApiSuccessResponse, ExpenseCategory, TripCategory, Vehicle } from "@automate/shared";
 
 const API = process.env.DEMO_API_URL ?? "http://localhost:3000/api/v1";
@@ -45,8 +50,25 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${JSON.stringify(json)}`);
   return json.data;
 }
-type Session = { accessToken?: string; session?: { accessToken: string } };
-const tokenOf = (session: Session) => session.accessToken ?? session.session!.accessToken;
+type Session = { accessToken: string };
+const tokenOf = (session: Session) => session.accessToken;
+
+const MAIL_DIR = process.env.DEMO_MAIL_DIR ?? ".mail";
+
+/** The verification code the local email provider wrote for `email`. */
+async function emailedCode(email: string): Promise<string> {
+  const files = (await readdir(MAIL_DIR).catch(() => [] as string[]))
+    .filter((name) => name.endsWith(`-${email}.txt`))
+    .sort();
+  const last = files.at(-1);
+  const code = last && /\b(\d{6})\b/.exec(await readFile(join(MAIL_DIR, last), "utf8"))?.[1];
+  if (!code) {
+    throw new Error(
+      `No verification code for ${email} in ${MAIL_DIR}: run the API with EMAIL_PROVIDER=local (the development default), or set DEMO_MAIL_DIR to its EMAIL_LOCAL_DIR.`,
+    );
+  }
+  return code;
+}
 
 // Dates relative to today (India), so the dashboard always looks current.
 const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -68,8 +90,12 @@ async function main() {
   } catch {
     // No demo account yet.
   }
+  await call("POST", "/auth/register", { ...DEMO_ACCOUNT, acceptedTerms: true });
   token = tokenOf(
-    await call<Session>("POST", "/auth/register", { ...DEMO_ACCOUNT, acceptedTerms: true }),
+    await call<Session>("POST", "/auth/verify-email", {
+      email: DEMO_ACCOUNT.email,
+      otp: await emailedCode(DEMO_ACCOUNT.email),
+    }),
   );
 
   const categories = await call<ExpenseCategory[]>("GET", "/expense-categories?pageSize=100");
