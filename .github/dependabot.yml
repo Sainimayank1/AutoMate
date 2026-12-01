@@ -18,6 +18,11 @@ updates:
       # Types follow the Node.js runtime (24); move them with it.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
+      # Nest 12 waits for nestjs-zod (request validation), which supports @nestjs/common 10 and 11
+      # only; a lone Nest 12 package next to Nest 11 core can't even start the API.
+      # shortcut: remove this once nestjs-zod accepts @nestjs/common 12, then take the nestjs group.
+      - dependency-name: "@nestjs/*"
+        update-types: [version-update:semver-major]
     groups:
       # Framework packages move together, majors included (one pull request per framework).
       nestjs:
