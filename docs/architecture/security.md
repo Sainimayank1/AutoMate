@@ -38,7 +38,7 @@ Built with Documents (M6): [documents.md §2](documents.md#2-files-and-storage).
 
 - Private bucket only. Short-lived presigned PUT/GET URLs, issued only after an ownership check.
 - Allow-listed MIME types, a maximum size enforced in the presigned policy and re-checked on confirm, the real type sniffed with `file-type`.
-- Server-generated object keys (`users/<userId>/<uuid>`); client filenames are only metadata.
+- Server-generated object keys (`<folder>/<userId>/<uuid>`: `users/` profile photos, `vehicles/` car photos, `documents/` documents, receipts and other attachments; thumbnails sit beside their original); client filenames are only metadata.
 - File bytes never go through the JSON API and are never stored in PostgreSQL. Document contents are never logged.
 
 ## 4. Production checklist

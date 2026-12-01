@@ -326,7 +326,9 @@ export class BackupService {
       if (!source || !target.id) continue;
       // shortcut: an object copied just before a failed row create stays until cleaned by hand; rare.
       const bytes = await this.storage.get(source);
-      const key = `users/${toUserId}/${randomUUID()}`;
+      const folder =
+        target.kind === "avatar" ? "users" : target.kind === "vehicle" ? "vehicles" : "documents";
+      const key = `${folder}/${toUserId}/${randomUUID()}`;
       await this.storage.put(key, bytes, target.contentType);
       const file = {
         userId: toUserId,
@@ -342,7 +344,7 @@ export class BackupService {
         });
         continue;
       }
-      const thumbKey = await this.thumbs.make(toUserId, key, target.contentType);
+      const thumbKey = await this.thumbs.make(key, target.contentType);
       if (target.kind === "document") {
         await this.prisma.documentFile.create({
           data: { ...file, thumbKey, documentId: target.id },

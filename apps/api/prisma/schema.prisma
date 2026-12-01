@@ -507,7 +507,7 @@ model DocumentFile {
   id          String    @id @default(uuid(7)) @db.Uuid
   userId      String    @map("user_id") @db.Uuid
   documentId  String?   @map("document_id") @db.Uuid
-  /// users/<userId>/<uuid>: server-made; the client's file name is metadata only.
+  /// documents/<userId>/<uuid>: server-made; the client's file name is metadata only.
   key         String    @unique
   fileName    String    @map("file_name")
   contentType String    @map("content_type")
@@ -1076,7 +1076,7 @@ model TripAttachment {
   tripId      String    @map("trip_id") @db.Uuid
   /// The cost it's the receipt for, if any (removed with the cost).
   costId      String?   @map("cost_id") @db.Uuid
-  /// users/<userId>/<uuid>: server-made; the client's file name is metadata only.
+  /// documents/<userId>/<uuid>: server-made; the client's file name is metadata only.
   key         String    @unique
   fileName    String    @map("file_name")
   contentType String    @map("content_type")
@@ -1195,7 +1195,7 @@ model Attachment {
   inspectionId    String?   @map("inspection_id") @db.Uuid
   /// A vehicle's file is its photo.
   vehicleId       String?   @map("vehicle_id") @db.Uuid
-  /// users/<userId>/<uuid>: server-made; the client's file name is metadata only.
+  /// vehicles/<userId>/<uuid> for a car photo, documents/<userId>/<uuid> otherwise: server-made; the client's file name is metadata only.
   key             String    @unique
   fileName        String    @map("file_name")
   contentType     String    @map("content_type")
