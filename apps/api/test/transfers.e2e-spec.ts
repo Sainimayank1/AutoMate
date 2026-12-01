@@ -247,7 +247,7 @@ describe("Vehicle transfers (e2e)", () => {
     const priyaId = (await prisma.user.findUniqueOrThrow({ where: { email: priya.email } })).id;
     const photo = await prisma.attachment.findFirstOrThrow({ where: { vehicleId: moved } });
     expect(photo).toMatchObject({ userId: priyaId, fileName: "victoris.png" });
-    expect(photo.key.startsWith(`users/${priyaId}/`)).toBe(true);
+    expect(photo.key.startsWith(`vehicles/${priyaId}/`)).toBe(true);
     expect(await exists(photo.key)).toBe(true);
     const outgoing = dataOf<VehicleTransfer[]>(
       await as(arjun.token).get("/api/v1/vehicle-transfers?direction=outgoing").expect(200),

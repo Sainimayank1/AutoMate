@@ -197,7 +197,7 @@ Files (RC, insurance PDFs, PUC, invoices, receipts, photos) are stored in privat
 Planned flow:
 
 1. The client asks the API for an upload slot: `POST /documents/uploads { fileName, contentType, size }`.
-2. The API checks ownership, allow-listed types (PDF, JPEG, PNG, WebP, HEIC) and the size limit, then returns a short-lived presigned PUT URL. The key is `users/<userId>/<uuid>`; the client's filename is stored only as metadata.
+2. The API checks ownership, allow-listed types (PDF, JPEG, PNG, WebP, HEIC) and the size limit, then returns a short-lived presigned PUT URL. The key is `<folder>/<userId>/<uuid>` (`users/` profile photo, `vehicles/` car photo, `documents/` everything else); the client's filename is stored only as metadata.
 3. The client uploads directly to R2, so the API never buffers file bytes and the 100 kB JSON body limit stays in place.
 4. The client confirms. The API checks the object exists and its size, sniffs the real type with `file-type`, and stores metadata (key, size, MIME type, checksum, owner) in PostgreSQL. Images are resized with `sharp` asynchronously.
 5. Downloads go through the API: ownership check, then a presigned GET URL valid for a few minutes. Buckets are never public.

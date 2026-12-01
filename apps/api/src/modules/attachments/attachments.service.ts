@@ -92,7 +92,7 @@ export class AttachmentsService {
         fieldError("file", `Up to ${MAX_ATTACHMENTS} files each: remove one first.`),
       );
     }
-    const key = `users/${userId}/${randomUUID()}`;
+    const key = `${owner === "vehicle" ? "vehicles" : "documents"}/${userId}/${randomUUID()}`;
     const row = await this.prisma.attachment.create({
       data: {
         userId,
@@ -140,7 +140,7 @@ export class AttachmentsService {
         ),
       );
     }
-    const thumbKey = await this.thumbs.make(userId, row.key, row.contentType);
+    const thumbKey = await this.thumbs.make(row.key, row.contentType);
     const confirmed = await this.prisma.attachment.update({
       where: { id: row.id },
       data: { confirmedAt: new Date(), thumbKey },

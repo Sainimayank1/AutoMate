@@ -22,7 +22,7 @@ export class ThumbnailService {
   constructor(@Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider) {}
 
   /** The stored preview's key, or null for PDFs, HEIC and anything that can't be read. */
-  async make(userId: string, key: string, contentType: string): Promise<string | null> {
+  async make(key: string, contentType: string): Promise<string | null> {
     if (!THUMBABLE.has(contentType)) return null;
     try {
       const thumb = await sharp(await this.storage.get(key), { limitInputPixels: 60_000_000 })
@@ -30,7 +30,7 @@ export class ThumbnailService {
         .resize(THUMB_PX, THUMB_PX, { fit: "inside", withoutEnlargement: true })
         .webp({ quality: 72 })
         .toBuffer();
-      const thumbKey = `users/${userId}/${randomUUID()}`;
+      const thumbKey = `${key.slice(0, key.lastIndexOf("/"))}/${randomUUID()}`;
       await this.storage.put(thumbKey, thumb, "image/webp");
       return thumbKey;
     } catch (error) {

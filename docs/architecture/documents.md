@@ -14,7 +14,7 @@ A vehicle's papers (RC, insurance, PUC, warranty, roadside assistance, loan pape
 
 ## 2. Files and storage
 
-File bytes never pass through the JSON API and are never stored in PostgreSQL; a `document_files` row keeps the key (`users/<userId>/<uuid>`, server-made), the client's file name (metadata only), type and size.
+File bytes never pass through the JSON API and are never stored in PostgreSQL; a `document_files` row keeps the key (`documents/<userId>/<uuid>`, server-made), the client's file name (metadata only), type and size.
 
 1. `POST /documents/uploads { fileName, contentType, size }` checks the type and size and returns a slot: a short-lived (10 minutes) URL to PUT the file to, with its headers.
 2. The browser PUTs the file **straight to storage**.

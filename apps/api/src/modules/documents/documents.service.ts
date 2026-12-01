@@ -226,7 +226,7 @@ export class DocumentsService {
 
   /** An upload slot: the browser PUTs the file straight to storage, then confirms it. */
   async createUpload(userId: string, values: CreateUploadValues): Promise<UploadSlot> {
-    const key = `users/${userId}/${randomUUID()}`;
+    const key = `documents/${userId}/${randomUUID()}`;
     const file = await this.prisma.documentFile.create({
       data: {
         userId,
@@ -274,7 +274,7 @@ export class DocumentsService {
         ),
       );
     }
-    const thumbKey = await this.thumbs.make(userId, file.key, file.contentType);
+    const thumbKey = await this.thumbs.make(file.key, file.contentType);
     const confirmed = await this.prisma.documentFile.update({
       where: { id: file.id },
       data: { confirmedAt: new Date(), thumbKey },
