@@ -1,20 +1,29 @@
 import { expect, test } from "@playwright/test";
 
+import { latestCode } from "./helpers";
+
 /**
- * The first-run path end to end: register, add a vehicle through the wizard, log a full-tank
+ * The first-run path end to end: register and verify the email, add a vehicle through the wizard, log a full-tank
  * fill-up, and see it on the dashboard and in Fuel. Each run signs up a fresh account.
  */
 test("register, add a vehicle, log a fill-up and see it on the dashboard", async ({ page }) => {
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const plate = `HR26EV${id.slice(-4)}`;
 
+  const email = `e2e-${id}@automate.test`;
   await page.goto("/register");
   await page.getByLabel("Full name").fill("Arjun Mehta");
-  await page.getByLabel("Email address").fill(`e2e-${id}@automate.test`);
+  await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill("Drive2026safe");
+  await page.getByLabel("Confirm password").fill("Drive2026safe");
   await page.getByLabel("I agree to the Terms of Service and Privacy Policy").check();
   await page.getByRole("button", { name: "Create AutoMate account" }).click();
-  await expect(page).not.toHaveURL(/\/register/);
+
+  // The code goes to the API's local outbox; enter it as a person would from their inbox.
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.getByLabel("Verification code").fill(await latestCode(email));
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
 
   await page.goto("/garage/new");
   await page.getByLabel("Manufacturer").fill("Maruti Suzuki");

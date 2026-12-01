@@ -1,5 +1,7 @@
 import type {
+  ChangeEmailValues,
   ChangePasswordValues,
+  ConfirmEmailChangeValues,
   CreateAvatarUploadValues,
   DeleteAccountValues,
   PaginationQuery,
@@ -9,6 +11,7 @@ import type {
   UploadSlot,
   UserPreferences,
   UserProfile,
+  VerificationSent,
 } from "@automate/shared";
 
 import { request, requestPage } from "@/lib/api-client";
@@ -18,6 +21,11 @@ import { shrinkImage } from "@/utils/image";
 export const settingsService = {
   updateProfile: (values: UpdateProfileValues) =>
     request<UserProfile>({ method: "PATCH", url: "/users/me", data: values }),
+  /** Sends a code to the new address; the email stays the same until it's confirmed. */
+  requestEmailChange: (values: ChangeEmailValues) =>
+    request<VerificationSent>({ method: "POST", url: "/users/me/email", data: values }),
+  confirmEmailChange: (values: ConfirmEmailChangeValues) =>
+    request<UserProfile>({ method: "POST", url: "/users/me/email/confirm", data: values }),
   /** Announce, PUT straight to storage, confirm: the new profile. */
   async uploadAvatar(original: File): Promise<UserProfile> {
     const file = await shrinkImage(original);

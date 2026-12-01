@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { ThrottlerException } from "@nestjs/throttler";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 import { ZodValidationException } from "nestjs-zod";
 import { describe, expect, it } from "vitest";
@@ -35,6 +36,23 @@ describe("toErrorShape", () => {
   it("passes structured details through", () => {
     const shape = toErrorShape(new BadRequestException({ message: "Bad", details: ["x"] }));
     expect(shape).toMatchObject({ code: ErrorCode.BAD_REQUEST, message: "Bad", details: ["x"] });
+  });
+
+  it("uses a specific code the exception names, and ignores unknown ones", () => {
+    expect(
+      toErrorShape(new BadRequestException({ code: ErrorCode.CODE_EXPIRED, message: "Expired" })),
+    ).toMatchObject({ status: 400, code: ErrorCode.CODE_EXPIRED, message: "Expired" });
+    expect(toErrorShape(new BadRequestException({ code: "MADE_UP", message: "x" })).code).toBe(
+      ErrorCode.BAD_REQUEST,
+    );
+  });
+
+  it("words rate limits for people", () => {
+    expect(toErrorShape(new ThrottlerException())).toMatchObject({
+      status: 429,
+      code: ErrorCode.RATE_LIMITED,
+      message: "Too many attempts. Wait a minute and try again.",
+    });
   });
 
   it("never exposes 5xx messages", () => {

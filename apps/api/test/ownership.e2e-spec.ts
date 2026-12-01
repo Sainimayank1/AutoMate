@@ -25,8 +25,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "ownership.e2e.automate.test";
 const OWNERSHIP = "/api/v1/expenses/ownership";
@@ -55,7 +56,8 @@ describe("Ownership cost and CSV import (e2e)", () => {
     }
     const signUp = async (name: string) =>
       (
-        await app.get(AuthService).register(
+        await registerAndVerify(
+          app,
           {
             name,
             email: `ownership-${randomUUID()}@${DOMAIN}`,
@@ -176,9 +178,12 @@ describe("Ownership cost and CSV import (e2e)", () => {
     );
     expect(month.window).toEqual({ from: `${today.slice(0, 7)}-01`, to: today });
     expect(month.cashOutflow).toBe("35607.00");
-    // A sliver of the year's loss, never more than it.
-    expect(Number(month.depreciation!.amount)).toBeGreaterThan(0);
-    expect(Number(month.depreciation!.amount)).toBeLessThan(171750);
+    // A sliver of the year's loss, never more than it. Depreciation runs from date to date, so on
+    // the 1st the month's window (today to today) has none yet.
+    const sliver = Number(month.depreciation!.amount);
+    if (today.endsWith("-01")) expect(sliver).toBe(0);
+    else expect(sliver).toBeGreaterThan(0);
+    expect(sliver).toBeLessThan(171750);
     // The report: the same figures, by category (largest first) and by month.
     const report = dataOf<ExpenseReport>(
       await as(arjun).get(`${EXPENSES}/report?vehicleId=${car.id}&period=all_time`).expect(200),

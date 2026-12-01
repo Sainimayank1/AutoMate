@@ -15,6 +15,18 @@ export const ErrorCode = {
   RATE_LIMITED: "RATE_LIMITED",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
+  /** 403 on login: the password is right but the address isn't verified (a code was sent). */
+  EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
+  /** 400: wrong emailed code. */
+  CODE_INVALID: "CODE_INVALID",
+  /** 400: the code's 10 minutes are up. */
+  CODE_EXPIRED: "CODE_EXPIRED",
+  /** 400: too many wrong tries; only a new code works. */
+  CODE_ATTEMPTS_EXCEEDED: "CODE_ATTEMPTS_EXCEEDED",
+  /** 400: a reset link that was never issued or was already used. */
+  LINK_INVALID: "LINK_INVALID",
+  /** 400: a reset link past its 30 minutes. */
+  LINK_EXPIRED: "LINK_EXPIRED",
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

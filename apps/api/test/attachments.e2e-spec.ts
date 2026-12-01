@@ -28,9 +28,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
 import { DRAIN_AFTER_MS, StorageSweepService } from "@/storage/storage-sweep.service";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "attachments.e2e.automate.test";
 const PNG = Buffer.from([
@@ -80,7 +81,8 @@ describe("Attachments (e2e)", () => {
 
   const signUp = async () =>
     (
-      await app.get(AuthService).register(
+      await registerAndVerify(
+        app,
         {
           name: "Arjun Mehta",
           email: `files-${randomUUID()}@${DOMAIN}`,
