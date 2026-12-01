@@ -53,7 +53,14 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
     RefreshCookieService,
     TrustedOriginGuard,
   ],
-  // Settings checks passwords and clears the refresh cookie when an account is deleted.
-  exports: [JwtModule, PasswordService, PwnedPasswordsService, RefreshCookieService],
+  // Settings checks passwords, sends email-change codes and clears the refresh cookie when an
+  // account is deleted.
+  exports: [
+    JwtModule,
+    PasswordService,
+    PwnedPasswordsService,
+    AuthCodesService,
+    RefreshCookieService,
+  ],
 })
 export class AuthModule {}

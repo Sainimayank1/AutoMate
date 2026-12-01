@@ -8,7 +8,7 @@ import {
   ApiEnvelopeResponse,
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
-import { USER_PROFILE_SCHEMA } from "@/modules/users/users.constants";
+import { USER_PROFILE_SCHEMA, VERIFICATION_SENT_SCHEMA } from "@/modules/users/users.constants";
 
 import { CREDENTIALS_RATE_LIMIT, REFRESH_RATE_LIMIT } from "./auth.constants";
 import { AuthService, type ClientInfo } from "./auth.service";
@@ -32,18 +32,6 @@ const AUTH_SESSION_SCHEMA: ApiResponseSchemaHost["schema"] = {
     user: USER_PROFILE_SCHEMA,
     accessToken: { type: "string", description: "JWT. Send as `Authorization: Bearer <token>`." },
     expiresIn: { type: "integer", example: 7200, description: "Access-token lifetime in seconds" },
-  },
-};
-
-const VERIFICATION_SENT_SCHEMA: ApiResponseSchemaHost["schema"] = {
-  type: "object",
-  required: ["email", "sent"],
-  properties: {
-    email: { type: "string", example: "arjun.mehta@example.in" },
-    sent: {
-      type: "boolean",
-      description: "False only when the email couldn't be sent right now; try resending.",
-    },
   },
 };
 

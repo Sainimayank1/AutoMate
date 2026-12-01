@@ -44,6 +44,19 @@ export const useUpdateProfile = () =>
     onError: () => {},
   });
 
+export const useRequestEmailChange = () =>
+  useMutation({ mutationFn: settingsService.requestEmailChange, onError: () => {} });
+
+export const useConfirmEmailChange = () =>
+  useMutation({
+    mutationFn: settingsService.confirmEmailChange,
+    onSuccess: (user) => {
+      setUser(user);
+      toast.success(`You now sign in with ${user.email}.`);
+    },
+    onError: () => {},
+  });
+
 export const useUploadAvatar = () =>
   useMutation({
     mutationFn: (file: File) => settingsService.uploadAvatar(file),

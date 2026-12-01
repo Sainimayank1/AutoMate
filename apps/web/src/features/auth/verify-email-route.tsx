@@ -37,8 +37,7 @@ const CODE_ERRORS: (string | null)[] = [
 /**
  * Stitch screen "Verify Email — Desktop / Mobile". The address comes from this tab's session
  * storage, so a refresh keeps the flow; without it (another tab, a later visit) the screen asks
- * for it. Deviation: the closing note points to the spam folder instead of "Didn't create an
- * account?", which suits the email rather than this screen.
+ * for it.
  */
 export function Component() {
   const [pending] = useState(pendingVerification);

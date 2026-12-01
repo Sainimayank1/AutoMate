@@ -115,6 +115,16 @@ export class AuthCodesService {
     return count === 1 ? { ok: true, userId: code.userId } : { ok: false, reason: "invalid" };
   }
 
+  /** The address the open, unexpired code of a kind is for (CHANGE_EMAIL); null without one. */
+  async openEmail(userId: string, purpose: OtpPurpose): Promise<string | null> {
+    const code = await this.prisma.authCode.findFirst({
+      where: { userId, purpose, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { email: true },
+    });
+    return code?.email ?? null;
+  }
+
   /** Ends every open code of a kind, e.g. other reset links once the password is reset. */
   async revoke(userId: string, purpose: AuthCodePurpose): Promise<void> {
     await this.prisma.authCode.updateMany({

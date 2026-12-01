@@ -51,6 +51,11 @@ export class EmailService {
     );
   }
 
+  /** To the old address, after the change: the owner hears about it even if someone else did it. */
+  emailChanged(to: string, newEmail: string, at: Date) {
+    return this.deliver(to, templates.emailChanged({ newEmail, at }));
+  }
+
   welcome(to: string) {
     return this.deliver(to, templates.welcome({ appUrl: this.link("/dashboard") }));
   }

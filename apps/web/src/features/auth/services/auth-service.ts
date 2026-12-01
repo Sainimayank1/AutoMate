@@ -26,4 +26,6 @@ export const authService = {
   resetPassword: (values: ResetPasswordValues) =>
     request<void>({ method: "POST", url: "/auth/reset-password", data: values }),
   logout: () => request<void>({ method: "POST", url: "/auth/logout" }),
+  /** Every session ends, this one included. */
+  logoutAll: () => request<void>({ method: "POST", url: "/auth/logout-all" }),
 };

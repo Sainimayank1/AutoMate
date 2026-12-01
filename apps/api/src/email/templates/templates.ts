@@ -122,6 +122,25 @@ export const templates = {
       { kind: "button", label: "Reset password", url: resetUrl },
     ]),
 
+  emailChanged: ({ newEmail, at }: { newEmail: string; at: Date }) =>
+    render("Your AutoMate email was changed", `Your account now signs in with ${newEmail}.`, [
+      { kind: "heading", text: "Your email was changed" },
+      { kind: "text", text: "Your AutoMate account no longer signs in with this address." },
+      {
+        kind: "details",
+        rows: [
+          ["When", formatIst(at)],
+          ["New email", newEmail],
+        ],
+      },
+      { kind: "text", text: "If this was you, there's nothing to do." },
+      { kind: "divider" },
+      {
+        kind: "text",
+        text: "Wasn't you? Someone who knows your password made this change. Reply to this email and we'll help you get your account back.",
+      },
+    ]),
+
   welcome: ({ appUrl }: { appUrl: string }) =>
     render("Welcome to AutoMate", "Your email is verified and your account is ready.", [
       { kind: "heading", text: "Welcome to AutoMate" },

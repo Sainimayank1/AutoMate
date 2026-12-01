@@ -19,8 +19,8 @@ import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 
 /**
- * Stitch screen "Login — Desktop / Mobile". Google and OTP sign-in are intentionally not offered.
- * Deviation: "Forgot password?" sits beside "Keep me signed in" (Stitch dropped it before reset existed).
+ * Stitch screen "Login — Desktop / Mobile", with "Forgot password?" beside "Keep me signed in".
+ * Google and OTP sign-in are intentionally not offered.
  */
 export function Component() {
   const login = useLogin();

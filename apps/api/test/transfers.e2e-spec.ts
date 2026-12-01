@@ -27,7 +27,7 @@ import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
 
-import { signUp as registerAndVerify } from "./support/accounts";
+import { lastCode, signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "transfers.e2e.automate.test";
 const PNG = Buffer.from([
@@ -315,11 +315,12 @@ describe("Vehicle transfers (e2e)", () => {
     const first = dataOf<VehicleTransfer>(
       await offer(arjun.token, car.id, priya.email).expect(201),
     );
+    const moved = `moved-${randomUUID()}@${DOMAIN}`;
     await as(priya.token)
-      .patch("/api/v1/users/me", {
-        email: `moved-${randomUUID()}@${DOMAIN}`,
-        currentPassword: "Drive2026safe",
-      })
+      .post("/api/v1/users/me/email", { email: moved, currentPassword: "Drive2026safe" })
+      .expect(202);
+    await as(priya.token)
+      .post("/api/v1/users/me/email/confirm", { otp: await lastCode(moved) })
       .expect(200);
     expect(await status(first.id)).toBe("CANCELLED");
 

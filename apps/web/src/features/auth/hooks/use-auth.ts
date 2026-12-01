@@ -84,10 +84,10 @@ export function useResetPassword() {
   });
 }
 
-export function useLogout() {
+export function useLogout({ everywhere = false }: { everywhere?: boolean } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: authService.logout,
+    mutationFn: everywhere ? authService.logoutAll : authService.logout,
     // Only the server's answer deletes the session and clears the httpOnly refresh cookie,
     // so a failed sign-out must not look signed out (the next page load would sign back in).
     onSuccess: async () => {

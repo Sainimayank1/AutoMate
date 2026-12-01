@@ -22,9 +22,9 @@ import { useRegister } from "@/features/auth/hooks/use-auth";
 import { applyServerErrors } from "@/lib/forms";
 
 /**
- * Stitch screen "Register — Desktop / Mobile", without Google sign-up and the OTP phone field.
- * Deviations: "Confirm password" and the strength meter from the Stitch "Reset Password" screen.
- * Registering doesn't sign in: the next step is the emailed code.
+ * Stitch screen "Register — Desktop / Mobile" (strength meter and "Confirm password"), without
+ * Google sign-up and the OTP phone field. Registering doesn't sign in: the next step is the
+ * emailed code.
  */
 export function Component() {
   const register = useRegister();
