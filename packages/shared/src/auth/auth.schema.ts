@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Auth contract shared by apps/api (validation) and apps/web (forms). */
 
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 10;
 /** Bounded so a huge body can't make argon2 hash megabytes. */
 export const PASSWORD_MAX_LENGTH = 128;
 
@@ -25,13 +25,14 @@ export const loginSchema = z.object({
   rememberMe: z.boolean().default(true),
 });
 
-/** The policy for any new password (registration and changing it). */
+/**
+ * The policy for any new password (registration, changing and resetting it). Length only, so
+ * passphrases work; the API also refuses passwords known from data breaches. Never trimmed.
+ */
 export const newPasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`)
-  .max(PASSWORD_MAX_LENGTH, `Use ${PASSWORD_MAX_LENGTH} characters or fewer`)
-  .regex(/[A-Za-z]/, "Include at least one letter")
-  .regex(/\d/, "Include at least one number");
+  .max(PASSWORD_MAX_LENGTH, `Use ${PASSWORD_MAX_LENGTH} characters or fewer`);
 
 export const nameSchema = z
   .string()

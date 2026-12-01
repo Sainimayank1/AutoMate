@@ -317,7 +317,7 @@ Built from the Stitch screens "Login — Desktop/Mobile" and "Register — Deskt
   - Stitch's panel uses a vehicle photograph: the user's own photo when they've added one (from the vehicle details hero), otherwise the plain graphite panel.
 - **Built screens:**
   - **Sign in** (`/login`, titled "Log in"): email, password (reveal toggle), "Keep me signed in on this device" (on by default: a 30-day session; off: ends with the browser session). Wrong credentials show one form-level message ("Incorrect email or password."), never revealing whether the email exists.
-  - **Create account** (`/register`): full name, email, password (hint: at least 8 characters with a letter and a number) and a required terms checkbox. A taken email is shown on the email field (registration can't hide it until email verification exists).
+  - **Create account** (`/register`): full name, email, password (hint: at least 10 characters; a short phrase works) and a required terms checkbox. A taken email is shown on the email field (registration can't hide it until email verification exists).
 - **Deliberately left out of the Stitch screens:** Google and mobile-OTP sign-in, the mobile number field (it only served OTP) and the "Forgot password?" link (no reset flow yet).
 - **Not built yet** (generate the Stitch screens first, then build): forgot password → "If an account exists, we've sent a link", reset password, email verification (code or link, with resend and a countdown). They need an email provider (Resend in the tech stack).
 - After sign-in the user returns to the page they asked for; after registration they land on the dashboard with a welcome toast. Visiting `/login` while signed in redirects to the dashboard.

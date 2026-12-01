@@ -201,7 +201,7 @@ export function ChangePasswordDialog(props: DialogProps) {
           control={control}
           name="newPassword"
           label="New password"
-          description="At least 8 characters, with a letter and a number"
+          description="At least 10 characters. A short phrase is easy to remember."
           render={(field) => <PasswordInput {...field} autoComplete="new-password" />}
         />
       </form>

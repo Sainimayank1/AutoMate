@@ -111,7 +111,7 @@ describe("Auth (e2e)", () => {
   it("validates registration with per-field messages", async () => {
     const res = await http()
       .post(`${AUTH}/register`)
-      .send({ name: "A", email: "not-an-email", password: "lettersonly", acceptedTerms: false })
+      .send({ name: "A", email: "not-an-email", password: "short", acceptedTerms: false })
       .expect(400);
     const fields = (errorOf(res).error.details as { field: string; message: string }[]).map(
       (detail) => `${detail.field}: ${detail.message}`,
@@ -120,7 +120,7 @@ describe("Auth (e2e)", () => {
       expect.arrayContaining([
         "name: Enter your full name",
         "email: Enter a valid email address",
-        "password: Include at least one number",
+        "password: Use at least 10 characters",
         "acceptedTerms: Accept the Terms of Service and Privacy Policy to continue",
       ]),
     );

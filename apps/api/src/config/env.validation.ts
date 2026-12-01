@@ -103,6 +103,24 @@ const envSchema = z
       .optional(),
     /** Shared with the scheduled job that sends pushes (POST /internal/notifications/dispatch). */
     DISPATCH_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
+
+    /**
+     * Transactional email: verification codes, password-reset links, security notices. `resend`
+     * sends through Resend's API; `local` writes each message to EMAIL_LOCAL_DIR instead
+     * (development and tests). Without a provider (production's default) the API runs, but
+     * sign-up and password reset answer that email isn't set up.
+     */
+    EMAIL_PROVIDER: z.enum(["resend", "local"]).optional(),
+    RESEND_API_KEY: z.string().optional(),
+    EMAIL_FROM_NAME: z.string().max(64).default("AutoMate"),
+    /** On a domain verified in Resend, e.g. no-reply@mail.example.in. */
+    EMAIL_FROM_ADDRESS: z.email().optional(),
+    EMAIL_REPLY_TO: z.email().optional(),
+    EMAIL_LOCAL_DIR: z.string().default(".mail"),
+    /** Where email links open (password reset, "Open AutoMate"). Defaults to the first FRONTEND_URL. */
+    APP_WEB_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** Refuse new passwords known from data breaches (Have I Been Pwned). Default: on, except tests. */
+    PASSWORD_BREACH_CHECK: flag.optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && env.FRONTEND_URL.includes("*")) {
@@ -123,6 +141,24 @@ const envSchema = z
         message:
           "local storage in production needs STORAGE_LOCAL_PERSISTENT=true and a persistent volume at STORAGE_LOCAL_DIR (otherwise files are lost on redeploy)",
       });
+    }
+    if (env.NODE_ENV === "production" && env.EMAIL_PROVIDER === "local") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMAIL_PROVIDER"],
+        message: "local only writes emails to files; use resend in production",
+      });
+    }
+    if (env.EMAIL_PROVIDER === "resend") {
+      for (const key of ["RESEND_API_KEY", "EMAIL_FROM_ADDRESS"] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "required when EMAIL_PROVIDER is resend",
+          });
+        }
+      }
     }
     const push = [env.PUSH_VAPID_PUBLIC_KEY, env.PUSH_VAPID_PRIVATE_KEY, env.PUSH_CONTACT];
     if (push.some(Boolean) && !push.every(Boolean)) {
@@ -154,6 +190,13 @@ const envSchema = z
       // Without a bucket, development and tests keep files on disk; production has no uploads.
       STORAGE_PROVIDER: env.STORAGE_PROVIDER ?? (isProduction ? undefined : ("local" as const)),
       STORAGE_PUBLIC_URL: env.STORAGE_PUBLIC_URL ?? `http://localhost:${env.PORT}`,
+      EMAIL_PROVIDER: env.EMAIL_PROVIDER ?? (isProduction ? undefined : ("local" as const)),
+      APP_WEB_URL:
+        env.APP_WEB_URL ??
+        env.FRONTEND_URL.find((origin) => origin !== "*") ??
+        "http://localhost:5173",
+      // Tests make no outside calls.
+      PASSWORD_BREACH_CHECK: env.PASSWORD_BREACH_CHECK ?? env.NODE_ENV !== "test",
     };
   });
 

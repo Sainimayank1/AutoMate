@@ -36,7 +36,9 @@ import {
   type User,
   type UserPreference,
 } from "@/generated/prisma/client";
+import { BREACHED_PASSWORD_MESSAGE } from "@/modules/auth/auth.constants";
 import { PasswordService } from "@/modules/auth/password.service";
+import { PwnedPasswordsService } from "@/modules/auth/pwned-passwords.service";
 import { UsersService } from "@/modules/users/users.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
@@ -70,6 +72,7 @@ export class SettingsService {
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     private readonly passwords: PasswordService,
+    private readonly pwned: PwnedPasswordsService,
     private readonly vehicles: VehiclesService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
@@ -223,6 +226,9 @@ export class SettingsService {
   ): Promise<void> {
     const user = await this.user(userId);
     await this.checkPassword(user, values.currentPassword, "currentPassword");
+    if (await this.pwned.isBreached(values.newPassword)) {
+      throw new BadRequestException(fieldError("newPassword", BREACHED_PASSWORD_MESSAGE));
+    }
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },

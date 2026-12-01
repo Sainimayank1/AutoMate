@@ -62,12 +62,12 @@ describe("registration", () => {
     renderApp("/register");
     const user = userEvent.setup();
 
-    await user.type(await screen.findByLabelText("Password"), "lettersonly");
+    await user.type(await screen.findByLabelText("Password"), "short");
     await user.click(screen.getByRole("button", { name: "Create AutoMate account" }));
 
     expect(await screen.findByText("Enter your full name")).toBeInTheDocument();
     expect(screen.getByText("Enter a valid email address")).toBeInTheDocument();
-    expect(screen.getByText("Include at least one number")).toBeInTheDocument();
+    expect(screen.getByText("Use at least 10 characters")).toBeInTheDocument();
     expect(
       screen.getByText("Accept the Terms of Service and Privacy Policy to continue"),
     ).toBeInTheDocument();

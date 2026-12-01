@@ -1,7 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import type { AuthSession, LoginValues, RegisterValues } from "@automate/shared";
-import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 
 import { PrismaService } from "@/database/prisma.service";
@@ -10,12 +15,14 @@ import { UsersService } from "@/modules/users/users.service";
 
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  BREACHED_PASSWORD_MESSAGE,
   INVALID_CREDENTIALS_MESSAGE,
   SESSION_EXPIRED_MESSAGE,
   SESSION_TTL_MS,
 } from "./auth.constants";
 import type { AccessTokenPayload } from "./auth.types";
 import { PasswordService } from "./password.service";
+import { PwnedPasswordsService } from "./pwned-passwords.service";
 
 export interface ClientInfo {
   userAgent?: string;
@@ -42,10 +49,17 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     private readonly passwords: PasswordService,
+    private readonly pwned: PwnedPasswordsService,
     private readonly jwt: JwtService,
   ) {}
 
   async register(input: RegisterValues, client: ClientInfo): Promise<IssuedSession> {
+    if (await this.pwned.isBreached(input.password)) {
+      throw new BadRequestException({
+        message: BREACHED_PASSWORD_MESSAGE,
+        details: [{ field: "password", message: BREACHED_PASSWORD_MESSAGE }],
+      });
+    }
     // shortcut: registration reveals that an email is taken; send a verification email instead once email ships.
     if (await this.users.findByEmail(input.email)) {
       throw new ConflictException({

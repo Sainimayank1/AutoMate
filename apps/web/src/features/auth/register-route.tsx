@@ -77,12 +77,12 @@ export function Component() {
           control={form.control}
           name="password"
           label="Password"
-          description="Use at least 8 characters with a letter and a number."
+          description="Use at least 10 characters. A short phrase is easy to remember."
           render={(field) => (
             <PasswordInput
               {...field}
               autoComplete="new-password"
-              placeholder="Minimum 8 characters"
+              placeholder="Minimum 10 characters"
             />
           )}
         />

@@ -15,6 +15,7 @@ import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { TrustedOriginGuard } from "./guards/trusted-origin.guard";
 import { PasswordService } from "./password.service";
+import { PwnedPasswordsService } from "./pwned-passwords.service";
 import { RefreshCookieService } from "./refresh-cookie.service";
 import { JwtStrategy } from "./strategies/jwt.strategy";
 
@@ -41,8 +42,15 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
     }),
   ],
   controllers: [AuthController],
-  providers: [JwtStrategy, PasswordService, AuthService, RefreshCookieService, TrustedOriginGuard],
+  providers: [
+    JwtStrategy,
+    PasswordService,
+    PwnedPasswordsService,
+    AuthService,
+    RefreshCookieService,
+    TrustedOriginGuard,
+  ],
   // Settings checks passwords and clears the refresh cookie when an account is deleted.
-  exports: [JwtModule, PasswordService, RefreshCookieService],
+  exports: [JwtModule, PasswordService, PwnedPasswordsService, RefreshCookieService],
 })
 export class AuthModule {}
