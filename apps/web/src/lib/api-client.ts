@@ -30,8 +30,13 @@ export const apiClient = axios.create({
 
 type RetryableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
 
-/** Auth routes report their own 401s (wrong password, dead cookie); they must never trigger a refresh. */
-const isAuthRoute = (url: string | undefined) => url?.startsWith("/auth/") ?? false;
+/**
+ * The public auth routes report their own 401s (wrong password, dead cookie); they must never
+ * trigger a refresh. Signed-in routes under /auth (sessions, password, logout-all) still do.
+ */
+const PUBLIC_AUTH_ROUTE =
+  /^\/auth\/(login|register|refresh|logout|verify-email|resend-verification|forgot-password|reset-password)$/;
+const isAuthRoute = (url: string | undefined) => PUBLIC_AUTH_ROUTE.test(url ?? "");
 
 apiClient.interceptors.request.use((config) => {
   const token = useSessionStore.getState().session?.accessToken;

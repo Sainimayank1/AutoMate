@@ -279,12 +279,12 @@ Use a vertical stepped layout or 3 tiles connected by "+"/"−" operators so the
 
 **As built** (`/settings`, from the Stitch "Settings — Security & Preferences" screens; rules in `docs/architecture/settings.md`): one scrolling page of Cards in this order, `max-w-5xl`.
 
-- **Profile:** avatar (photo or initials) with "Add/Change photo" and "Remove" links, name, email, member since, and "Edit profile" (a dialog; the current password field appears only when the email changes).
+- **Profile:** avatar (photo or initials) with "Add/Change photo" and "Remove" links, name, email with a neutral "Verified" badge and a "Change email" link, member since, and "Edit profile" (a dialog for the name). "Change email" (Stitch "Change Email Dialog") has two steps: the new email and the current password ("Send code"), then the 6-digit code sent to the new address ("Confirm email", "Resend code in 0:45", Back); the email changes only when the code is confirmed, and the old address is told.
 - **Preferences:** theme as a `Segmented` (Dark, Light, System) and the default vehicle `Select`, both saving immediately; below them a read-only regional format panel (₹, km, L/kg/kWh, DD/MM/YYYY, IST, English (India)) explaining it's fixed for India.
 - **Reminders & alerts:** a master "Notifications" `Switch` in the header and one row per reminder (label + description left, `Switch` right). Off: the rows disable and a line says no reminders are sent.
 - **Security:** a "Change password" row (dialog), then signed-in devices (device name, "This device" badge, last active, signed-in date, per-device "Sign out") with `Pager` and "Sign out of all other devices".
 - **Your data:** a link to Backup & Export.
-- **Account:** a danger-zone Card (`border-destructive/40`) with "Sign out" and "Delete account"; the confirmation says what is deleted, suggests backing up first and requires the password plus `DELETE`.
+- **Account:** a danger-zone Card (`border-destructive/40`) with "Sign out", "Sign out everywhere" (a confirmation, Stitch "Sign Out Everywhere Dialog": every device, this one included) and "Delete account"; the delete confirmation says what is deleted, suggests backing up first and requires the password plus `DELETE`.
 
 **Not built:** per-section sub-pages on mobile (the single page stacks), preview cards for themes, biometric lock / PIN (mobile app), privacy settings.
 
@@ -316,11 +316,14 @@ Built from the Stitch screens "Login — Desktop/Mobile" and "Register — Deskt
   - Mobile: the form only, with the logo and theme switch on top.
   - Stitch's panel uses a vehicle photograph: the user's own photo when they've added one (from the vehicle details hero), otherwise the plain graphite panel.
 - **Built screens:**
-  - **Sign in** (`/login`, titled "Log in"): email, password (reveal toggle), "Keep me signed in on this device" (on by default: a 30-day session; off: ends with the browser session). Wrong credentials show one form-level message ("Incorrect email or password."), never revealing whether the email exists.
-  - **Create account** (`/register`): full name, email, password (hint: at least 8 characters with a letter and a number) and a required terms checkbox. A taken email is shown on the email field (registration can't hide it until email verification exists).
-- **Deliberately left out of the Stitch screens:** Google and mobile-OTP sign-in, the mobile number field (it only served OTP) and the "Forgot password?" link (no reset flow yet).
-- **Not built yet** (generate the Stitch screens first, then build): forgot password → "If an account exists, we've sent a link", reset password, email verification (code or link, with resend and a countdown). They need an email provider (Resend in the tech stack).
-- After sign-in the user returns to the page they asked for; after registration they land on the dashboard with a welcome toast. Visiting `/login` while signed in redirects to the dashboard.
+  - **Sign in** (`/login`, titled "Log in"): email, password (reveal toggle), "Keep me signed in on this device" (on by default: a 30-day session; off: ends with the browser session) with "Forgot password?" on the same row. Wrong credentials show one form-level message ("Incorrect email or password."), never revealing whether the email exists.
+  - **Create account** (`/register`): full name, email, password with the strength meter (hint: at least 10 characters; a short phrase works), confirm password and a required terms checkbox. A taken email gets the same answer as a new one (its owner is emailed instead).
+  - **Check your email** (`/verify-email`, Stitch "Verify Email"): the 6-digit code in one numeric field (`autocomplete="one-time-code"`, a pasted "482 913" works), "Verify email", "Resend code in 0:45" (60 s cooldown), "Use a different email". A wrong code shows the tries left on the field. The address is kept in session storage so a refresh keeps the flow.
+  - **Reset your password** (`/forgot-password`, Stitch "Forgot Password"): email, "Send reset link", then the sent card ("If an account exists for …"), whatever the address.
+  - **Set a new password** (`/reset-password#token=…`, Stitch "Reset Password"): new and confirm password with the 4-segment strength meter, then "Password updated"; an expired or used link shows its card with "Send a new link".
+  - **Emails** (Stitch "Email — Verification Code / Password Reset / Password Changed / Welcome"): a 560 px dark card, the mark and wordmark, one column, an off-white button; built from tables and inline styles in `apps/api/src/email/templates`.
+- **Deliberately left out of the Stitch screens:** Google and mobile-OTP sign-in and the mobile number field (it only served OTP).
+- After sign-in the user returns to the page they asked for. Registration leads to "Check your email"; the right code signs in and lands on the dashboard with a welcome toast. Logging in to an unverified account sends a code and opens "Check your email". Visiting `/login` while signed in redirects to the dashboard.
 
 ### Onboarding (after first sign-in, outside the shell)
 

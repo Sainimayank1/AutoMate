@@ -4,6 +4,7 @@ import {
   emailSchema,
   nameSchema,
   newPasswordSchema,
+  otpSchema,
   PASSWORD_MAX_LENGTH,
 } from "../auth/auth.schema.js";
 
@@ -17,18 +18,18 @@ const currentPassword = z
   .min(1, "Enter your current password")
   .max(PASSWORD_MAX_LENGTH, "That password isn't right");
 
-/** Changing the email (the sign-in name) needs the current password. */
-export const updateProfileSchema = z
-  .object({
-    name: nameSchema.optional(),
-    email: emailSchema.optional(),
-    currentPassword: currentPassword.optional(),
-  })
-  .refine((value) => !value.email || value.currentPassword, {
-    path: ["currentPassword"],
-    message: "Enter your current password to change your email",
-  });
+/** The name. The email changes through changeEmailSchema, with a code sent to the new address. */
+export const updateProfileSchema = z.object({ name: nameSchema.optional() });
 export type UpdateProfileValues = z.output<typeof updateProfileSchema>;
+
+/** Changing the email (the sign-in name) needs the current password, then a code from the new inbox. */
+export const changeEmailSchema = z.object({ email: emailSchema, currentPassword });
+export type ChangeEmailInput = z.input<typeof changeEmailSchema>;
+export type ChangeEmailValues = z.output<typeof changeEmailSchema>;
+
+export const confirmEmailChangeSchema = z.object({ otp: otpSchema });
+export type ConfirmEmailChangeInput = z.input<typeof confirmEmailChangeSchema>;
+export type ConfirmEmailChangeValues = z.output<typeof confirmEmailChangeSchema>;
 
 export const changePasswordSchema = z.object({
   currentPassword,

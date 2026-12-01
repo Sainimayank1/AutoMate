@@ -208,4 +208,59 @@ describe("settings", () => {
       confirm: "DELETE",
     });
   });
+
+  it("changes the email only once the code from the new inbox is confirmed", async () => {
+    const newEmail = "arjun.new@example.in";
+    const calls = api({
+      ...base,
+      "POST /users/me/email": () => ok({ email: newEmail, sent: true }, 202),
+      "POST /users/me/email/confirm": (config) =>
+        (body(config) as { otp: string }).otp === "482913"
+          ? ok({ ...testUser, email: newEmail })
+          : fail(400, "CODE_INVALID", "That code isn't right. 4 tries left."),
+    });
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Verified")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change email" }));
+    let dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Step 1 of 2")).toBeInTheDocument();
+    await user.type(dialog.getByLabelText("New email"), newEmail);
+    await user.type(dialog.getByLabelText("Current password"), "Drive2026safe");
+    await user.click(dialog.getByRole("button", { name: "Send code" }));
+
+    dialog = within(await screen.findByRole("dialog"));
+    expect(
+      await dialog.findByText(/We sent a 6-digit code to arjun.new@example.in/),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: /Resend code in/ })).toBeDisabled();
+    await user.type(dialog.getByLabelText("Verification code"), "000000");
+    await user.click(dialog.getByRole("button", { name: "Confirm email" }));
+    expect(await dialog.findByText("That code isn't right. 4 tries left.")).toBeInTheDocument();
+    expect(useSessionStore.getState().session?.user.email).toBe(testUser.email);
+
+    await user.clear(dialog.getByLabelText("Verification code"));
+    await user.type(dialog.getByLabelText("Verification code"), "482 913");
+    await user.click(dialog.getByRole("button", { name: "Confirm email" }));
+    await waitFor(() => expect(useSessionStore.getState().session?.user.email).toBe(newEmail));
+    expect(await screen.findByText(`You now sign in with ${newEmail}.`)).toBeInTheDocument();
+    expect(body(calls.find((call) => call.url === "/users/me/email"))).toEqual({
+      email: newEmail,
+      currentPassword: "Drive2026safe",
+    });
+  });
+
+  it("signs out everywhere after confirming", async () => {
+    const calls = api({ ...base, "POST /auth/logout-all": () => ok(null, 204) });
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(dialog.getByText(/this one included/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Sign out everywhere" }));
+    await waitFor(() => expect(useSessionStore.getState().session).toBeNull());
+    expect(calls.some((call) => call.url === "/auth/logout-all")).toBe(true);
+  });
 });

@@ -96,7 +96,7 @@ export class TripAttachmentsService {
         fileError(`A trip holds up to ${TRIP_ATTACHMENTS_MAX} photos and receipts.`),
       );
     }
-    const key = `users/${userId}/${randomUUID()}`;
+    const key = `documents/${userId}/${randomUUID()}`;
     const row = await this.prisma.tripAttachment.create({
       data: {
         userId,

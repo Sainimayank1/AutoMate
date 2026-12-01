@@ -25,8 +25,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
+
+import { lastCode, signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "transfers.e2e.automate.test";
 const PNG = Buffer.from([
@@ -72,9 +73,12 @@ describe("Vehicle transfers (e2e)", () => {
   });
 
   const signUp = async (name: string, email = `transfer-${randomUUID()}@${DOMAIN}`) => {
-    const { session } = await app
-      .get(AuthService)
-      .register({ name, email, password: "Drive2026safe", acceptedTerms: true }, {});
+    const { session } = await registerAndVerify(app, {
+      name,
+      email,
+      password: "Drive2026safe",
+      acceptedTerms: true,
+    });
     return { token: session.accessToken, email };
   };
   const as = (token: string) => ({
@@ -243,7 +247,7 @@ describe("Vehicle transfers (e2e)", () => {
     const priyaId = (await prisma.user.findUniqueOrThrow({ where: { email: priya.email } })).id;
     const photo = await prisma.attachment.findFirstOrThrow({ where: { vehicleId: moved } });
     expect(photo).toMatchObject({ userId: priyaId, fileName: "victoris.png" });
-    expect(photo.key.startsWith(`users/${priyaId}/`)).toBe(true);
+    expect(photo.key.startsWith(`vehicles/${priyaId}/`)).toBe(true);
     expect(await exists(photo.key)).toBe(true);
     const outgoing = dataOf<VehicleTransfer[]>(
       await as(arjun.token).get("/api/v1/vehicle-transfers?direction=outgoing").expect(200),
@@ -311,11 +315,12 @@ describe("Vehicle transfers (e2e)", () => {
     const first = dataOf<VehicleTransfer>(
       await offer(arjun.token, car.id, priya.email).expect(201),
     );
+    const moved = `moved-${randomUUID()}@${DOMAIN}`;
     await as(priya.token)
-      .patch("/api/v1/users/me", {
-        email: `moved-${randomUUID()}@${DOMAIN}`,
-        currentPassword: "Drive2026safe",
-      })
+      .post("/api/v1/users/me/email", { email: moved, currentPassword: "Drive2026safe" })
+      .expect(202);
+    await as(priya.token)
+      .post("/api/v1/users/me/email/confirm", { otp: await lastCode(moved) })
       .expect(200);
     expect(await status(first.id)).toBe("CANCELLED");
 

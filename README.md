@@ -60,8 +60,12 @@ Everything below is implemented and in use.
 | **Trips**           | Log trips by odometer or distance, with costs, linked fill-ups, routes on a map, a trip planner, multi-day road trips, analytics, photos, and CSV import and export.                                                                                                                                                        |
 | **Analytics**       | Total cost of ownership across all your vehicles.                                                                                                                                                                                                                                                                           |
 | **Notifications**   | An inbox raised from your records (due, overdue, expiring), with snooze and dismiss, your own repeating reminders, per-category timing, "Renew" straight from an expiring document, and optional Web Push with quiet hours.                                                                                                 |
-| **Settings**        | Profile and photo, theme (dark or light), default vehicle, reminder preferences, password change, signed-in devices and account deletion.                                                                                                                                                                                   |
+| **Settings**        | Profile and photo, email change with a code, theme (dark or light), default vehicle, reminder preferences, password change, signed-in devices, sign out everywhere and account deletion.                                                                                                                                    |
 | **Backup & Export** | CSV exports, and a full ZIP backup (records and files) that restores into any account.                                                                                                                                                                                                                                      |
+
+Accounts verify their email with a 6-digit code, can reset a forgotten password by email, and get
+security notices (new sign-in, password or email changed). Sessions rotate their refresh token and
+end if a stolen one is replayed. Details: [docs/architecture/authentication.md](docs/architecture/authentication.md).
 
 Search vehicles, expenses, fill-ups, services, documents, trips and reminders with
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>. The app can be added
@@ -179,8 +183,9 @@ pnpm dev:api      # API on http://localhost:3000
 pnpm dev          # web app on http://localhost:5173
 ```
 
-Open **http://localhost:5173** and create an account, or load the demo data and sign in with the
-account it prints:
+Open **http://localhost:5173** and create an account (in development the verification code is
+written to `apps/api/.mail/`: open the newest `.html` file), or load the demo data and sign in with
+the account it prints:
 
 ```bash
 pnpm db:seed:demo
@@ -210,15 +215,20 @@ For development, `docker-compose.yml` runs only the database (`pnpm db:up`, boun
 
 The API and web app are configured with environment variables, validated at startup. The essentials:
 
-| Variable            | Service | Required | Description                                 | Example                                                  |
-| ------------------- | ------- | -------- | ------------------------------------------- | -------------------------------------------------------- |
-| `DATABASE_URL`      | API     | yes      | PostgreSQL connection URL                   | `postgresql://postgres:postgres@localhost:5432/automate` |
-| `JWT_ACCESS_SECRET` | API     | yes      | Signs access tokens; 32+ random characters  | output of `openssl rand -base64 48`                      |
-| `FRONTEND_URL`      | API     | no       | Allowed web origins (CORS), comma-separated | `http://localhost:5173`                                  |
-| `STORAGE_PROVIDER`  | API     | no       | `local`, `r2` or `s3`                       | `local`                                                  |
-| `VITE_API_BASE_URL` | Web     | yes      | The API's base URL                          | `http://localhost:3000/api/v1`                           |
+| Variable             | Service | Required    | Description                                 | Example                                                  |
+| -------------------- | ------- | ----------- | ------------------------------------------- | -------------------------------------------------------- |
+| `DATABASE_URL`       | API     | yes         | PostgreSQL connection URL                   | `postgresql://postgres:postgres@localhost:5432/automate` |
+| `JWT_ACCESS_SECRET`  | API     | yes         | Signs access tokens; 32+ random characters  | output of `openssl rand -base64 48`                      |
+| `FRONTEND_URL`       | API     | no          | Allowed web origins (CORS), comma-separated | `http://localhost:5173`                                  |
+| `STORAGE_PROVIDER`   | API     | no          | `local`, `r2` or `s3`                       | `local`                                                  |
+| `EMAIL_PROVIDER`     | API     | production  | `resend`, or `local` (files, development)   | `resend`                                                 |
+| `RESEND_API_KEY`     | API     | with Resend | Sending key for a domain verified in Resend | `re_…`                                                   |
+| `EMAIL_FROM_ADDRESS` | API     | with Resend | The sender, on that domain                  | `no-reply@mail.example.in`                               |
+| `VITE_API_BASE_URL`  | Web     | yes         | The API's base URL                          | `http://localhost:3000/api/v1`                           |
 
-Every variable (storage, maps, Web Push, production checks) is documented in
+Production needs an email provider for sign-up and password reset: the Resend setup (domain, DNS,
+key) is in [docs/architecture/authentication.md](docs/architecture/authentication.md#production-resend).
+Every variable (storage, maps, email, Web Push, production checks) is documented in
 [docs/development/environment-variables.md](docs/development/environment-variables.md), with
 templates in `apps/api/.env.example` and `apps/web/.env.example`. Never commit a `.env` file, and
 never put secrets in `VITE_` variables: they end up in the browser bundle.
@@ -251,8 +261,9 @@ The REST API lives under `/api/v1`. With the API running in development, interac
 documentation (Swagger UI) is at **http://localhost:3000/api/docs** and the OpenAPI JSON at
 `/api/docs/json`. Swagger is off in production unless `SWAGGER_ENABLED=true`.
 
-- **Authentication:** `POST /api/v1/auth/register` or `/auth/login` returns an access token; send
-  it as `Authorization: Bearer <token>`. The refresh cookie renews it at `/auth/refresh`.
+- **Authentication:** `POST /api/v1/auth/register` emails a 6-digit code; `/auth/verify-email` (or,
+  once verified, `/auth/login`) returns an access token; send it as `Authorization: Bearer <token>`.
+  The refresh cookie renews it at `/auth/refresh`. Flows: [authentication.md](docs/architecture/authentication.md).
 - **Responses:** `{ "success": true, "data": …, "meta": … }`; errors are
   `{ "success": false, "message": …, "error": { "code", "details", "requestId" } }`.
 - **Lists:** always paginated with `?page=&pageSize=` (default 20, at most 100), with
@@ -303,7 +314,7 @@ and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 - [x] Settings, Backup & Export, vehicle transfer between accounts
 - [x] Self-hosting with Docker Compose and automatic HTTPS
 - [ ] Versioned releases with a changelog and upgrade notes
-- [ ] Password reset and email verification (needs an email provider)
+- [x] Email verification, password reset and security emails (Resend)
 - [ ] Email reminders and digests
 - [ ] Thumbnails for trip photos
 - [ ] Restoring a backup into an existing vehicle (merge)

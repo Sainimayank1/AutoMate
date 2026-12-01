@@ -9,8 +9,8 @@ import type { StorageProvider } from "./storage.provider";
 
 type Grant = { k: string; a: "put" | "get"; e: number; t?: string; m?: number; n?: string };
 
-/** Keys the API makes: users/<uuid>/<uuid>. Anything else is refused (no path tricks). */
-const KEY = /^users\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
+/** Keys the API makes: <users|vehicles|documents>/<userId>/<uuid>; anything else is refused. */
+const KEY = /^(users|vehicles|documents)\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
 
 /**
  * Development and test storage: files on disk under STORAGE_LOCAL_DIR, uploaded and read through

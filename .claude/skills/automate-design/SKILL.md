@@ -94,9 +94,8 @@ All paths are relative to `.claude/skills/automate-design/references/`.
 
 Apply each item the first time a task touches that area, in the same change, and update `docs/architecture/design-system.md` with it:
 
-| Gap                                             | Current                             | Target                                                                                              | Where                                     |
-| ----------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Missing primitives                              | none                                | `drawer` (vaul), `command` (cmdk), `scroll-area` (`chart`, `progress`, `toggle-group` are done)     | Add with the shadcn CLI when first needed |
-| Auth: forgot/reset password, email verification | not built (needs an email provider) | Generate the Stitch screens, then build them in `features/auth` (see `module-design-guidelines.md`) | `features/auth`, `apps/api` auth module   |
+| Gap                | Current | Target                                                                                          | Where                                     |
+| ------------------ | ------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Missing primitives | none    | `drawer` (vaul), `command` (cmdk), `scroll-area` (`chart`, `progress`, `toggle-group` are done) | Add with the shadcn CLI when first needed |
 
-Done already: the mobile bottom nav with the quick-add sheet (and the header's "+" menu), `formatCurrencyCompact` on money chart axes, the `chart` primitive (Fuel), the Night dash palette and Geist fonts (replacing the Stitch ones), the radius, the `elevated`/`insight`/`brand`/`plate` tokens, the plate signature, dark as the default theme, the Stitch nav groups, the logo and favicon, and the sign-in and registration screens.
+Done already: the mobile bottom nav with the quick-add sheet (and the header's "+" menu), `formatCurrencyCompact` on money chart axes, the `chart` primitive (Fuel), the Night dash palette and Geist fonts (replacing the Stitch ones), the radius, the `elevated`/`insight`/`brand`/`plate` tokens, the plate signature, dark as the default theme, the Stitch nav groups, the logo and favicon, the sign-in and registration screens, and email verification, forgot and reset password (with the transactional emails, Stitch "Email — …").

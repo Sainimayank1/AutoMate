@@ -26,8 +26,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "budgets.e2e.automate.test";
 const BUDGETS = "/api/v1/expense-budgets";
@@ -56,7 +57,8 @@ describe("Budgets and insights (e2e)", () => {
     }
     const signUp = async (name: string) =>
       (
-        await app.get(AuthService).register(
+        await registerAndVerify(
+          app,
           {
             name,
             email: `budgets-${randomUUID()}@${DOMAIN}`,

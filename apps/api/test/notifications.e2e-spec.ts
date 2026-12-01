@@ -25,8 +25,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "notifications.e2e.automate.test";
 
@@ -58,7 +59,8 @@ describe("Notifications (e2e)", () => {
 
   const signUp = async () =>
     (
-      await app.get(AuthService).register(
+      await registerAndVerify(
+        app,
         {
           name: "Arjun Mehta",
           email: `notify-${randomUUID()}@${DOMAIN}`,

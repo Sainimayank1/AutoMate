@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 
-import type { ApiErrorResponse, ApiSuccessResponse, AuthSession } from "@automate/shared";
+import type { ApiErrorResponse, ApiSuccessResponse } from "@automate/shared";
 import { Body, Controller, Get, Module, Post } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -21,6 +21,8 @@ import { JWT_AUDIENCE, JWT_ISSUER } from "@/modules/auth/auth.constants";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 import { Public } from "@/modules/auth/decorators/public.decorator";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 class OdometerDto extends createZodDto(z.object({ odometer: z.number().positive() })) {}
 
@@ -97,16 +99,14 @@ describe("API (e2e)", () => {
   });
 
   it("accepts an access token from a real sign-in and exposes the user and session", async () => {
-    const registered = await http()
-      .post("/api/v1/auth/register")
-      .send({
+    const { user, accessToken } = (
+      await registerAndVerify(app, {
         name: "App E2E",
         email: `user-${randomUUID()}@app.e2e.automate.test`,
         password: "Drive2026safe",
         acceptedTerms: true,
       })
-      .expect(201);
-    const { user, accessToken } = dataOf(registered) as AuthSession;
+    ).session;
 
     const res = await http()
       .get("/api/v1/e2e/me")

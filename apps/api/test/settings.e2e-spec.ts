@@ -16,6 +16,7 @@ import {
   type UserPreferences,
   type UserProfile,
   type Vehicle,
+  type VerificationSent,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
@@ -26,6 +27,8 @@ import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
 import { AuthService } from "@/modules/auth/auth.service";
+
+import { lastCode, lastEmail, signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "settings.e2e.automate.test";
 const PASSWORD = "Drive2026safe";
@@ -102,7 +105,8 @@ describe("Settings (e2e)", () => {
   /** A new account, and a second sign-in from an iPhone. */
   async function account() {
     const email = `settings-${randomUUID()}@${DOMAIN}`;
-    const first = await auth.register(
+    const first = await registerAndVerify(
+      app,
       { name: "Arjun Mehta", email, password: PASSWORD, acceptedTerms: true },
       { userAgent: CHROME },
     );
@@ -113,29 +117,64 @@ describe("Settings (e2e)", () => {
     return { email, token: first.session.accessToken, phone: second.session.accessToken };
   }
 
-  it("changes the profile and its photo; the email needs the password", async () => {
-    const { token } = await account();
+  it("changes the profile and its photo; the email needs the password and a code", async () => {
+    const { token, email: oldEmail } = await account();
     const renamed = dataOf<UserProfile>(
       await as(token).patch("/api/v1/users/me", { name: "Arjun M." }).expect(200),
     );
     expect(renamed).toMatchObject({ name: "Arjun M.", avatarUrl: null });
-    const noPassword = await as(token)
-      .patch("/api/v1/users/me", { email: "new@example.in" })
-      .expect(400);
-    expect((noPassword.body as ApiErrorResponse).error.details).toEqual([
-      { field: "currentPassword", message: "Enter your current password to change your email" },
-    ]);
-    await as(token)
-      .patch("/api/v1/users/me", {
-        email: `new-${randomUUID()}@${DOMAIN}`,
-        currentPassword: "wrong",
-      })
-      .expect(400);
+
     const email = `new-${randomUUID()}@${DOMAIN}`;
+    await as(token).post("/api/v1/users/me/email", { email, currentPassword: "wrong" }).expect(400);
+    const sent = dataOf<VerificationSent>(
+      await as(token)
+        .post("/api/v1/users/me/email", { email, currentPassword: PASSWORD })
+        .expect(202),
+    );
+    expect(sent).toEqual({ email, sent: true });
+    expect((await lastEmail(email)).subject).toBe("Confirm your new email for AutoMate");
+    // Nothing changes until the code comes back.
+    expect(dataOf<UserProfile>(await as(token).get("/api/v1/users/me").expect(200)).email).toBe(
+      oldEmail,
+    );
+    // Within the minute, another address must wait; the same one is fine.
+    await as(token)
+      .post("/api/v1/users/me/email", {
+        email: `other-${randomUUID()}@${DOMAIN}`,
+        currentPassword: PASSWORD,
+      })
+      .expect(429);
+
+    const wrong = await as(token)
+      .post("/api/v1/users/me/email/confirm", { otp: "000000" })
+      .expect(400);
+    expect((wrong.body as ApiErrorResponse).error.code).toBe(
+      (await lastCode(email)) === "000000" ? "CODE_ATTEMPTS_EXCEEDED" : "CODE_INVALID",
+    );
     const moved = dataOf<UserProfile>(
-      await as(token).patch("/api/v1/users/me", { email, currentPassword: PASSWORD }).expect(200),
+      await as(token)
+        .post("/api/v1/users/me/email/confirm", { otp: await lastCode(email) })
+        .expect(200),
     );
     expect(moved.email).toBe(email);
+    await expect
+      .poll(async () => (await lastEmail(oldEmail)).subject)
+      .toBe("Your AutoMate email was changed");
+
+    // Taken addresses and the same address are refused.
+    const someoneElse = await account();
+    const taken = await as(token)
+      .post("/api/v1/users/me/email", { email: someoneElse.email, currentPassword: PASSWORD })
+      .expect(409);
+    expect((taken.body as ApiErrorResponse).error.details).toEqual([
+      { field: "email", message: "An account with this email already exists" },
+    ]);
+    const same = await as(token)
+      .post("/api/v1/users/me/email", { email, currentPassword: PASSWORD })
+      .expect(400);
+    expect((same.body as ApiErrorResponse).error.details).toEqual([
+      { field: "email", message: "That's already your email" },
+    ]);
 
     // A photo, straight to storage, then confirmed.
     const slot = dataOf<UploadSlot>(
@@ -266,7 +305,7 @@ describe("Settings (e2e)", () => {
   });
 
   it("lists signed-in devices, signs them out, and a new password signs the others out", async () => {
-    const { token, phone } = await account();
+    const { token, phone, email } = await account();
     const list = await as(token).get("/api/v1/auth/sessions").expect(200);
     expect(
       dataOf<SessionInfo[]>(list)
@@ -284,9 +323,19 @@ describe("Settings (e2e)", () => {
     await as(token)
       .post("/api/v1/auth/password", { currentPassword: PASSWORD, newPassword: "weak" })
       .expect(400);
+    const same = await as(token)
+      .post("/api/v1/auth/password", { currentPassword: PASSWORD, newPassword: PASSWORD })
+      .expect(400);
+    expect((same.body as ApiErrorResponse).error.details).toEqual([
+      { field: "newPassword", message: "That's your current password. Choose a new one." },
+    ]);
     await as(token)
       .post("/api/v1/auth/password", { currentPassword: PASSWORD, newPassword: "Better2027drive" })
       .expect(204);
+    // The owner hears about it, in case it wasn't them.
+    await expect
+      .poll(async () => (await lastEmail(email)).subject)
+      .toBe("Your AutoMate password was changed");
     // The phone's session is gone, so its token stops working; this one still works.
     await as(phone).get("/api/v1/users/me").expect(401);
     await as(token).get("/api/v1/users/me").expect(200);
