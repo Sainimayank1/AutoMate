@@ -2,6 +2,7 @@ import { ErrorCode, type LoginInput, loginSchema, type LoginValues } from "@auto
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
+import { toast } from "sonner";
 
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
@@ -36,8 +37,10 @@ export function Component() {
       await login.mutateAsync(values); // success: RequireGuest redirects to the requested page
     } catch (error) {
       // The right password for an unverified address: a code is on its way, so go and enter it.
-      if (normalizeApiError(error).code === ErrorCode.EMAIL_NOT_VERIFIED) {
+      const apiError = normalizeApiError(error);
+      if (apiError.code === ErrorCode.EMAIL_NOT_VERIFIED) {
         rememberPendingVerification(values.email);
+        toast(apiError.message); // whether a code went out
         void navigate("/verify-email");
         return;
       }

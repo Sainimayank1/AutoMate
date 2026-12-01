@@ -118,6 +118,20 @@ describe("registration", () => {
     expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("says so when the code couldn't be sent, and still opens the code screen", async () => {
+    mockApi(ok({ email: "arjun.mehta@example.in", sent: false }, 202));
+    renderApp("/register");
+    const user = userEvent.setup();
+
+    await fillRegistration(user);
+    await user.click(screen.getByRole("button", { name: "Create AutoMate account" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Check your email" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/we couldn't send the code just now/)).toBeInTheDocument();
+  });
+
   it("creates the account, asks for the emailed code, then signs in", async () => {
     const calls = mockApi((config) =>
       config.url === "/auth/register"
@@ -178,6 +192,12 @@ describe("sign in, unverified", () => {
       await screen.findByRole("heading", { level: 1, name: "Check your email" }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/verify-email");
+    // The API's own words say whether a code actually went out.
+    expect(
+      await screen.findByText(
+        "Verify your email to log in. We've sent a code to arjun.mehta@example.in.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 

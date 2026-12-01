@@ -1,4 +1,4 @@
-import { Global, Module } from "@nestjs/common";
+import { Global, Logger, Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import type { Env } from "@/config/env.validation";
@@ -19,7 +19,17 @@ import { ResendEmailProvider } from "./resend-email.provider";
       useFactory: (config: ConfigService<Env, true>): EmailProvider | null => {
         const provider = config.get("EMAIL_PROVIDER", { infer: true });
         if (provider === "local") {
-          return new LocalEmailProvider(config.get("EMAIL_LOCAL_DIR", { infer: true }));
+          const dir = config.get("EMAIL_LOCAL_DIR", { infer: true });
+          // Said at startup: a server copied from a development .env would otherwise "send" nothing.
+          new Logger(EmailModule.name).warn(
+            `EMAIL_PROVIDER=local: emails are written to ${dir}, not sent. Set EMAIL_PROVIDER=resend to deliver them.`,
+          );
+          return new LocalEmailProvider(dir);
+        }
+        if (!provider) {
+          new Logger(EmailModule.name).warn(
+            "No EMAIL_PROVIDER: sign-up and password reset are unavailable until Resend is set up.",
+          );
         }
         if (provider === "resend") {
           const name = config.get("EMAIL_FROM_NAME", { infer: true }).replace(/["<>]/g, "");

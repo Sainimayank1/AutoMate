@@ -144,10 +144,12 @@ export class AuthService {
     if (!user || !valid) throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     // Only after the right password, so this reveals nothing about the address.
     if (!user.emailVerifiedAt) {
-      if (this.email.available) await this.sendVerificationCode(user);
+      const sent = this.email.available && (await this.sendVerificationCode(user));
       throw new ForbiddenException({
         code: ErrorCode.EMAIL_NOT_VERIFIED,
-        message: `Verify your email to log in. We've sent a code to ${user.email}.`,
+        message: sent
+          ? `Verify your email to log in. We've sent a code to ${user.email}.`
+          : "Verify your email to log in. We couldn't send a code just now: choose Resend code in a minute.",
       });
     }
 
