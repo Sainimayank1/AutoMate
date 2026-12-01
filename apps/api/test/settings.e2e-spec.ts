@@ -305,7 +305,7 @@ describe("Settings (e2e)", () => {
   });
 
   it("lists signed-in devices, signs them out, and a new password signs the others out", async () => {
-    const { token, phone } = await account();
+    const { token, phone, email } = await account();
     const list = await as(token).get("/api/v1/auth/sessions").expect(200);
     expect(
       dataOf<SessionInfo[]>(list)

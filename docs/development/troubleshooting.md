@@ -29,8 +29,10 @@ POSTGRES_PORT=5433 pnpm db:up
 DATABASE_URL=postgresql://postgres:postgres@localhost:5433/automate
 ```
 
-**`The table ... does not exist` or the app shows errors after pulling new code**: apply new
-migrations with `pnpm db:deploy` (and `pnpm codegen` if the schema changed).
+**`The table ... does not exist`, `The column ... does not exist` (Prisma `P2021`/`P2022`) or the
+app shows errors after pulling new code**: the database is behind the code. Apply new migrations
+with `pnpm db:deploy` (and `pnpm codegen` if the schema changed); `pnpm --filter @automate/api exec
+prisma migrate status` lists what's missing.
 
 **A migration failed halfway (Prisma error `P3009`/`P3018`)**: locally, the quickest fix is a reset
 (this deletes local data):
@@ -57,6 +59,24 @@ than 32 characters (`openssl rand -base64 48`). Every variable is in
 
 **`429 Too Many Requests` when signing in**: sign-in and sign-up allow 10 attempts a minute per
 address. Wait a minute.
+
+## Sign-up and email
+
+**Where's my verification code (or reset link)?** In development the API doesn't send email: it
+writes each message to `apps/api/.mail/` (`EMAIL_LOCAL_DIR`). Open the newest `.html` file there.
+
+**"Too many attempts. Wait a minute and try again."**: a rate limit (10 a minute per address for
+each sign-in route) or the one-code-a-minute cooldown. Wait a minute.
+
+**"That code isn't right" with the right code**: a newer code replaced it (each "Resend" ends the
+last one), or 5 wrong tries used it up. Send a new code and use the newest email.
+
+**"Email isn't set up on this server yet"** (503, production): `EMAIL_PROVIDER` isn't set. Set up
+Resend ([authentication.md §7](../architecture/authentication.md#production-resend)).
+
+**Emails don't arrive in production**: the API logs `Couldn't send an email` with Resend's reason,
+and Resend's dashboard (Logs) shows each send. Usual causes: the domain isn't verified yet (DNS
+records missing), `EMAIL_FROM_ADDRESS` isn't on that domain, or the API key was revoked.
 
 ## Web app
 

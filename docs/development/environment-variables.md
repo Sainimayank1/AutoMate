@@ -75,7 +75,7 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 ### Email and passwords
 
 Sign-up sends a verification code and password reset sends a link, so production needs a real
-email provider.
+email provider. Setup: [authentication.md §7](../architecture/authentication.md#7-setup).
 
 | Variable                | Required      | Default                    | Description                                                                                                                                           |
 | ----------------------- | ------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -350,17 +350,17 @@ Used for:
 
 Start with free hosting. Free-tier conditions change, so verify actual limits before deployment.
 
-| Service          | What we use it for                            | Required initially?       |
-| ---------------- | --------------------------------------------- | ------------------------- |
-| Cloudflare Pages | Frontend deployment (static React/Vite build) | Yes                       |
-| Render           | Backend deployment (NestJS API)               | Yes                       |
-| Neon             | Managed PostgreSQL                            | Yes                       |
-| Cloudflare R2    | Documents and photos                          | When file module starts   |
-| Upstash          | Redis (jobs and caching)                      | No                        |
-| GitHub           | Git repository                                | Yes                       |
-| GitHub Actions   | CI/CD                                         | Yes                       |
-| Sentry           | Error tracking                                | Recommended               |
-| Resend           | Transactional email                           | When email features start |
+| Service          | What we use it for                            | Required initially?                                                                                           |
+| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Cloudflare Pages | Frontend deployment (static React/Vite build) | Yes                                                                                                           |
+| Render           | Backend deployment (NestJS API)               | Yes                                                                                                           |
+| Neon             | Managed PostgreSQL                            | Yes                                                                                                           |
+| Cloudflare R2    | Documents and photos                          | When file module starts                                                                                       |
+| Upstash          | Redis (jobs and caching)                      | No                                                                                                            |
+| GitHub           | Git repository                                | Yes                                                                                                           |
+| GitHub Actions   | CI/CD                                         | Yes                                                                                                           |
+| Sentry           | Error tracking                                | Recommended                                                                                                   |
+| Resend           | Transactional email                           | In use: sign-up codes, password reset, security notices ([authentication.md](architecture/authentication.md)) |
 
 ### Development infrastructure
 

@@ -66,9 +66,20 @@ Every error goes through `AllExceptionsFilter`:
 | 404  | `NOT_FOUND`           | Unknown route, or the resource doesn't exist **or belongs to another user** (never reveal existence)                      |
 | 409  | `CONFLICT`            | Unique constraint (e.g. duplicate registration number) or a state conflict                                                |
 | 413  | `PAYLOAD_TOO_LARGE`   | Body over the limit                                                                                                       |
-| 429  | `RATE_LIMITED`        | Rate limit exceeded                                                                                                       |
+| 429  | `RATE_LIMITED`        | Rate limit exceeded. The message is always "Too many attempts. Wait a minute and try again."                              |
 | 503  | `SERVICE_UNAVAILABLE` | A required dependency is down (health)                                                                                    |
 | 500  | `INTERNAL_ERROR`      | Anything unexpected. The message is always the generic "Internal server error"                                            |
+
+Auth adds specific codes, set by passing `code` in the exception body ([authentication.md](authentication.md)):
+
+| HTTP | `error.code`             | When                                                                    |
+| ---- | ------------------------ | ----------------------------------------------------------------------- |
+| 403  | `EMAIL_NOT_VERIFIED`     | Login with the right password to an unverified address (a code is sent) |
+| 400  | `CODE_INVALID`           | Wrong emailed code; the message says how many tries are left            |
+| 400  | `CODE_EXPIRED`           | The code's 10 minutes are up                                            |
+| 400  | `CODE_ATTEMPTS_EXCEEDED` | 5 wrong tries; only a new code works                                    |
+| 400  | `LINK_INVALID`           | A reset link that was used or never issued                              |
+| 400  | `LINK_EXPIRED`           | A reset link past its 30 minutes                                        |
 
 Rules:
 
@@ -100,10 +111,10 @@ Use `PATCH` for updates. Avoid `PUT` unless the client really replaces the whole
 
 `Authorization: Bearer <accessToken>` on every request except `@Public()` routes (`/health` and `/auth/*`).
 
-- Access tokens come from `POST /auth/register`, `/auth/login` and `/auth/refresh`, as `AuthSession` in the envelope's `data`.
+- Access tokens come from `POST /auth/verify-email`, `/auth/login` and `/auth/refresh`, as `AuthSession` in the envelope's `data`. `POST /auth/register` only emails a code (`202`).
 - The refresh token is never in a body. It lives in the httpOnly cookie `automate_rt` (path `/api/v1/auth`), so browser clients must send credentials (`withCredentials: true`).
 - On a 401 from any other route, call `POST /auth/refresh` once and retry. If that also returns 401, the user is signed out. (An access token returns 401 as soon as its session is deleted, even before it expires.)
-- `POST /auth/register` returns **409 `CONFLICT`** for a taken email, with `details: [{ field: "email", message }]`. Clients read `details` as field errors whenever they have the `FieldError` shape, whatever the code.
+- `POST /auth/register` answers a taken email exactly like a new one (no `409`), so accounts can't be discovered. Signed-in routes may still name a field: `POST /users/me/email` returns **409 `CONFLICT`** for a taken address with `details: [{ field: "email", message }]`. Clients read `details` as field errors whenever they have the `FieldError` shape, whatever the code.
 - Cookie routes called from an origin outside `FRONTEND_URL` get **403 `FORBIDDEN`**.
 
 Details: [backend.md §6](backend.md#6-authentication).

@@ -44,15 +44,20 @@ Free tiers first ([TECH_STACK.md §9](../TECH_STACK.md#9-infrastructure--keep-it
 
 **Locally:** `pnpm test:e2e:web` runs the Playwright tests against the dev servers (it starts `pnpm dev` / `pnpm dev:api` when they aren't running) in your installed Google Chrome, so no browser download is needed. **Pre-commit:** husky runs lint-staged (`package.json`): Prettier on staged files, ESLint `--fix` on staged web and API TypeScript. `pnpm install` sets it up (`prepare`); the post-commit, post-checkout and post-merge hooks in `.husky/` hand over to graphify's hooks in `.git/hooks`.
 
-## 4. Push notifications (optional)
+## 4. Email (needed for sign-up)
+
+New accounts verify their email with a code, and password reset sends a link, so production needs a sending domain. Follow [authentication.md §7](authentication.md#production-resend): create a Resend account, verify a domain you own (a subdomain like `mail.example.in`), create a sending key, then set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS` and `EMAIL_REPLY_TO` in Render (the keys are in `render.yaml`). Until then the API runs and existing accounts sign in, but sign-up and password reset answer "Email isn't set up".
+
+## 5. Push notifications (optional)
 
 1. Generate a key pair once: `npx web-push generate-vapid-keys`. In Render set `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY` and `PUSH_CONTACT` (a `mailto:` address push services may use), plus `DISPATCH_SECRET` (`openssl rand -base64 48`).
 2. In the GitHub repository's Actions secrets add `AUTOMATE_API_URL` (`https://automate-api.onrender.com`) and `AUTOMATE_DISPATCH_SECRET` (the same secret). `.github/workflows/notify.yml` then calls `POST /api/v1/internal/notifications/dispatch` every hour; without the secrets it does nothing.
 3. Users turn on "Push to this device" in Settings → Reminders & alerts. On iPhone, Web Push works for the app added to the home screen (Safari 16.4+), which the web manifest allows.
 
-## 5. Before going live
+## 6. Before going live
 
-- Verify the free-tier limits of each service (they change).
+- Verify the free-tier limits of each service (they change), Resend's included.
+- Send yourself a sign-up code and a reset link from production (§4).
 - Set up a custom domain on Pages, then update `FRONTEND_URL` and the R2 CORS origin.
 - Swagger is off in production unless `SWAGGER_ENABLED=true`.
 - Recommended next: Sentry for errors and uptime monitoring on `/api/v1/health`.
