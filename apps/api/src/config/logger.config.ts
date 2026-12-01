@@ -10,6 +10,7 @@ const REDACT_PATHS = [
   "*.password",
   "*.currentPassword",
   "*.newPassword",
+  "*.otp",
   "*.token",
   "*.accessToken",
   "*.refreshToken",

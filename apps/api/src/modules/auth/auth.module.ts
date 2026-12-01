@@ -13,6 +13,7 @@ import {
 } from "./auth.constants";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { AuthCodesService } from "./auth-codes.service";
 import { TrustedOriginGuard } from "./guards/trusted-origin.guard";
 import { PasswordService } from "./password.service";
 import { PwnedPasswordsService } from "./pwned-passwords.service";
@@ -20,8 +21,9 @@ import { RefreshCookieService } from "./refresh-cookie.service";
 import { JwtStrategy } from "./strategies/jwt.strategy";
 
 /**
- * Email + password authentication: register, login, refresh (rotating httpOnly cookie) and logout,
- * plus the access-token verification behind the global guard (registered in AppModule).
+ * Email + password authentication: register with an emailed code, login, refresh (rotating
+ * httpOnly cookie, reuse detection), logout (one device or all) and password reset by email, plus
+ * the access-token verification behind the global guard (registered in AppModule).
  */
 @Module({
   imports: [
@@ -47,6 +49,7 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
     PasswordService,
     PwnedPasswordsService,
     AuthService,
+    AuthCodesService,
     RefreshCookieService,
     TrustedOriginGuard,
   ],

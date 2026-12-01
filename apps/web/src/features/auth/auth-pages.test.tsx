@@ -6,9 +6,27 @@ import { useSessionStore } from "@/stores/session-store";
 import { fail, mockApi, ok, okPage, testSession } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
 
-beforeEach(() => useSessionStore.getState().clearSession());
+beforeEach(() => {
+  useSessionStore.getState().clearSession();
+  sessionStorage.clear();
+});
 
 const PASSWORD = "Drive2026safe";
+
+async function fillRegistration(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByLabelText("Full name"), "Arjun Mehta");
+  await user.type(screen.getByLabelText("Email address"), "arjun.mehta@example.in");
+  await user.type(screen.getByLabelText("Password"), "Monsoon-highway-2026");
+  await user.type(screen.getByLabelText("Confirm password"), "Monsoon-highway-2026");
+  await user.click(screen.getByRole("checkbox", { name: /I agree to the Terms/ }));
+}
+
+/** What the register screen leaves behind for the code screen. */
+const pending = (sentAt = Date.now()) =>
+  sessionStorage.setItem(
+    "automate.pending-verification",
+    JSON.stringify({ email: "arjun.mehta@example.in", sentAt }),
+  );
 
 describe("sign in", () => {
   it("signs in and returns to the page the user asked for", async () => {
@@ -74,46 +92,183 @@ describe("registration", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("shows an already-registered email on the email field", async () => {
-    mockApi(
-      fail(409, "CONFLICT", "An account with this email already exists. Sign in instead.", [
-        { field: "email", message: "An account with this email already exists" },
-      ]),
-    );
+  it("asks for the password twice", async () => {
+    const calls = mockApi(ok({ email: "arjun.mehta@example.in", sent: true }, 202));
     renderApp("/register");
     const user = userEvent.setup();
 
-    await user.type(await screen.findByLabelText("Full name"), "Arjun Mehta");
-    await user.type(screen.getByLabelText("Email address"), "arjun.mehta@example.in");
-    await user.type(screen.getByLabelText("Password"), PASSWORD);
-    await user.click(screen.getByRole("checkbox", { name: /I agree to the Terms/ }));
+    await user.type(await screen.findByLabelText("Password"), PASSWORD);
+    await user.type(screen.getByLabelText("Confirm password"), "Drive2026saf");
     await user.click(screen.getByRole("button", { name: "Create AutoMate account" }));
 
-    expect(
-      await screen.findByText("An account with this email already exists"),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Email address")).toHaveAttribute("aria-invalid", "true");
+    expect(await screen.findByText("The passwords don't match")).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
   });
 
-  it("creates the account, signs in and opens the dashboard", async () => {
-    mockApi((config) =>
-      config.url === "/vehicles"
-        ? okPage([])
-        : config.url === "/users/me/preferences"
-          ? fail(404, "NOT_FOUND", "Not found")
-          : ok(testSession(), 201),
+  it("shows a breached password on the password field", async () => {
+    const message = "This password has appeared in a data breach. Choose a different one.";
+    mockApi(fail(400, "BAD_REQUEST", message, [{ field: "password", message }]));
+    renderApp("/register");
+    const user = userEvent.setup();
+
+    await fillRegistration(user);
+    await user.click(screen.getByRole("button", { name: "Create AutoMate account" }));
+
+    expect(await screen.findAllByText(message)).not.toHaveLength(0);
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("creates the account, asks for the emailed code, then signs in", async () => {
+    const calls = mockApi((config) =>
+      config.url === "/auth/register"
+        ? ok({ email: "arjun.mehta@example.in", sent: true }, 202)
+        : config.url === "/auth/verify-email"
+          ? ok(testSession())
+          : config.url === "/vehicles"
+            ? okPage([])
+            : fail(404, "NOT_FOUND", "Not found"),
     );
     const router = renderApp("/register");
     const user = userEvent.setup();
 
-    await user.type(await screen.findByLabelText("Full name"), "Arjun Mehta");
-    await user.type(screen.getByLabelText("Email address"), "arjun.mehta@example.in");
-    await user.type(screen.getByLabelText("Password"), PASSWORD);
-    await user.click(screen.getByRole("checkbox", { name: /I agree to the Terms/ }));
+    await fillRegistration(user);
+    expect(screen.getByText("Strong")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Create AutoMate account" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Check your email" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/We sent a 6-digit code to arjun.mehta@example.in/),
+    ).toBeInTheDocument();
+    expect(JSON.parse(calls[0]?.data as string)).not.toHaveProperty("confirmPassword");
+
+    await user.type(screen.getByLabelText("Verification code"), "482 913");
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/dashboard");
     expect(await screen.findByText("Welcome to AutoMate, Arjun.")).toBeInTheDocument();
+    expect(
+      JSON.parse(calls.find((call) => call.url === "/auth/verify-email")?.data as string),
+    ).toEqual({
+      email: "arjun.mehta@example.in",
+      otp: "482913",
+    });
+  });
+});
+
+describe("sign in, unverified", () => {
+  it("goes to the code screen when the email isn't verified yet", async () => {
+    mockApi(
+      fail(
+        403,
+        "EMAIL_NOT_VERIFIED",
+        "Verify your email to log in. We've sent a code to arjun.mehta@example.in.",
+      ),
+    );
+    const router = renderApp("/login");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email address"), "arjun.mehta@example.in");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in to AutoMate" }));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Check your email" }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/verify-email");
+  });
+});
+
+describe("email verification", () => {
+  it("puts a wrong code's message, with the tries left, on the code field", async () => {
+    pending();
+    mockApi(fail(400, "CODE_INVALID", "That code isn't right. 4 tries left."));
+    renderApp("/verify-email");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Verification code"), "000000");
+    await user.click(screen.getByRole("button", { name: "Verify email" }));
+
+    expect(await screen.findByText("That code isn't right. 4 tries left.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Verification code")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("waits out the cooldown, then resends", async () => {
+    pending(Date.now() - 61_000);
+    const calls = mockApi(ok({ email: "arjun.mehta@example.in", sent: true }, 202));
+    renderApp("/verify-email");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Resend code" }));
+
+    expect(
+      await screen.findByText("We've sent a new code to arjun.mehta@example.in."),
+    ).toBeInTheDocument();
+    expect(calls[0]?.url).toBe("/auth/resend-verification");
+    expect(
+      screen.getByRole("button", { name: /Resend code in 1:00|Resend code in 0:59/ }),
+    ).toBeDisabled();
+  });
+
+  it("asks for the email when this tab doesn't remember it", async () => {
+    renderApp("/verify-email");
+    expect(await screen.findByLabelText("Email address")).toBeInTheDocument();
+    expect(screen.getByText(/Enter the email you signed up with/)).toBeInTheDocument();
+  });
+});
+
+describe("password reset", () => {
+  it("answers with the same sent state whatever the address", async () => {
+    const calls = mockApi(ok(null, 204));
+    renderApp("/forgot-password");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email address"), "arjun.mehta@example.in");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+
+    expect(
+      await screen.findByText(/If an account exists for arjun.mehta@example.in/),
+    ).toBeInTheDocument();
+    expect(calls[0]?.url).toBe("/auth/forgot-password");
+  });
+
+  it("sets a new password from the link and drops the token from the address", async () => {
+    const calls = mockApi(ok(null, 204));
+    const router = renderApp("/reset-password#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("New password"), "Monsoon-highway-2026");
+    await user.type(screen.getByLabelText("Confirm password"), "Monsoon-highway-2026");
+    await user.click(screen.getByRole("button", { name: "Save new password" }));
+
+    expect(await screen.findByText("Password updated")).toBeInTheDocument();
+    expect(router.state.location.hash).toBe("");
+    expect(JSON.parse(calls[0]?.data as string)).toEqual({
+      token: "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
+      password: "Monsoon-highway-2026",
+    });
+  });
+
+  it("explains an expired link and offers a new one", async () => {
+    mockApi(fail(400, "LINK_EXPIRED", "This link has expired. Ask for a new one."));
+    renderApp("/reset-password#token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("New password"), "Monsoon-highway-2026");
+    await user.type(screen.getByLabelText("Confirm password"), "Monsoon-highway-2026");
+    await user.click(screen.getByRole("button", { name: "Save new password" }));
+
+    expect(await screen.findByText("This link has expired")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Send a new link" })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
+  });
+
+  it("says a link without a token isn't valid", async () => {
+    renderApp("/reset-password");
+    expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
   });
 });

@@ -36,11 +36,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
 import { ROUTE_UNAVAILABLE, RoutingService } from "@/modules/geocoding/routing.service";
 import { TripBackupService } from "@/modules/trips/trip-backup.service";
 import { TripPlansService } from "@/modules/trips/trip-plans.service";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "trips.e2e.automate.test";
 
@@ -88,7 +89,8 @@ describe("Trips (e2e)", () => {
     await seedSystemExpenseCategories(prisma);
     const signUp = async (name: string) =>
       (
-        await app.get(AuthService).register(
+        await registerAndVerify(
+          app,
           {
             name,
             email: `trips-${randomUUID()}@${DOMAIN}`,

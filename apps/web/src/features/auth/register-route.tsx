@@ -1,8 +1,7 @@
-import { type RegisterInput, registerSchema, type RegisterValues } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BellRing, ChartNoAxesCombined, Warehouse } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
-import { Link } from "react-router";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { Link, useNavigate } from "react-router";
 
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
@@ -11,23 +10,36 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  type RegisterFormInput,
+  registerFormSchema,
+  type RegisterFormValues,
+} from "@/features/auth/auth-form-schemas";
 import { AuthLayout } from "@/features/auth/components/auth-layout";
 import { PasswordInput } from "@/features/auth/components/password-input";
+import { PasswordStrength } from "@/features/auth/components/password-strength";
 import { useRegister } from "@/features/auth/hooks/use-auth";
 import { applyServerErrors } from "@/lib/forms";
 
-/** Stitch screen "Register — Desktop / Mobile", without Google sign-up and the OTP phone field. */
+/**
+ * Stitch screen "Register — Desktop / Mobile", without Google sign-up and the OTP phone field.
+ * Deviations: "Confirm password" and the strength meter from the Stitch "Reset Password" screen.
+ * Registering doesn't sign in: the next step is the emailed code.
+ */
 export function Component() {
   const register = useRegister();
-  const form = useForm<RegisterInput, unknown, RegisterValues>({
-    resolver: zodResolver(registerSchema),
-    defaultValues: { name: "", email: "", password: "", acceptedTerms: false },
+  const navigate = useNavigate();
+  const form = useForm<RegisterFormInput, unknown, RegisterFormValues>({
+    resolver: zodResolver(registerFormSchema),
+    defaultValues: { name: "", email: "", password: "", confirmPassword: "", acceptedTerms: false },
   });
   const { isSubmitting, errors } = form.formState;
+  const password = useWatch({ control: form.control, name: "password" });
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit(async ({ confirmPassword: _confirm, ...values }) => {
     try {
-      await register.mutateAsync(values); // success: signed in, RequireGuest redirects to the dashboard
+      await register.mutateAsync(values);
+      void navigate("/verify-email");
     } catch (error) {
       applyServerErrors(form.setError, error);
     }
@@ -77,7 +89,14 @@ export function Component() {
           control={form.control}
           name="password"
           label="Password"
-          description="Use at least 10 characters. A short phrase is easy to remember."
+          description={
+            <>
+              <PasswordStrength password={password} />
+              <span className="block pt-1">
+                Use at least 10 characters. A short phrase is easy to remember.
+              </span>
+            </>
+          }
           render={(field) => (
             <PasswordInput
               {...field}
@@ -85,6 +104,12 @@ export function Component() {
               placeholder="Minimum 10 characters"
             />
           )}
+        />
+        <FormField
+          control={form.control}
+          name="confirmPassword"
+          label="Confirm password"
+          render={(field) => <PasswordInput {...field} autoComplete="new-password" />}
         />
         <Controller
           control={form.control}

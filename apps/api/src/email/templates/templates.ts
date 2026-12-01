@@ -1,0 +1,157 @@
+import { type Block, render, type RenderedEmail } from "./layout";
+
+export type { RenderedEmail } from "./layout";
+
+/** "01/12/2026, 09:30 IST": AutoMate's users and formats are Indian. */
+const istFormat = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const formatIst = (at: Date) => `${istFormat.format(at)} IST`;
+
+const codeBlocks = (code: string, minutes: number, resend: string): Block[] => [
+  { kind: "code", code },
+  { kind: "text", text: `It expires in ${minutes} minutes. Need another? ${resend}` },
+];
+
+/** Every email AutoMate sends; wording follows the Stitch designs and the brand voice. */
+export const templates = {
+  verificationCode: ({ code, minutes }: { code: string; minutes: number }) =>
+    render(
+      "Verify your email to get started with AutoMate",
+      `Your verification code is ${code}. It expires in ${minutes} minutes.`,
+      [
+        { kind: "heading", text: "Verify your email" },
+        { kind: "text", text: "Use this code to finish creating your AutoMate account." },
+        ...codeBlocks(code, minutes, "Choose Resend code on the sign-up screen."),
+        { kind: "divider" },
+        {
+          kind: "text",
+          small: true,
+          text: "Didn't sign up? Ignore this email: no account is created without the code.",
+        },
+      ],
+    ),
+
+  emailChangeCode: ({ code, minutes }: { code: string; minutes: number }) =>
+    render(
+      "Confirm your new email for AutoMate",
+      `Your confirmation code is ${code}. It expires in ${minutes} minutes.`,
+      [
+        { kind: "heading", text: "Confirm your new email" },
+        { kind: "text", text: "Use this code in AutoMate to make this your sign-in email." },
+        ...codeBlocks(code, minutes, "Ask for a new code in Settings."),
+        { kind: "divider" },
+        {
+          kind: "text",
+          small: true,
+          text: "Didn't ask for this? Ignore this email: no account's email changes without the code.",
+        },
+      ],
+    ),
+
+  passwordReset: ({ email, link, minutes }: { email: string; link: string; minutes: number }) =>
+    render("Reset your AutoMate password", `Set a new password within ${minutes} minutes.`, [
+      { kind: "heading", text: "Reset your password" },
+      { kind: "text", text: `Someone asked to reset the password for ${email}.` },
+      { kind: "button", label: "Set a new password", url: link },
+      { kind: "text", text: `The link works once, within ${minutes} minutes.` },
+      { kind: "text", small: true, text: "Button not working? Paste this link into your browser:" },
+      { kind: "url", url: link },
+      { kind: "divider" },
+      {
+        kind: "text",
+        small: true,
+        text: "Didn't ask for this? Ignore this email: your password stays the same.",
+      },
+    ]),
+
+  passwordChanged: ({
+    email,
+    at,
+    everywhere,
+    resetUrl,
+  }: {
+    email: string;
+    at: Date;
+    /** A reset signs every device out; a change keeps the one it was made on. */
+    everywhere: boolean;
+    resetUrl: string;
+  }) =>
+    render("Your AutoMate password was changed", `The password for ${email} was changed.`, [
+      { kind: "heading", text: "Your password was changed" },
+      { kind: "text", text: `The password for ${email} was changed.` },
+      {
+        kind: "details",
+        rows: [
+          ["When", formatIst(at)],
+          ["Devices", everywhere ? "Signed out everywhere" : "Signed out everywhere else"],
+        ],
+      },
+      { kind: "text", text: "If this was you, there's nothing to do." },
+      { kind: "divider" },
+      {
+        kind: "text",
+        text: "Wasn't you? Reset your password now, then check your signed-in devices in Settings.",
+      },
+      { kind: "button", label: "Reset password", url: resetUrl },
+    ]),
+
+  newSignIn: ({ device, at, resetUrl }: { device: string; at: Date; resetUrl: string }) =>
+    render("New sign-in to your AutoMate account", `${device}, ${formatIst(at)}.`, [
+      { kind: "heading", text: "New sign-in to your account" },
+      { kind: "text", text: "Your account was signed in to on a device it isn't signed in on." },
+      {
+        kind: "details",
+        rows: [
+          ["When", formatIst(at)],
+          ["Device", device],
+        ],
+      },
+      { kind: "text", text: "If this was you, there's nothing to do." },
+      { kind: "divider" },
+      {
+        kind: "text",
+        text: "Wasn't you? Reset your password now: that signs every device out.",
+      },
+      { kind: "button", label: "Reset password", url: resetUrl },
+    ]),
+
+  welcome: ({ appUrl }: { appUrl: string }) =>
+    render("Welcome to AutoMate", "Your email is verified and your account is ready.", [
+      { kind: "heading", text: "Welcome to AutoMate" },
+      { kind: "text", text: "Your email is verified and your account is ready." },
+      {
+        kind: "list",
+        items: [
+          "Log fill-ups and see real mileage from full tanks",
+          "Get reminders before services and renewals are due",
+          "See what your car really costs to own",
+        ],
+      },
+      { kind: "button", label: "Open AutoMate", url: appUrl },
+    ]),
+
+  accountExists: ({ loginUrl, resetUrl }: { loginUrl: string; resetUrl: string }) =>
+    render("You already have an AutoMate account", "Log in instead, or reset your password.", [
+      { kind: "heading", text: "You already have an account" },
+      {
+        kind: "text",
+        text: "Someone tried to create an AutoMate account with this email, but it already has one.",
+      },
+      { kind: "button", label: "Log in", url: loginUrl },
+      { kind: "text", small: true, text: "Forgot your password? Reset it here:" },
+      { kind: "url", url: resetUrl },
+      { kind: "divider" },
+      {
+        kind: "text",
+        small: true,
+        text: "Didn't try to sign up? Ignore this email: nothing has changed.",
+      },
+    ]),
+} satisfies Record<string, (input: never) => RenderedEmail>;

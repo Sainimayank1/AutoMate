@@ -30,6 +30,7 @@ import {
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
+import { EmailService } from "@/email/email.service";
 import {
   type Prisma,
   TransferStatus,
@@ -37,6 +38,7 @@ import {
   type UserPreference,
 } from "@/generated/prisma/client";
 import { BREACHED_PASSWORD_MESSAGE } from "@/modules/auth/auth.constants";
+import { deviceName } from "@/modules/auth/device";
 import { PasswordService } from "@/modules/auth/password.service";
 import { PwnedPasswordsService } from "@/modules/auth/pwned-passwords.service";
 import { UsersService } from "@/modules/users/users.service";
@@ -44,8 +46,6 @@ import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 import { StorageSweepService } from "@/storage/storage-sweep.service";
-
-import { deviceName } from "./device";
 
 const UPLOAD_SECONDS = 10 * 60;
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
@@ -76,6 +76,7 @@ export class SettingsService {
     private readonly vehicles: VehiclesService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
+    private readonly email: EmailService,
   ) {}
 
   /** A new email is checked with the current password and must be free. */
@@ -218,7 +219,7 @@ export class SettingsService {
     return toPreferences(row);
   }
 
-  /** A new password signs every other device out (this one stays signed in). */
+  /** A new password signs every other device out (this one stays signed in) and is emailed about. */
   async changePassword(
     userId: string,
     sessionId: string,
@@ -226,6 +227,11 @@ export class SettingsService {
   ): Promise<void> {
     const user = await this.user(userId);
     await this.checkPassword(user, values.currentPassword, "currentPassword");
+    if (await this.passwords.verify(user.passwordHash, values.newPassword)) {
+      throw new BadRequestException(
+        fieldError("newPassword", "That's your current password. Choose a new one."),
+      );
+    }
     if (await this.pwned.isBreached(values.newPassword)) {
       throw new BadRequestException(fieldError("newPassword", BREACHED_PASSWORD_MESSAGE));
     }
@@ -237,6 +243,7 @@ export class SettingsService {
       this.prisma.session.deleteMany({ where: { userId, id: { not: sessionId } } }),
     ]);
     this.logger.log(`Password of user ${userId} changed; other sessions signed out`);
+    void this.email.passwordChanged(user.email, new Date(), false);
   }
 
   async sessions(

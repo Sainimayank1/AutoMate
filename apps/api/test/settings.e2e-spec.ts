@@ -27,6 +27,8 @@ import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
 import { AuthService } from "@/modules/auth/auth.service";
 
+import { signUp as registerAndVerify } from "./support/accounts";
+
 const DOMAIN = "settings.e2e.automate.test";
 const PASSWORD = "Drive2026safe";
 const CHROME =
@@ -102,7 +104,8 @@ describe("Settings (e2e)", () => {
   /** A new account, and a second sign-in from an iPhone. */
   async function account() {
     const email = `settings-${randomUUID()}@${DOMAIN}`;
-    const first = await auth.register(
+    const first = await registerAndVerify(
+      app,
       { name: "Arjun Mehta", email, password: PASSWORD, acceptedTerms: true },
       { userAgent: CHROME },
     );

@@ -25,8 +25,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
 import { PrismaService } from "@/database/prisma.service";
-import { AuthService } from "@/modules/auth/auth.service";
 import { seedSystemExpenseCategories } from "@/modules/expenses/expense-categories.seed";
+
+import { signUp as registerAndVerify } from "./support/accounts";
 
 const DOMAIN = "transfers.e2e.automate.test";
 const PNG = Buffer.from([
@@ -72,9 +73,12 @@ describe("Vehicle transfers (e2e)", () => {
   });
 
   const signUp = async (name: string, email = `transfer-${randomUUID()}@${DOMAIN}`) => {
-    const { session } = await app
-      .get(AuthService)
-      .register({ name, email, password: "Drive2026safe", acceptedTerms: true }, {});
+    const { session } = await registerAndVerify(app, {
+      name,
+      email,
+      password: "Drive2026safe",
+      acceptedTerms: true,
+    });
     return { token: session.accessToken, email };
   };
   const as = (token: string) => ({

@@ -2,6 +2,10 @@ import type { AuthSession } from "@automate/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import {
+  forgetPendingVerification,
+  rememberPendingVerification,
+} from "@/features/auth/pending-verification";
 import { authService } from "@/features/auth/services/auth-service";
 import { dropBrowserPush } from "@/features/notifications/hooks/use-push";
 import { useSessionStore } from "@/stores/session-store";
@@ -27,13 +31,54 @@ export function useLogin() {
   });
 }
 
+/** Creates the account and remembers the address for the code screen. */
 export function useRegister() {
-  const startSession = useStartSession();
   return useMutation({
     mutationFn: authService.register,
+    onSuccess: ({ email }) => rememberPendingVerification(email),
+    onError: handledByForm,
+  });
+}
+
+export function useVerifyEmail() {
+  const startSession = useStartSession();
+  return useMutation({
+    mutationFn: authService.verifyEmail,
     onSuccess: (session) => {
+      forgetPendingVerification();
       startSession(session);
       toast.success(`Welcome to AutoMate, ${session.user.name.split(" ")[0]}.`);
+    },
+    onError: handledByForm,
+  });
+}
+
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: authService.resendVerification,
+    onSuccess: ({ email, sent }) => {
+      if (!sent) {
+        toast.error("Couldn't send the email right now. Try again in a minute.");
+        return;
+      }
+      rememberPendingVerification(email);
+      toast.success(`We've sent a new code to ${email}.`);
+    },
+  });
+}
+
+export function useForgotPassword() {
+  return useMutation({ mutationFn: authService.forgotPassword, onError: handledByForm });
+}
+
+export function useResetPassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authService.resetPassword,
+    // Every session ended on the server, this tab's included.
+    onSuccess: () => {
+      useSessionStore.getState().clearSession();
+      queryClient.clear();
     },
     onError: handledByForm,
   });
