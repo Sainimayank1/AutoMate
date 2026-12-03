@@ -254,6 +254,62 @@ describe("settings", () => {
     });
   });
 
+  it("turns on the daily email and says when the last one went", async () => {
+    const calls = api({
+      ...base,
+      "PATCH /users/me/preferences": () =>
+        ok({
+          ...preferences,
+          notifications: { ...preferences.notifications, email: true },
+          emailLastSentAt: "2026-12-03T02:31:00.000Z",
+        }),
+    });
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("switch", { name: "Daily email" }));
+    await waitFor(() =>
+      expect(calls.filter((call) => call.method === "patch").map(body)).toEqual([
+        { notifications: { email: true } },
+      ]),
+    );
+    expect(await screen.findByText(/^Last sent 03\/12\/2026/)).toBeInTheDocument();
+  });
+
+  it("shows a new calendar link once, and turns the feed off after confirming", async () => {
+    const token = "k3VbQz0123456789abcdefghijklmnopqrstuvwxyzA";
+    let feed: UserPreferences["calendarFeed"] = preferences.calendarFeed;
+    const calls = api({
+      ...base,
+      "GET /users/me/preferences": () => ok({ ...preferences, calendarFeed: feed }),
+      "POST /users/me/calendar-feed": () => {
+        feed = { enabled: true, createdAt: "2026-12-03T05:00:00.000Z", lastAccessedAt: null };
+        return ok({ token, createdAt: feed.createdAt }, 201);
+      },
+      "DELETE /users/me/calendar-feed": () => {
+        feed = preferences.calendarFeed;
+        return ok(null, 204);
+      },
+    });
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Create private link" }));
+    const link = await screen.findByLabelText("Private calendar link");
+    expect((link as HTMLInputElement).value).toMatch(/^https?:\/\/.+\/calendar\/k3VbQz\w+\.ics$/);
+    expect(screen.getByText(/It's shown only now/)).toBeInTheDocument();
+    expect(await screen.findByText(/not fetched yet/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(await navigator.clipboard.readText()).toBe((link as HTMLInputElement).value);
+
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await user.click(dialog.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByRole("button", { name: "Create private link" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Private calendar link")).not.toBeInTheDocument();
+    expect(calls.some((call) => call.method === "delete")).toBe(true);
+  });
+
   it("signs out everywhere after confirming", async () => {
     const calls = api({ ...base, "POST /auth/logout-all": () => ok(null, 204) });
     renderApp("/settings");

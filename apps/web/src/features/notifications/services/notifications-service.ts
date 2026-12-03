@@ -51,4 +51,8 @@ export const notificationsService = {
   setReminderDone: (id: string, done: boolean) =>
     request<Reminder>({ method: "POST", url: `/reminders/${id}/${done ? "done" : "reopen"}` }),
   removeReminder: (id: string) => request<void>({ method: "DELETE", url: `/reminders/${id}` }),
+
+  /** Public: the token from the daily email's unsubscribe link turns that email off. */
+  unsubscribeEmail: (token: string) =>
+    request<void>({ method: "POST", url: "/email/unsubscribe", data: { token } }),
 };

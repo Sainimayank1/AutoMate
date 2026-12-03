@@ -15,6 +15,7 @@ const COLOR = {
   muted: "#a1a1a6", // --muted-foreground
   tile: "#232325", // --elevated, behind the mark
   brand: "#0ea5e9", // --brand: the mark only
+  urgent: "#f06b6e", // --destructive: an urgent reminder's detail line
   button: "#ededed", // --primary
   buttonText: "#141415", // --primary-foreground
 };
@@ -31,7 +32,11 @@ export type Block =
   | { kind: "url"; url: string }
   | { kind: "divider" }
   /** Linked rows under an optional label (the reminder email's items, grouped by vehicle). */
-  | { kind: "items"; title?: string; items: { label: string; detail: string; url: string }[] };
+  | {
+      kind: "items";
+      title?: string;
+      items: { label: string; detail: string; url: string; urgent?: boolean }[];
+    };
 
 /** Replaces the standard footer line: why this email came, and links to manage or stop it. */
 export interface Footer {
@@ -124,7 +129,7 @@ function blockHtml(block: Block, last: boolean): string {
           block.items
             .map(
               (item, index) =>
-                `<tr><td style="padding:12px 16px;${index < block.items.length - 1 ? `border-bottom:1px solid ${COLOR.border};` : ""}"><a href="${escapeHtml(item.url)}" style="font-family:${FONT};font-size:14px;line-height:20px;color:${COLOR.text};text-decoration:underline;">${escapeHtml(item.label)}</a><p style="${textStyle(true)}padding-top:2px;">${escapeHtml(item.detail)}</p></td></tr>`,
+                `<tr><td style="padding:12px 16px;${index < block.items.length - 1 ? `border-bottom:1px solid ${COLOR.border};` : ""}"><a href="${escapeHtml(item.url)}" style="font-family:${FONT};font-size:14px;line-height:20px;color:${COLOR.text};text-decoration:underline;">${escapeHtml(item.label)}</a><p style="${textStyle(true)}padding-top:2px;${item.urgent ? `color:${COLOR.urgent};` : ""}">${escapeHtml(item.detail)}</p></td></tr>`,
             )
             .join(""),
         )}`,

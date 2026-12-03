@@ -59,7 +59,7 @@ One in-app inbox for everything that needs attention, raised from the records th
 | `POST` / `DELETE /users/me/calendar-feed`                                                                          | Turn the feed on or get a new link (`{ token, createdAt }`, shown once); turn it off (`204`). |
 | `GET /calendar/:token.ics`                                                                                         | Public; the feed (`text/calendar`). A file, not a list endpoint, so not paginated.            |
 
-Tested in `test/notifications.e2e-spec.ts`, `test/push.e2e-spec.ts`, `test/email-digest.e2e-spec.ts`, `test/calendar.e2e-spec.ts`, `vehicle-status.spec.ts`, `ics.spec.ts`, `calendar-events.spec.ts`, `email-digest.service.spec.ts`, `templates.spec.ts` and `notifications.test.tsx`.
+Tested in `test/notifications.e2e-spec.ts`, `test/push.e2e-spec.ts`, `test/email-digest.e2e-spec.ts`, `test/calendar.e2e-spec.ts`, `vehicle-status.spec.ts`, `ics.spec.ts`, `calendar-events.spec.ts`, `email-digest.service.spec.ts`, `templates.spec.ts`, `notifications.test.tsx`, `settings.test.tsx` (the Daily email switch, the calendar card) and `auth-pages.test.tsx` (the unsubscribe page).
 
 ## 3. Not built
 

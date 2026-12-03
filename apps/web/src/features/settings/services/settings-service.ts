@@ -1,4 +1,5 @@
 import type {
+  CalendarFeedLink,
   ChangeEmailValues,
   ChangePasswordValues,
   ConfirmEmailChangeValues,
@@ -49,6 +50,10 @@ export const settingsService = {
   preferences: () => request<UserPreferences>({ url: "/users/me/preferences" }),
   updatePreferences: (values: UpdatePreferencesValues) =>
     request<UserPreferences>({ method: "PATCH", url: "/users/me/preferences", data: values }),
+  /** Turns the calendar feed on or replaces its link: the token is only in this answer. */
+  createCalendarFeed: () =>
+    request<CalendarFeedLink>({ method: "POST", url: "/users/me/calendar-feed" }),
+  disableCalendarFeed: () => request<void>({ method: "DELETE", url: "/users/me/calendar-feed" }),
   changePassword: (values: ChangePasswordValues) =>
     request<void>({ method: "POST", url: "/auth/password", data: values }),
   sessions: (params: Partial<PaginationQuery>) =>

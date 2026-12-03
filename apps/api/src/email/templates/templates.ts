@@ -200,6 +200,7 @@ export const templates = {
             label: item.title,
             detail: item.urgent ? `Urgent · ${item.category}` : item.category,
             url: item.url,
+            urgent: item.urgent,
           })),
         })),
         ...(more ? [{ kind: "text", text: `And ${more} more in AutoMate.` } satisfies Block] : []),

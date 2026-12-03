@@ -292,3 +292,53 @@ describe("password reset", () => {
     expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
   });
 });
+
+describe("email unsubscribe", () => {
+  const TOKEN = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+
+  it("unsubscribes only when the button is pressed, and drops the token", async () => {
+    const calls = mockApi(ok(null, 204));
+    const router = renderApp(`/unsubscribe#token=${TOKEN}`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Stop daily reminder emails?")).toBeInTheDocument();
+    expect(router.state.location.hash).toBe("");
+    expect(calls).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Unsubscribe" }));
+
+    expect(await screen.findByText("You're unsubscribed")).toBeInTheDocument();
+    expect(calls[0]?.url).toBe("/email/unsubscribe");
+    expect(JSON.parse(calls[0]?.data as string)).toEqual({ token: TOKEN });
+  });
+
+  it("says a wrong link isn't valid", async () => {
+    mockApi(fail(404, "NOT_FOUND", "This unsubscribe link isn't valid."));
+    renderApp(`/unsubscribe#token=${TOKEN}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Unsubscribe" }));
+    expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
+  });
+
+  it("offers a retry when the server fails", async () => {
+    let calls = 0;
+    mockApi(() => (++calls === 1 ? fail(500, "INTERNAL_ERROR", "Boom") : ok(null, 204)));
+    renderApp(`/unsubscribe#token=${TOKEN}`);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Unsubscribe" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("You're unsubscribed")).toBeInTheDocument();
+  });
+
+  it("says a link without a token isn't valid, without calling the server", async () => {
+    const calls = mockApi(ok(null, 204));
+    renderApp("/unsubscribe");
+    expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+});
