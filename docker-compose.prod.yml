@@ -83,6 +83,8 @@ services:
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
       EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
       APP_WEB_URL: ${PUBLIC_URL:-http://localhost}
+      # Caddy serves the API on the same address; with https, reminder emails get one-click unsubscribe.
+      APP_API_URL: ${PUBLIC_URL:-http://localhost}
     volumes:
       - api-storage:/data/storage
     # backend for the database; frontend for Caddy and outbound calls (geocoding, push).
