@@ -65,25 +65,26 @@ features/fuel/
 
 ## 3. Dependency responsibilities
 
-| Concern            | Package                                                                                  | Where it's wired                                       |
-| ------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Routing            | react-router 8 (data router)                                                             | `app/router/routes.tsx`                                |
-| Server state       | @tanstack/react-query 5                                                                  | `lib/query-client.ts`                                  |
-| Client state       | zustand 5                                                                                | `stores/`                                              |
-| HTTP               | axios                                                                                    | `lib/api-client.ts`                                    |
-| API contract types | @automate/shared (workspace)                                                             | `lib/api-client.ts`, `lib/api-error.ts`                |
-| Forms              | react-hook-form + @hookform/resolvers + zod 4                                            | `components/common/form-field.tsx`, `lib/forms.ts`     |
-| UI primitives      | shadcn/ui (radix-ui, `cn`, class-variance-authority)                                     | `components/ui/`                                       |
-| Icons              | lucide-react                                                                             | everywhere                                             |
-| Theme              | next-themes                                                                              | `app/providers/app-providers.tsx`, `index.html`        |
-| Toasts             | sonner                                                                                   | `components/ui/sonner.tsx`                             |
-| Tables             | @tanstack/react-table 8                                                                  | `components/common/data-table.tsx`                     |
-| Charts             | recharts 3 via shadcn `chart` (first used by Fuel; import only from lazy feature routes) | `components/ui/chart.tsx`                              |
-| Dates              | date-fns 4, react-day-picker (via shadcn calendar)                                       | `utils/format.ts`, `components/common/date-picker.tsx` |
-| Error boundaries   | react-error-boundary + router `errorElement`                                             | `app/App.tsx`, `app/router/routes.tsx`                 |
-| Fonts              | @fontsource-variable/geist, geist-mono (self-hosted, Night dash theme)                   | `styles/index.css`                                     |
-| Tests              | vitest, @testing-library/react, user-event, jest-dom, jsdom                              | `vite.config.ts`, `test/setup.ts`                      |
-| Lint/format        | eslint 10 (typescript-eslint, react-hooks, react-refresh, simple-import-sort), prettier  | `eslint.config.js`, root `.prettierrc`                 |
+| Concern            | Package                                                                                                                        | Where it's wired                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| Routing            | react-router 8 (data router)                                                                                                   | `app/router/routes.tsx`                                       |
+| Server state       | @tanstack/react-query 5                                                                                                        | `lib/query-client.ts`                                         |
+| Client state       | zustand 5                                                                                                                      | `stores/`                                                     |
+| HTTP               | axios                                                                                                                          | `lib/api-client.ts`                                           |
+| API contract types | @automate/shared (workspace)                                                                                                   | `lib/api-client.ts`, `lib/api-error.ts`                       |
+| Forms              | react-hook-form + @hookform/resolvers + zod 4                                                                                  | `components/common/form-field.tsx`, `lib/forms.ts`            |
+| UI primitives      | shadcn/ui (radix-ui, `cn`, class-variance-authority)                                                                           | `components/ui/`                                              |
+| Icons              | lucide-react                                                                                                                   | everywhere                                                    |
+| Theme              | next-themes                                                                                                                    | `app/providers/app-providers.tsx`, `index.html`               |
+| Toasts             | sonner                                                                                                                         | `components/ui/sonner.tsx`                                    |
+| Tables             | @tanstack/react-table 8                                                                                                        | `components/common/data-table.tsx`                            |
+| Charts             | recharts 3 via shadcn `chart` (first used by Fuel; import only from lazy feature routes)                                       | `components/ui/chart.tsx`                                     |
+| Dates              | date-fns 4, react-day-picker (via shadcn calendar)                                                                             | `utils/format.ts`, `components/common/date-picker.tsx`        |
+| Fuel scan (OCR)    | onnxruntime-web (WebAssembly) + PaddleOCR PP-OCRv4 mobile models in `public/ocr/ppocr-v4/` (Apache-2.0, `LICENSE` beside them) | `features/fuel/ocr/reader.worker.ts`, `features/fuel/scan.ts` |
+| Error boundaries   | react-error-boundary + router `errorElement`                                                                                   | `app/App.tsx`, `app/router/routes.tsx`                        |
+| Fonts              | @fontsource-variable/geist, geist-mono (self-hosted, Night dash theme)                                                         | `styles/index.css`                                            |
+| Tests              | vitest, @testing-library/react, user-event, jest-dom, jsdom                                                                    | `vite.config.ts`, `test/setup.ts`                             |
+| Lint/format        | eslint 10 (typescript-eslint, react-hooks, react-refresh, simple-import-sort), prettier                                        | `eslint.config.js`, root `.prettierrc`                        |
 
 **Approved but not installed yet.** Install each one with the module that first needs it, and import it only from that module's lazy route so it stays out of the startup bundle:
 
@@ -307,5 +308,7 @@ Every calculation or formatting rule added later gets a test next to it.
 ## 12. Bundle budget
 
 The startup chunk holds the core libraries (react-dom, router, query, axios, radix) at about 200 kB gzipped. `vite.config.ts` sets `chunkSizeWarningLimit: 700` (kB, minified) so growth is flagged. Feature-only libraries must be imported from lazy feature routes.
+
+The fuel scan's reader stays out of every chunk: a module worker loads the ONNX Runtime wasm (about 4 MB gzipped) and the two models (`det.onnx` 4.7 MB, `rec.onnx` 10.9 MB, from `huggingface.co/SWHL/RapidOCR`, `PP-OCRv4/ch_PP-OCRv4_{det,rec}_infer.onnx`) on the first scan and keeps them in Cache Storage (`automate-ocr-ppocr-v4`), so later scans work offline. A photo is decoded once (at most 2048 px) and read in each of `ATTEMPTS` (`ocr/paddle.ts`) until the figures fit, for up to 15 s: as taken, in negative, blue channel and grey negative, with levels stretched for dark photos, and turned 12° each way for tilted ones. The order came from a harsh synthetic test set (tilt, perspective, motion blur, glare, dark, low resolution), so check it against real photos when changing it. The parser (`scan.ts`) is what keeps extra attempts from adding wrong readings: a pump fit needs amount ≈ volume × rate, two decimals on amount and rate, three different figures and a rate in range for the unit; an odometer reading needs two attempts to agree. New models go in a new folder with a new cache name; the worker deletes the old cache.
 
 `env.ts` uses `zod/mini` for the same reason: full zod loads with the first form, not at startup.
