@@ -6,6 +6,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The fuel scan's reader (features/fuel/ocr) runs ONNX Runtime in a module worker; pre-bundling
+  // breaks the runtime's WebAssembly loading, so it's served as published.
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["onnxruntime-web"] },
   build: {
     // Budget for the startup chunk: core libs (react-dom, router, query, axios, radix) ≈ 200 kB gzip.
     // Feature-only libraries (charts, PDF, CSV) must be imported from lazy feature routes, not the shell.

@@ -13,7 +13,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { formatCurrency, formatDistance, formatVolume } from "@/utils/format";
 
-import { type PumpReading, readDigits, readOdometer, readPump } from "../scan";
+import { type PumpReading, readOdometer, readPump, scanPhoto } from "../scan";
 
 type Photo = "pump" | "odometer";
 
@@ -55,9 +55,8 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
     setReading(photo);
     setResult(null);
     try {
-      const text = await readDigits(file);
       if (photo === "pump") {
-        const pump = readPump(text);
+        const pump = await scanPhoto(file, readPump);
         if (pump) onPump(pump);
         setResult(
           pump
@@ -71,11 +70,18 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
               },
         );
       } else {
-        const km = readOdometer(text, lastKm);
+        const km = await scanPhoto(file, (text) => readOdometer(text, lastKm));
         if (km) onOdometer(km);
         setResult(
           km
-            ? { text: `Odometer: ${formatDistance(km)}. Check it before saving.`, failed: false }
+            ? {
+                // A big jump is more often a misread than a long gap between fill-ups.
+                text:
+                  Number(km) - lastKm > 20_000
+                    ? `Odometer: ${formatDistance(km)}, ${formatDistance(Number(km) - lastKm)} past the last reading. Check it before saving.`
+                    : `Odometer: ${formatDistance(km)}. Check it before saving.`,
+                failed: false,
+              }
             : {
                 text: `Couldn't find a reading above ${formatDistance(lastKm)}. Try a closer photo, or type it in.`,
                 failed: true,
@@ -98,7 +104,8 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
       <div>
         <p className="text-sm font-medium">Scan instead of typing</p>
         <p className="text-sm text-muted-foreground">
-          Photograph the pump display and the odometer. The photos stay on this device.
+          Photograph the pump display and the odometer. The photos stay on this device; the first
+          scan downloads the reader (about 17 MB) once.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
