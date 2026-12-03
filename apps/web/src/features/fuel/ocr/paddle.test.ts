@@ -8,6 +8,7 @@ import {
   RECOGNIZER_NORM,
   recognizerWidth,
   restyle,
+  stretch,
   toTensor,
 } from "./paddle";
 
@@ -52,6 +53,25 @@ describe("restyle", () => {
     expect(look("blue")).toEqual([50, 50, 50, 255]);
     // 255 − (0.299 × 200 + 0.587 × 100 + 0.114 × 50) = 131.2
     expect(look("grey negative")).toEqual([131, 131, 131, 255]);
+  });
+});
+
+describe("stretch", () => {
+  it("makes a dark photo's darkest and brightest pixels black and white", () => {
+    // Greys from 20 to 60: a photo taken in the dark.
+    const data = new Uint8ClampedArray(
+      Array.from({ length: 41 }, (_, i) => [20 + i, 20 + i, 20 + i, 255]).flat(),
+    );
+    stretch({ data, width: 41, height: 1 });
+    expect(data[0]).toBe(0);
+    expect(data[40 * 4]).toBe(255);
+    expect(data[3]).toBe(255); // alpha untouched
+  });
+
+  it("leaves a flat area alone", () => {
+    const data = new Uint8ClampedArray([100, 100, 100, 255, 103, 103, 103, 255]);
+    stretch({ data, width: 2, height: 1 });
+    expect([...data]).toEqual([100, 100, 100, 255, 103, 103, 103, 255]);
   });
 });
 

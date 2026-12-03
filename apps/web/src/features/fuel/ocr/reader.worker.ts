@@ -8,16 +8,17 @@ import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 import * as ort from "onnxruntime-web/wasm";
 
 import {
+  type Attempt,
   type Box,
   decodeDigits,
   DETECTOR_NORM,
   detectorSize,
   findBoxes,
-  type Look,
   RECOGNIZER_HEIGHT,
   RECOGNIZER_NORM,
   recognizerWidth,
   restyle,
+  stretch,
   toTensor,
 } from "./paddle";
 
@@ -65,14 +66,15 @@ function load() {
   return models;
 }
 
-/** The photo's area `box`, resized to `width` × `height`, in `look`. */
-function pixels(photo: ImageBitmap, look: Look, box: Box, width: number, height: number) {
+/** The photo's area `box`, resized to `width` × `height`, as `attempt` reads it. */
+function pixels(photo: ImageBitmap, attempt: Attempt, box: Box, width: number, height: number) {
   const context = new OffscreenCanvas(width, height).getContext("2d", {
     willReadFrequently: true,
   })!;
   context.drawImage(photo, box.x, box.y, box.width, box.height, 0, 0, width, height);
   const image = context.getImageData(0, 0, width, height);
-  restyle(image, look);
+  if (attempt.stretch) stretch(image);
+  restyle(image, attempt.look);
   return image;
 }
 
@@ -86,14 +88,31 @@ async function run(
   return (await session.run({ [session.inputNames[0]!]: input }))[session.outputNames[0]!]!;
 }
 
-/** The digits on each text line the detector finds in `look`, one line each, top to bottom. */
-async function read(photo: ImageBitmap, look: Look): Promise<string> {
+/** The photo turned `degrees` clockwise, on a dark background like a dashboard's. */
+function turned(photo: ImageBitmap, degrees: number): ImageBitmap {
+  const angle = (degrees * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle))];
+  const canvas = new OffscreenCanvas(
+    Math.ceil(photo.width * cos + photo.height * sin),
+    Math.ceil(photo.width * sin + photo.height * cos),
+  );
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#282828";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.translate(canvas.width / 2, canvas.height / 2);
+  context.rotate(angle);
+  context.drawImage(photo, -photo.width / 2, -photo.height / 2);
+  return canvas.transferToImageBitmap();
+}
+
+/** The digits on each text line the detector finds, one line each, top to bottom. */
+async function read(photo: ImageBitmap, attempt: Attempt): Promise<string> {
   const [detector, recognizer] = await load();
   const whole = { x: 0, y: 0, width: photo.width, height: photo.height };
   const map = detectorSize(photo.width, photo.height);
   const found = await run(
     detector,
-    toTensor(pixels(photo, look, whole, map.width, map.height), DETECTOR_NORM),
+    toTensor(pixels(photo, attempt, whole, map.width, map.height), DETECTOR_NORM),
     map.width,
     map.height,
   );
@@ -102,7 +121,7 @@ async function read(photo: ImageBitmap, look: Look): Promise<string> {
     const width = recognizerWidth(box);
     const scores = await run(
       recognizer,
-      toTensor(pixels(photo, look, box, width, RECOGNIZER_HEIGHT), RECOGNIZER_NORM),
+      toTensor(pixels(photo, attempt, box, width, RECOGNIZER_HEIGHT), RECOGNIZER_NORM),
       width,
       RECOGNIZER_HEIGHT,
     );
@@ -113,11 +132,15 @@ async function read(photo: ImageBitmap, look: Look): Promise<string> {
 
 self.addEventListener(
   "message",
-  (event: MessageEvent<{ id: number; photo: ImageBitmap; look: Look }>) => {
-    const { id, photo, look } = event.data;
-    read(photo, look)
+  (event: MessageEvent<{ id: number; photo: ImageBitmap; attempt: Attempt }>) => {
+    const { id, photo, attempt } = event.data;
+    const source = attempt.turn ? turned(photo, attempt.turn) : photo;
+    read(source, attempt)
       .then((text) => self.postMessage({ id, text }))
       .catch((error: unknown) => self.postMessage({ id, error: String(error) }))
-      .finally(() => photo.close());
+      .finally(() => {
+        photo.close();
+        source.close();
+      });
   },
 );

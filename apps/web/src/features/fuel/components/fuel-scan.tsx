@@ -56,7 +56,7 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
     setResult(null);
     try {
       if (photo === "pump") {
-        const pump = await scanPhoto(file, readPump);
+        const pump = await scanPhoto(file, (text) => readPump(text, unit));
         if (pump) onPump(pump);
         setResult(
           pump

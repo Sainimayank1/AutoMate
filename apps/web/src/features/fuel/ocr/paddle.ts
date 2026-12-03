@@ -19,6 +19,46 @@ export const RECOGNIZER_HEIGHT = 48;
 export const LOOKS = ["photo", "negative", "blue", "grey negative"] as const;
 export type Look = (typeof LOOKS)[number];
 
+/** One way to read a photo: a look, the photo turned some degrees clockwise, its levels stretched. */
+export type Attempt = { look: Look; turn: number; stretch: boolean };
+
+const attempt = (look: Look, turn = 0, stretch = false): Attempt => ({ look, turn, stretch });
+
+/**
+ * The ways to read a photo, in order, until the numbers fit: as taken, then other looks, stretched
+ * levels for a dark photo, and turned 12° each way for a tilted one (any re-rendering also gives
+ * the models a fresh chance at glare and blur). Ordered by how many hard test photos each one read
+ * (a harsh set made from real pump and odometer photos) for the fewest reads.
+ */
+export const ATTEMPTS: Attempt[] = [
+  attempt("photo"),
+  attempt("negative"),
+  attempt("blue", 0, true),
+  attempt("negative", 12),
+  attempt("negative", -12),
+  attempt("blue"),
+  attempt("blue", 12),
+  attempt("blue", -12),
+  attempt("grey negative", 0, true),
+];
+
+/** Stretches `pixels`' levels in place: the darkest and brightest 1% become black and white. */
+export function stretch({ data }: Pixels) {
+  const counts = new Uint32Array(256);
+  for (let i = 0; i < data.length; i += 4) {
+    counts[Math.round(0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!)]!++;
+  }
+  const cut = data.length / 4 / 100;
+  let [low, high, seen] = [0, 255, 0];
+  while (low < 255 && (seen += counts[low]!) <= cut) low++;
+  seen = 0;
+  while (high > 0 && (seen += counts[high]!) <= cut) high--;
+  // A flat area (a plain crop) has nothing to stretch.
+  if (high - low < 8) return;
+  const scale = 255 / (high - low);
+  for (let i = 0; i < data.length; i++) if (i % 4 !== 3) data[i] = (data[i]! - low) * scale;
+}
+
 /** Turns `pixels` into `look`, in place. */
 export function restyle({ data }: Pixels, look: Look) {
   if (look === "photo") return;
