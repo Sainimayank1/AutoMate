@@ -173,4 +173,64 @@ export const templates = {
         text: "Didn't try to sign up? Ignore this email: nothing has changed.",
       },
     ]),
+
+  /** The daily reminder email: new HIGH and MEDIUM notifications, grouped by vehicle. */
+  reminderDigest: ({ items, more, appUrl, settingsUrl, unsubscribeUrl }: ReminderDigest) => {
+    const count = items.length + more;
+    const urgent = items.filter((item) => item.urgent).length;
+    const groups = new Map<string, DigestItem[]>();
+    for (const item of items) {
+      const key = item.vehicle ?? "General";
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const titled = groups.size > 1 || !groups.has("General");
+    return render(
+      count === 1 ? "1 reminder needs your attention" : `${count} reminders need your attention`,
+      items[0]?.title ?? "Your daily vehicle reminders",
+      [
+        { kind: "heading", text: "Your daily vehicle reminders" },
+        {
+          kind: "text",
+          text: `${count === 1 ? "1 new reminder" : `${count} new reminders`} in AutoMate${urgent ? `, ${urgent} urgent` : ""}.`,
+        },
+        ...[...groups].map(([vehicle, list]): Block => ({
+          kind: "items",
+          title: titled ? vehicle : undefined,
+          items: list.map((item) => ({
+            label: item.title,
+            detail: item.urgent ? `Urgent · ${item.category}` : item.category,
+            url: item.url,
+          })),
+        })),
+        ...(more ? [{ kind: "text", text: `And ${more} more in AutoMate.` } satisfies Block] : []),
+        { kind: "button", label: "Open AutoMate", url: appUrl },
+      ],
+      {
+        text: "You're getting this because you turned on daily reminder emails in AutoMate. It comes at most once a day, around 8:00 AM India time, and only when something new needs attention.",
+        links: [
+          { label: "Manage in Settings", url: settingsUrl },
+          { label: "Unsubscribe", url: unsubscribeUrl },
+        ],
+      },
+    );
+  },
 } satisfies Record<string, (input: never) => RenderedEmail>;
+
+export interface DigestItem {
+  title: string;
+  /** "Hyundai Creta"; null when it isn't about one vehicle. */
+  vehicle: string | null;
+  urgent: boolean;
+  /** "Documents", "Maintenance"… */
+  category: string;
+  url: string;
+}
+
+export interface ReminderDigest {
+  items: DigestItem[];
+  /** Left out of this email (it lists at most DIGEST_LIMIT). */
+  more: number;
+  appUrl: string;
+  settingsUrl: string;
+  unsubscribeUrl: string;
+}

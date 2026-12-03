@@ -4,6 +4,8 @@ export interface EmailMessage {
   subject: string;
   html: string;
   text: string;
+  /** Extra headers, e.g. List-Unsubscribe on the reminder email. */
+  headers?: Record<string, string>;
 }
 
 /**

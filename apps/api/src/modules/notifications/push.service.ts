@@ -29,7 +29,8 @@ const TTL_SECONDS = 24 * 60 * 60;
 const SEND_DEADLINE_MS = 10_000;
 /** Devices kept per user; the oldest go beyond this, so one account can't multiply a run. */
 const MAX_DEVICES = 10;
-const indiaTime = new Intl.DateTimeFormat("en-GB", {
+/** "HH:MM" in India (quiet hours, the reminder email's time). */
+export const indiaTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
   hour: "2-digit",
   minute: "2-digit",

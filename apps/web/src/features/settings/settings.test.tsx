@@ -21,6 +21,7 @@ const preferences: UserPreferences = {
     trips: true,
     fuel: true,
     monthlySummary: false,
+    email: false,
   },
   quietHours: null,
   reminderTiming: {
@@ -36,6 +37,8 @@ const preferences: UserPreferences = {
     timeZone: "Asia/Kolkata",
     language: "en-IN",
   },
+  calendarFeed: { enabled: false, createdAt: null, lastAccessedAt: null },
+  emailLastSentAt: null,
 };
 const session = (overrides: Partial<SessionInfo>): SessionInfo => ({
   id: "0190d4a2-0000-7000-8000-00000000a001",

@@ -39,4 +39,64 @@ describe("email templates", () => {
     expect(email.text).toContain("When: 01/12/2026, 09:30 IST");
     expect(email.text).toContain("Devices: Signed out everywhere");
   });
+
+  describe("reminderDigest", () => {
+    const base = {
+      appUrl: "https://app.example.in/notifications",
+      settingsUrl: "https://app.example.in/settings",
+      unsubscribeUrl: "https://app.example.in/unsubscribe#token=abc",
+    };
+    const item = (title: string, vehicle: string | null, urgent = false) => ({
+      title,
+      vehicle,
+      urgent,
+      category: "Documents",
+      url: `https://app.example.in/documents/${title.length}`,
+    });
+
+    it("groups items by vehicle, marks urgent ones and counts the rest", () => {
+      const email = templates.reminderDigest({
+        ...base,
+        items: [
+          item("Insurance expired on 1 Dec 2026", "Hyundai Creta", true),
+          item("Check tyre pressure is due on 5 Dec 2026", null),
+          item("PUC expires on 9 Dec 2026", "Hyundai Creta"),
+        ],
+        more: 2,
+      });
+      expect(email.subject).toBe("5 reminders need your attention");
+      expect(email.text).toContain("5 new reminders in AutoMate, 1 urgent.");
+      expect(email.text).toContain(
+        "Hyundai Creta\n- Insurance expired on 1 Dec 2026 (Urgent · Documents): https://app.example.in/documents/31\n- PUC expires on 9 Dec 2026 (Documents)",
+      );
+      expect(email.text).toContain("General\n- Check tyre pressure");
+      expect(email.text).toContain("And 2 more in AutoMate.");
+      expect(email.text).toContain("Open AutoMate: https://app.example.in/notifications");
+      expect(email.text).toContain("Unsubscribe: https://app.example.in/unsubscribe#token=abc");
+      expect(email.html).toContain('href="https://app.example.in/unsubscribe#token=abc"');
+      expect(email.html).toContain(">Manage in Settings<");
+    });
+
+    it("says it once for a single reminder and needs no vehicle label then", () => {
+      const email = templates.reminderDigest({
+        ...base,
+        items: [item("Renew KYC", null)],
+        more: 0,
+      });
+      expect(email.subject).toBe("1 reminder needs your attention");
+      expect(email.text).toContain("1 new reminder in AutoMate.");
+      expect(email.text).not.toContain("General");
+    });
+
+    it("escapes the user's own text", () => {
+      const email = templates.reminderDigest({
+        ...base,
+        items: [item('<img src=x onerror="alert(1)">', "<b>Car</b>")],
+        more: 0,
+      });
+      expect(email.html).not.toContain("<img");
+      expect(email.html).not.toContain("<b>Car");
+      expect(email.html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    });
+  });
 });

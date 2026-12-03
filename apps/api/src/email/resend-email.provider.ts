@@ -11,7 +11,7 @@ export class ResendEmailProvider implements EmailProvider {
     private readonly replyTo?: string,
   ) {}
 
-  async send({ to, subject, html, text }: EmailMessage): Promise<void> {
+  async send({ to, subject, html, text, headers }: EmailMessage): Promise<void> {
     const response = await fetch(RESEND_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
@@ -22,6 +22,7 @@ export class ResendEmailProvider implements EmailProvider {
         html,
         text,
         ...(this.replyTo && { reply_to: this.replyTo }),
+        ...(headers && { headers }),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

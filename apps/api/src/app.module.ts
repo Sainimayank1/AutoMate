@@ -19,6 +19,7 @@ import { AttachmentsModule } from "./modules/attachments/attachments.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { JwtAuthGuard } from "./modules/auth/guards/jwt-auth.guard";
 import { BackupModule } from "./modules/backup/backup.module";
+import { CalendarModule } from "./modules/calendar/calendar.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { DocumentsModule } from "./modules/documents/documents.module";
 import { ExpensesModule } from "./modules/expenses/expenses.module";
@@ -60,6 +61,7 @@ import { StorageModule } from "./storage/storage.module";
     BackupModule,
     TransfersModule,
     NotificationsModule,
+    CalendarModule,
     AttachmentsModule,
     SearchModule,
     SettingsModule,

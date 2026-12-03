@@ -41,4 +41,4 @@ Tested in `test/backup.e2e-spec.ts` (a round trip between two accounts, parts, i
 
 ## 3. Not built
 
-Restoring into an existing vehicle (merging), the items listed under "Not in the backup" above, a fleet-wide PDF, and an email to the transfer's recipient (no email provider: they see it when they sign in).
+Restoring into an existing vehicle (merging), the items listed under "Not in the backup" above, a fleet-wide PDF, and an email to the transfer's recipient (not built yet: they see it in their inbox when they sign in).

@@ -52,6 +52,7 @@ model User {
   tripAttachments      TripAttachment[]
   attachments          Attachment[]
   pushSubscriptions    PushSubscription[]
+  emailDigests         EmailDigest[]
   avatarUploads        AvatarUpload[]
   transfersSent        VehicleTransfer[]
 
@@ -60,34 +61,43 @@ model User {
 
 /// A user's saved settings, one row per user (the dashboard layout now; Settings adds more).
 model UserPreference {
-  id                   String          @id @default(uuid(7)) @db.Uuid
-  userId               String          @unique @map("user_id") @db.Uuid
+  id                     String          @id @default(uuid(7)) @db.Uuid
+  userId                 String          @unique @map("user_id") @db.Uuid
   /// `DashboardLayout` (@automate/shared): an opaque payload, never filtered on, validated by the
   /// API on write and brought up to date on read. Null: the default layout.
-  dashboard            Json?
-  theme                ThemePreference @default(DARK)
+  dashboard              Json?
+  theme                  ThemePreference @default(DARK)
   /// Opened first on sign-in; cleared when that vehicle is deleted.
-  defaultVehicleId     String?         @map("default_vehicle_id") @db.Uuid
+  defaultVehicleId       String?         @map("default_vehicle_id") @db.Uuid
   /// Reminder switches (Notifications reads them). Off overall: no reminders at all.
-  notifyEnabled        Boolean         @default(true) @map("notify_enabled")
-  notifyDocuments      Boolean         @default(true) @map("notify_documents")
-  notifyMaintenance    Boolean         @default(true) @map("notify_maintenance")
-  notifyPayments       Boolean         @default(true) @map("notify_payments")
-  notifyTrips          Boolean         @default(true) @map("notify_trips")
-  notifyMonthlySummary Boolean         @default(false) @map("notify_monthly_summary")
-  notifyFuel           Boolean         @default(true) @map("notify_fuel")
+  notifyEnabled          Boolean         @default(true) @map("notify_enabled")
+  notifyDocuments        Boolean         @default(true) @map("notify_documents")
+  notifyMaintenance      Boolean         @default(true) @map("notify_maintenance")
+  notifyPayments         Boolean         @default(true) @map("notify_payments")
+  notifyTrips            Boolean         @default(true) @map("notify_trips")
+  notifyMonthlySummary   Boolean         @default(false) @map("notify_monthly_summary")
+  notifyFuel             Boolean         @default(true) @map("notify_fuel")
+  /// The daily reminder email (opt-in), and when it was last turned on: only notifications that
+  /// appear after that are emailed, so turning it on never sends a backlog.
+  notifyEmail            Boolean         @default(false) @map("notify_email")
+  notifyEmailSince       DateTime?       @map("notify_email_since") @db.Timestamptz(3)
   /// "22:00" to "07:00" (India time): no pushes in between; they wait until it ends.
-  quietStart           String?         @map("quiet_start") @db.VarChar(5)
-  quietEnd             String?         @map("quiet_end") @db.VarChar(5)
+  quietStart             String?         @map("quiet_start") @db.VarChar(5)
+  quietEnd               String?         @map("quiet_end") @db.VarChar(5)
   /// Reminder timing defaults: new documents, schedules without their own lead, new payments.
-  documentReminderDays Int[]           @default([30, 7, 1]) @map("document_reminder_days")
-  serviceLeadDays      Int             @default(30) @map("service_lead_days")
-  serviceLeadKm        Int             @default(1000) @map("service_lead_km")
-  paymentReminderDays  Int             @default(3) @map("payment_reminder_days")
+  documentReminderDays   Int[]           @default([30, 7, 1]) @map("document_reminder_days")
+  serviceLeadDays        Int             @default(30) @map("service_lead_days")
+  serviceLeadKm          Int             @default(1000) @map("service_lead_km")
+  paymentReminderDays    Int             @default(3) @map("payment_reminder_days")
   /// Dashboard action-centre items the user dismissed ("<vehicleId>:<itemId>"); information only.
-  dashboardDismissed   String[]        @default([]) @map("dashboard_dismissed")
-  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dashboardDismissed     String[]        @default([]) @map("dashboard_dismissed")
+  /// The private calendar feed (.ics): SHA-256 of its link's token, never the token. Null: off.
+  calendarFeedTokenHash  String?         @unique @map("calendar_feed_token_hash")
+  calendarFeedCreatedAt  DateTime?       @map("calendar_feed_created_at") @db.Timestamptz(3)
+  /// Last fetched by a calendar app (written at most once an hour).
+  calendarFeedAccessedAt DateTime?       @map("calendar_feed_accessed_at") @db.Timestamptz(3)
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   defaultVehicle Vehicle? @relation(fields: [defaultVehicleId], references: [id], onDelete: SetNull)
@@ -1192,6 +1202,8 @@ model Notification {
   dismissedAt  DateTime?            @map("dismissed_at") @db.Timestamptz(3)
   /// Sent as a push to the user's devices (never twice).
   pushedAt     DateTime?            @map("pushed_at") @db.Timestamptz(3)
+  /// Included in a daily reminder email that was sent (never twice).
+  emailedAt    DateTime?            @map("emailed_at") @db.Timestamptz(3)
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1318,6 +1330,32 @@ model PushSubscription {
   @@index([userId])
   @@index([sessionId])
   @@map("push_subscriptions")
+}
+
+enum EmailDigestStatus {
+  SENDING
+  SENT
+  FAILED
+}
+
+/// One daily reminder email (docs/architecture/notifications.md). The unique (user, day) row is
+/// the claim that lets only one run send that day's email; its token unsubscribes from the email.
+model EmailDigest {
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  userId               String            @map("user_id") @db.Uuid
+  /// The India calendar day it's for.
+  day                  DateTime          @db.Date
+  status               EmailDigestStatus @default(SENDING)
+  /// SHA-256 of the unsubscribe link's token, never the token.
+  unsubscribeTokenHash String            @unique @map("unsubscribe_token_hash")
+  count                Int               @default(0)
+  sentAt               DateTime?         @map("sent_at") @db.Timestamptz(3)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@map("email_digests")
 }
 
 enum TransferStatus {

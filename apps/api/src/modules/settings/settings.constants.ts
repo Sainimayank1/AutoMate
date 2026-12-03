@@ -19,6 +19,7 @@ export const PREFERENCES_SCHEMA: Schema = {
         trips: flag,
         fuel: flag,
         monthlySummary: flag,
+        email: { type: "boolean", description: "The daily reminder email (8:00 AM India time)" },
       },
     },
     regional: {
@@ -32,6 +33,16 @@ export const PREFERENCES_SCHEMA: Schema = {
         language: { type: "string", example: "en-IN" },
       },
     },
+    calendarFeed: {
+      type: "object",
+      description: "The private calendar feed; its link is only shown when it's made",
+      properties: {
+        enabled: flag,
+        createdAt: { type: "string", format: "date-time", nullable: true },
+        lastAccessedAt: { type: "string", format: "date-time", nullable: true },
+      },
+    },
+    emailLastSentAt: { type: "string", format: "date-time", nullable: true },
   },
 };
 

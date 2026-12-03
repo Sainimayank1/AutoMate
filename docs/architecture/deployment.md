@@ -51,8 +51,13 @@ New accounts verify their email with a code, and password reset sends a link, so
 ## 5. Push notifications (optional)
 
 1. Generate a key pair once: `npx web-push generate-vapid-keys`. In Render set `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY` and `PUSH_CONTACT` (a `mailto:` address push services may use), plus `DISPATCH_SECRET` (`openssl rand -base64 48`).
-2. In the GitHub repository's Actions secrets add `AUTOMATE_API_URL` (`https://automate-api.onrender.com`) and `AUTOMATE_DISPATCH_SECRET` (the same secret). `.github/workflows/notify.yml` then calls `POST /api/v1/internal/notifications/dispatch` every hour; without the secrets it does nothing.
+2. In the GitHub repository's Actions secrets add `AUTOMATE_API_URL` (`https://automate-api.onrender.com`) and `AUTOMATE_DISPATCH_SECRET` (the same secret). `.github/workflows/notify.yml` then calls `POST /api/v1/internal/notifications/dispatch` every hour at :31 UTC; without the secrets it does nothing. The same call sends the daily reminder emails (§4 needed), so set these up for email even without push. GitHub can delay scheduled runs and occasionally skips one; the email goes with the next run that day.
 3. Users turn on "Push to this device" in Settings → Reminders & alerts. On iPhone, Web Push works for the app added to the home screen (Safari 16.4+), which the web manifest allows.
+
+## 5a. Reminder emails and the calendar feed
+
+- **Reminder emails** need §4 (a verified Resend domain: Resend sets up SPF and DKIM; add a DMARC record such as `v=DMARC1; p=none;` on the domain) and the hourly job (§5, step 2). Set `APP_API_URL` in Render to the API's own https address (`https://automate-api.onrender.com`, no path) so the emails carry the one-click unsubscribe header; without it they only have the unsubscribe link. After the first real email, open it in Gmail → Show original: DKIM should pass, and Gmail shows "Unsubscribe" next to the sender. One email per user per day: check that Resend's daily limit covers the users who turn it on.
+- **Calendar feed:** nothing to set up; the link is the API's public address. Calendar apps fetch it from their own servers and may time out while a free Render instance wakes (up to a minute); they try again later. An always-on instance makes it reliable.
 
 ## 6. Before going live
 

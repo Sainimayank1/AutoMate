@@ -78,3 +78,6 @@ services:
         sync: false
       - key: EMAIL_REPLY_TO
         sync: false
+      # The API's own https address (no path), for the reminder email's one-click unsubscribe.
+      - key: APP_API_URL
+        sync: false
