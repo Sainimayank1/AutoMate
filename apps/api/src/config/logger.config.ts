@@ -15,7 +15,13 @@ const REDACT_PATHS = [
   "*.accessToken",
   "*.refreshToken",
   "*.secret",
+  // Secret links: the calendar feed and email unsubscribe (and local file uploads) route a token.
+  "req.params.token",
 ];
+
+/** Secret links carry their token in the path, so the logged URL has it masked too. */
+const SECRET_PATH = /(\/(?:calendar|email\/unsubscribe)\/)[^/?#]+/;
+export const maskSecretPath = (url: string) => url.replace(SECRET_PATH, "$1[REDACTED]");
 
 export function loggerConfig(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Params {
   return {
@@ -36,6 +42,12 @@ export function loggerConfig(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Params {
       customLogLevel: (_req, res, err) =>
         err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
       redact: { paths: REDACT_PATHS, censor: "[REDACTED]" },
+      serializers: {
+        req: (req: { url?: string }) => {
+          if (req.url) req.url = maskSecretPath(req.url);
+          return req;
+        },
+      },
       // Platform health probes hit this every few seconds; failures are still logged by Terminus.
       autoLogging: { ignore: (req) => req.url?.endsWith("/health") ?? false },
     },

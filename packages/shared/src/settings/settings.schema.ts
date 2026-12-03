@@ -70,7 +70,12 @@ export interface NotificationPreferences {
   /** A full tank's mileage well below the vehicle's average. */
   fuel: boolean;
   monthlySummary: boolean;
+  /** The daily reminder email (EMAIL_DIGEST_TIME, India time). Off until the user turns it on. */
+  email: boolean;
 }
+
+/** When the daily reminder email goes out (India time). */
+export const EMAIL_DIGEST_TIME = "08:00";
 
 const clock = z
   .string({ error: "Use HH:MM, e.g. 22:00" })
@@ -142,6 +147,7 @@ export const updatePreferencesSchema = z.object({
       trips: z.boolean(),
       fuel: z.boolean(),
       monthlySummary: z.boolean(),
+      email: z.boolean(),
     })
     .partial()
     .optional(),
@@ -165,7 +171,27 @@ export interface UserPreferences {
   regional: typeof REGIONAL_FORMAT;
   quietHours: QuietHours | null;
   reminderTiming: ReminderTiming;
+  calendarFeed: CalendarFeedStatus;
+  /** When the last daily reminder email went out; null: none yet. */
+  emailLastSentAt: string | null;
 }
+
+/** The private calendar feed. Its link is shown only when it's made: the server keeps a hash. */
+export interface CalendarFeedStatus {
+  enabled: boolean;
+  createdAt: string | null;
+  /** Last fetched by a calendar app (to the hour). */
+  lastAccessedAt: string | null;
+}
+
+/** A new calendar feed link: the token is shown this once. */
+export interface CalendarFeedLink {
+  token: string;
+  createdAt: string;
+}
+
+/** The feed's path under the API base URL. */
+export const calendarFeedPath = (token: string) => `/calendar/${token}.ics`;
 
 export interface SessionInfo {
   id: string;

@@ -144,3 +144,8 @@ export function useDeleteReminder() {
     },
   });
 }
+
+/** The public unsubscribe page: it shows the outcome itself, so no error toast. */
+export function useUnsubscribeEmail() {
+  return useMutation({ mutationFn: notificationsService.unsubscribeEmail, onError: () => {} });
+}

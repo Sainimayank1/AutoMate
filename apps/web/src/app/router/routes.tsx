@@ -28,6 +28,7 @@ export const routes: RouteObject[] = [
       },
       // Signed in or out: an emailed link can be opened anywhere, and a reset signs everyone out.
       { path: "/reset-password", lazy: () => import("@/features/auth/reset-password-route") },
+      { path: "/unsubscribe", lazy: () => import("@/features/auth/unsubscribe-route") },
       {
         element: <RequireAuth />,
         children: [

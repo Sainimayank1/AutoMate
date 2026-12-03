@@ -1,4 +1,5 @@
 import {
+  EMAIL_DIGEST_TIME,
   type NotificationPreferences,
   type ReminderTiming,
   ThemePreference,
@@ -40,6 +41,7 @@ import {
   DeleteAccountDialog,
   EditProfileDialog,
 } from "@/features/settings/components/account-dialogs";
+import { CalendarFeedCard } from "@/features/settings/components/calendar-feed-card";
 import {
   usePreferences,
   useRemoveAvatar,
@@ -50,7 +52,7 @@ import {
   useUploadAvatar,
 } from "@/features/settings/hooks/use-settings";
 import { useSessionStore } from "@/stores/session-store";
-import { formatDate } from "@/utils/format";
+import { formatDate, formatDateTime } from "@/utils/format";
 
 const FIRST_VEHICLE = "first";
 const initials = (name: string) =>
@@ -125,6 +127,7 @@ export function Component() {
         <>
           <PreferencesCard />
           <RemindersCard />
+          <CalendarFeedCard />
         </>
       )}
       <SecurityCard onChangePassword={() => setDialog("password")} />
@@ -390,6 +393,7 @@ function RemindersCard() {
         )}
         <div className="mt-3 flex flex-col divide-y rounded-lg border bg-elevated">
           <PushRow disabled={!notifications.enabled} />
+          <EmailRow disabled={!notifications.enabled} />
           <QuietHoursRow />
           <ReminderTimingRow />
         </div>
@@ -420,6 +424,34 @@ function PushRow({ disabled }: { disabled: boolean }) {
         disabled={disabled || unavailable || push.pending}
         onCheckedChange={(on) => (on ? push.enable() : push.disable())}
         aria-label="Push to this device"
+      />
+    </div>
+  );
+}
+
+/** The daily reminder email (opt-in): what's new and urgent or due since it was turned on. */
+function EmailRow({ disabled }: { disabled: boolean }) {
+  const { notifications, emailLastSentAt } = usePreferences().data!;
+  const update = useUpdatePreferences();
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <div>
+        <p className="text-sm font-medium">Daily email</p>
+        <p className="text-xs text-muted-foreground">
+          One email around {EMAIL_DIGEST_TIME} India time when something urgent or due is new.
+          Starts from when you turn it on.
+        </p>
+        {notifications.email && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {emailLastSentAt ? `Last sent ${formatDateTime(emailLastSentAt)}` : "None sent yet"}
+          </p>
+        )}
+      </div>
+      <Switch
+        checked={notifications.email}
+        disabled={disabled}
+        onCheckedChange={(email) => update.mutate({ notifications: { email } })}
+        aria-label="Daily email"
       />
     </div>
   );

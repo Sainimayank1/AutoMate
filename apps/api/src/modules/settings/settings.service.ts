@@ -37,6 +37,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { EmailService } from "@/email/email.service";
 import {
+  EmailDigestStatus,
   type Prisma,
   TransferStatus,
   type User,
@@ -64,6 +65,7 @@ const DEFAULT_NOTIFICATIONS: NotificationPreferences = {
   trips: true,
   fuel: true,
   monthlySummary: false,
+  email: false,
 };
 
 /**
@@ -231,7 +233,11 @@ export class SettingsService {
 
   /** The user's preferences (the defaults until they change one). */
   async preferences(userId: string): Promise<UserPreferences> {
-    return toPreferences(await this.prisma.userPreference.findUnique({ where: { userId } }));
+    const [row, lastEmail] = await Promise.all([
+      this.prisma.userPreference.findUnique({ where: { userId } }),
+      this.lastEmail(userId),
+    ]);
+    return toPreferences(row, lastEmail);
   }
 
   async updatePreferences(
@@ -240,6 +246,17 @@ export class SettingsService {
   ): Promise<UserPreferences> {
     if (values.defaultVehicleId) await this.vehicles.findOwned(userId, values.defaultVehicleId);
     const notifications = values.notifications ?? {};
+    // Turning the email on starts it from now (no backlog); turning it off forgets that start.
+    let notifyEmailSince: Date | null | undefined;
+    if (notifications.email !== undefined) {
+      const before = await this.prisma.userPreference.findUnique({
+        where: { userId },
+        select: { notifyEmail: true },
+      });
+      if (notifications.email !== (before?.notifyEmail ?? false)) {
+        notifyEmailSince = notifications.email ? new Date() : null;
+      }
+    }
     const data = {
       theme: values.theme,
       defaultVehicleId: values.defaultVehicleId,
@@ -250,6 +267,8 @@ export class SettingsService {
       notifyTrips: notifications.trips,
       notifyFuel: notifications.fuel,
       notifyMonthlySummary: notifications.monthlySummary,
+      notifyEmail: notifications.email,
+      notifyEmailSince,
       documentReminderDays: values.reminderTiming?.documentDays
         ? [...new Set(values.reminderTiming.documentDays)].sort((a, b) => b - a)
         : undefined,
@@ -266,7 +285,16 @@ export class SettingsService {
       create: { userId, ...data },
       update: data,
     });
-    return toPreferences(row);
+    return toPreferences(row, await this.lastEmail(userId));
+  }
+
+  private async lastEmail(userId: string): Promise<Date | null> {
+    const last = await this.prisma.emailDigest.findFirst({
+      where: { userId, status: EmailDigestStatus.SENT },
+      orderBy: { day: "desc" },
+      select: { sentAt: true },
+    });
+    return last?.sentAt ?? null;
   }
 
   /** A new password signs every other device out (this one stays signed in) and is emailed about. */
@@ -389,7 +417,7 @@ function closeTransfersTo(tx: Prisma.TransactionClient, email: string) {
   });
 }
 
-function toPreferences(row: UserPreference | null): UserPreferences {
+function toPreferences(row: UserPreference | null, lastEmail: Date | null): UserPreferences {
   return {
     theme: row?.theme ?? ThemePreference.DARK,
     defaultVehicleId: row?.defaultVehicleId ?? null,
@@ -402,6 +430,7 @@ function toPreferences(row: UserPreference | null): UserPreferences {
           trips: row.notifyTrips,
           fuel: row.notifyFuel,
           monthlySummary: row.notifyMonthlySummary,
+          email: row.notifyEmail,
         }
       : DEFAULT_NOTIFICATIONS,
     regional: REGIONAL_FORMAT,
@@ -415,5 +444,15 @@ function toPreferences(row: UserPreference | null): UserPreferences {
           paymentDays: row.paymentReminderDays,
         }
       : DEFAULT_REMINDER_TIMING,
+    calendarFeed: {
+      enabled: !!row?.calendarFeedTokenHash,
+      createdAt: row?.calendarFeedTokenHash
+        ? (row.calendarFeedCreatedAt?.toISOString() ?? null)
+        : null,
+      lastAccessedAt: row?.calendarFeedTokenHash
+        ? (row.calendarFeedAccessedAt?.toISOString() ?? null)
+        : null,
+    },
+    emailLastSentAt: lastEmail?.toISOString() ?? null,
   };
 }

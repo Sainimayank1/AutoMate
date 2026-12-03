@@ -119,6 +119,12 @@ const envSchema = z
     EMAIL_LOCAL_DIR: z.string().default(".mail"),
     /** Where email links open (password reset, "Open AutoMate"). Defaults to the first FRONTEND_URL. */
     APP_WEB_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /**
+     * The API's public address without a path, e.g. https://automate-api.onrender.com. The daily
+     * reminder email's one-click unsubscribe header (RFC 8058) points here; it must be https, and
+     * without it the header is left out (the unsubscribe link in the email still works).
+     */
+    APP_API_URL: z.url({ protocol: /^https?$/ }).optional(),
     /** Refuse new passwords known from data breaches (Have I Been Pwned). Default: on, except tests. */
     PASSWORD_BREACH_CHECK: flag.optional(),
   })

@@ -231,3 +231,9 @@ export interface PushPayload {
   href: string;
   tag: string;
 }
+
+/** The unsubscribe page sends the token from the daily email's link. */
+export const emailUnsubscribeSchema = z.object({
+  token: z.string().trim().min(1, "This link is incomplete").max(100, "This link isn't valid"),
+});
+export type EmailUnsubscribeValues = z.output<typeof emailUnsubscribeSchema>;

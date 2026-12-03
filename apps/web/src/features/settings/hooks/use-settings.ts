@@ -25,6 +25,26 @@ export function usePreferences() {
   });
 }
 
+/** Turning the feed on, or a new link: preferences refetch for its status. */
+export function useCreateCalendarFeed() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: settingsService.createCalendarFeed,
+    onSuccess: () => client.invalidateQueries({ queryKey: settingsKeys.preferences }),
+  });
+}
+
+export function useDisableCalendarFeed() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: settingsService.disableCalendarFeed,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: settingsKeys.preferences });
+      toast.success("Calendar feed turned off.");
+    },
+  });
+}
+
 export function useUpdatePreferences() {
   const client = useQueryClient();
   return useMutation({

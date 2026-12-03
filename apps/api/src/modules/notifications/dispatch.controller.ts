@@ -15,9 +15,11 @@ import { ApiExcludeController } from "@nestjs/swagger";
 import type { Env } from "@/config/env.validation";
 import { Public } from "@/modules/auth/decorators/public.decorator";
 
+import { EmailDigestService } from "./email-digest.service";
 import { PushService } from "./push.service";
 
 /**
+ * Pushes what's new and, once a day from 8:00 AM India time, sends the reminder emails.
  * For the scheduled job only (`.github/workflows/notify.yml`): `Authorization: Bearer
  * <DISPATCH_SECRET>`. Not found while no secret is configured.
  */
@@ -26,13 +28,14 @@ import { PushService } from "./push.service";
 export class DispatchController {
   constructor(
     private readonly push: PushService,
+    private readonly digests: EmailDigestService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
   @Post("dispatch")
   @Public()
   @HttpCode(HttpStatus.OK)
-  dispatch(@Headers("authorization") authorization: string | undefined) {
+  async dispatch(@Headers("authorization") authorization: string | undefined) {
     const secret = this.config.get("DISPATCH_SECRET", { infer: true });
     if (!secret) throw new NotFoundException();
     const given = Buffer.from(authorization?.replace(/^Bearer /, "") ?? "");
@@ -40,6 +43,8 @@ export class DispatchController {
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
       throw new UnauthorizedException();
     }
-    return this.push.dispatch();
+    // Pushes first, so a slow email run never delays them; the email itself only goes once a day.
+    const push = await this.push.dispatch();
+    return { ...push, email: await this.digests.dispatch() };
   }
 }

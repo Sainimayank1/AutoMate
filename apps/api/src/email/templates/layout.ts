@@ -15,6 +15,7 @@ const COLOR = {
   muted: "#a1a1a6", // --muted-foreground
   tile: "#232325", // --elevated, behind the mark
   brand: "#0ea5e9", // --brand: the mark only
+  urgent: "#f06b6e", // --destructive: an urgent reminder's detail line
   button: "#ededed", // --primary
   buttonText: "#141415", // --primary-foreground
 };
@@ -29,7 +30,19 @@ export type Block =
   | { kind: "list"; items: string[] }
   | { kind: "button"; label: string; url: string }
   | { kind: "url"; url: string }
-  | { kind: "divider" };
+  | { kind: "divider" }
+  /** Linked rows under an optional label (the reminder email's items, grouped by vehicle). */
+  | {
+      kind: "items";
+      title?: string;
+      items: { label: string; detail: string; url: string; urgent?: boolean }[];
+    };
+
+/** Replaces the standard footer line: why this email came, and links to manage or stop it. */
+export interface Footer {
+  text: string;
+  links: { label: string; url: string }[];
+}
 
 export interface RenderedEmail {
   subject: string;
@@ -110,6 +123,17 @@ function blockHtml(block: Block, last: boolean): string {
       return row(
         `<div style="height:1px;line-height:1px;font-size:0;background:${COLOR.border};">&nbsp;</div>`,
       );
+    case "items":
+      return row(
+        `${block.title ? `<p style="${textStyle(true)}padding:0 0 8px 0;">${escapeHtml(block.title)}</p>` : ""}${inset(
+          block.items
+            .map(
+              (item, index) =>
+                `<tr><td style="padding:12px 16px;${index < block.items.length - 1 ? `border-bottom:1px solid ${COLOR.border};` : ""}"><a href="${escapeHtml(item.url)}" style="font-family:${FONT};font-size:14px;line-height:20px;color:${COLOR.text};text-decoration:underline;">${escapeHtml(item.label)}</a><p style="${textStyle(true)}padding-top:2px;${item.urgent ? `color:${COLOR.urgent};` : ""}">${escapeHtml(item.detail)}</p></td></tr>`,
+            )
+            .join(""),
+        )}`,
+      );
   }
 }
 
@@ -131,11 +155,27 @@ function blockText(block: Block): string {
       return block.url;
     case "divider":
       return "---";
+    case "items":
+      return [
+        ...(block.title ? [block.title] : []),
+        ...block.items.map((item) => `- ${item.label} (${item.detail}): ${item.url}`),
+      ].join("\n");
   }
 }
 
 /** The whole email, HTML and plain text, from its blocks. `preview` is the inbox snippet. */
-export function render(subject: string, preview: string, blocks: Block[]): RenderedEmail {
+export function render(
+  subject: string,
+  preview: string,
+  blocks: Block[],
+  footer: Footer = { text: FOOTER, links: [] },
+): RenderedEmail {
+  const footerLinks = footer.links
+    .map(
+      (link) =>
+        `<a href="${escapeHtml(link.url)}" style="color:${COLOR.muted};text-decoration:underline;">${escapeHtml(link.label)}</a>`,
+    )
+    .join(" &middot; ");
   const body = blocks.map((block, index) => blockHtml(block, index === blocks.length - 1)).join("");
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -157,13 +197,14 @@ ${row(`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr
 ${body}
 </table>
 </td></tr>
-<tr><td style="padding:16px 4px 0 4px;"><p style="${textStyle(true)}">${FOOTER}</p></td></tr>
+<tr><td style="padding:16px 4px 0 4px;"><p style="${textStyle(true)}">${escapeHtml(footer.text)}</p>${footerLinks ? `<p style="${textStyle(true)}padding-top:6px;">${footerLinks}</p>` : ""}</td></tr>
 </table>
 </td></tr>
 </table>
 </body>
 </html>
 `;
-  const text = `${blocks.map(blockText).join("\n\n")}\n\n---\n${FOOTER}\n`;
+  const links = footer.links.map((link) => `\n${link.label}: ${link.url}`).join("");
+  const text = `${blocks.map(blockText).join("\n\n")}\n\n---\n${footer.text}${links}\n`;
   return { subject, html, text };
 }

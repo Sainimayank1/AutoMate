@@ -18,10 +18,11 @@ export class LocalEmailProvider implements EmailProvider {
     this.dir = resolve(dir);
   }
 
-  async send({ to, subject, html, text }: EmailMessage): Promise<void> {
+  async send({ to, subject, html, text, headers }: EmailMessage): Promise<void> {
     await mkdir(this.dir, { recursive: true });
     const base = join(this.dir, `${Date.now()}-${randomUUID().slice(0, 8)}-${mailFileName(to)}`);
     await writeFile(`${base}.html`, html);
-    await writeFile(`${base}.txt`, `To: ${to}\nSubject: ${subject}\n\n${text}`);
+    const extra = Object.entries(headers ?? {}).map(([name, value]) => `\n${name}: ${value}`);
+    await writeFile(`${base}.txt`, `To: ${to}\nSubject: ${subject}${extra.join("")}\n\n${text}`);
   }
 }

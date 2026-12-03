@@ -9,6 +9,8 @@ import { TripsModule } from "@/modules/trips/trips.module";
 import { VehiclesModule } from "@/modules/vehicles/vehicles.module";
 
 import { DispatchController } from "./dispatch.controller";
+import { EmailDigestService } from "./email-digest.service";
+import { EmailUnsubscribeController } from "./email-unsubscribe.controller";
 import { NotificationsController } from "./notifications.controller";
 import { NotificationsService } from "./notifications.service";
 import { PushService } from "./push.service";
@@ -25,8 +27,13 @@ import { RemindersService } from "./reminders.service";
     TripsModule,
     FuelModule,
   ],
-  controllers: [NotificationsController, RemindersController, DispatchController],
-  providers: [NotificationsService, RemindersService, PushService],
+  controllers: [
+    NotificationsController,
+    RemindersController,
+    DispatchController,
+    EmailUnsubscribeController,
+  ],
+  providers: [NotificationsService, RemindersService, PushService, EmailDigestService],
   // The dashboard's action centre shows due reminders.
   exports: [RemindersService],
 })

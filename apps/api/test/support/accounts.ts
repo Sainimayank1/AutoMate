@@ -10,8 +10,10 @@ import { AuthService, type ClientInfo, type IssuedSession } from "@/modules/auth
 /** The local provider's folder for this test run (set in setup-env.ts). */
 const MAIL_DIR = () => process.env.EMAIL_LOCAL_DIR!;
 
-/** The newest email sent to `to`, as written by the local provider: subject and plain text. */
-export async function lastEmail(to: string): Promise<{ subject: string; text: string }> {
+/** The newest email sent to `to`, as written by the local provider: subject, plain text, headers. */
+export async function lastEmail(
+  to: string,
+): Promise<{ subject: string; text: string; head: string }> {
   const suffix = `-${mailFileName(to)}.txt`;
   const files = (await readdir(MAIL_DIR()).catch(() => [] as string[]))
     .filter((name) => name.endsWith(suffix))
@@ -20,7 +22,7 @@ export async function lastEmail(to: string): Promise<{ subject: string; text: st
   if (!last) throw new Error(`No email to ${to}`);
   const raw = await readFile(join(MAIL_DIR(), last), "utf8");
   const [head = "", ...body] = raw.split("\n\n");
-  return { subject: /^Subject: (.*)$/m.exec(head)?.[1] ?? "", text: body.join("\n\n") };
+  return { subject: /^Subject: (.*)$/m.exec(head)?.[1] ?? "", text: body.join("\n\n"), head };
 }
 
 /** How many emails went to `to`. */

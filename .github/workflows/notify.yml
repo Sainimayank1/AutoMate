@@ -1,10 +1,13 @@
-# Hourly: asks the API to bring every push-subscribed user's inbox up to date and push what's new
-# (docs/architecture/notifications.md). Does nothing until both repository secrets are set.
+# Hourly: asks the API to bring every push-subscribed user's inbox up to date and push what's new,
+# and from 8:00 AM India time to send the daily reminder emails (docs/architecture/notifications.md).
+# Does nothing until both repository secrets are set.
 name: Push reminders
 
 on:
   schedule:
-    - cron: "17 * * * *"
+    # :31 UTC is :01 India time (UTC+5:30), so the 02:31 run sends the 8:00 AM emails. Off the top
+    # of the hour, when GitHub delays scheduled runs most.
+    - cron: "31 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -14,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Send what's due as pushes
+      - name: Send what's due as pushes and reminder emails
         env:
           API_URL: ${{ secrets.AUTOMATE_API_URL }}
           DISPATCH_SECRET: ${{ secrets.AUTOMATE_DISPATCH_SECRET }}
