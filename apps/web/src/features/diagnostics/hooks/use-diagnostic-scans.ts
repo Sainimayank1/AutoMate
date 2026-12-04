@@ -1,0 +1,86 @@
+import type {
+  CreateDiagnosticScanInput,
+  DiagnosticScan,
+  UpdateDiagnosticScanValues,
+} from "@automate/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import {
+  type CodeListParams,
+  diagnosticsService,
+  type ScanListParams,
+} from "../services/diagnostics-service";
+
+/** Query keys of the saved scans; the code library's key ("diagnostics", "dtc-library") stays apart. */
+export const diagnosticsKeys = {
+  vehicle: (vehicleId: string) => ["diagnostics", "vehicle", vehicleId] as const,
+  scans: (vehicleId: string, params: ScanListParams) =>
+    ["diagnostics", "vehicle", vehicleId, "scans", params] as const,
+  scan: (vehicleId: string, id: string) =>
+    ["diagnostics", "vehicle", vehicleId, "scan", id] as const,
+  codes: (vehicleId: string, params: CodeListParams) =>
+    ["diagnostics", "vehicle", vehicleId, "codes", params] as const,
+};
+
+/** Keeps the previous page while the next loads, never another vehicle's. */
+const sameVehicle =
+  (vehicleId: string) =>
+  <T>(previous: T | undefined, query: { queryKey: readonly unknown[] } | undefined) =>
+    query?.queryKey[2] === vehicleId ? previous : undefined;
+
+export function useDiagnosticScans(vehicleId: string, params: ScanListParams = {}) {
+  return useQuery({
+    queryKey: diagnosticsKeys.scans(vehicleId, params),
+    queryFn: () => diagnosticsService.scans(vehicleId, params),
+    placeholderData: sameVehicle(vehicleId),
+  });
+}
+
+export function useDiagnosticCodes(vehicleId: string, params: CodeListParams = {}) {
+  return useQuery({
+    queryKey: diagnosticsKeys.codes(vehicleId, params),
+    queryFn: () => diagnosticsService.codes(vehicleId, params),
+    placeholderData: sameVehicle(vehicleId),
+  });
+}
+
+export function useDiagnosticScan(vehicleId: string, id: string) {
+  return useQuery({
+    queryKey: diagnosticsKeys.scan(vehicleId, id),
+    queryFn: () => diagnosticsService.scan(vehicleId, id),
+  });
+}
+
+export function useSaveScan(vehicleId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: CreateDiagnosticScanInput) => diagnosticsService.save(vehicleId, values),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) }),
+  });
+}
+
+export function useUpdateScan(vehicleId: string, id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (values: UpdateDiagnosticScanValues) =>
+      diagnosticsService.update(vehicleId, id, values),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) });
+      toast.success("Notes saved.");
+    },
+  });
+}
+
+export function useDeleteScan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (scan: DiagnosticScan) => diagnosticsService.remove(scan.vehicleId, scan.id),
+    onSuccess: async (_, scan) => {
+      queryClient.removeQueries({ queryKey: diagnosticsKeys.scan(scan.vehicleId, scan.id) });
+      await queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(scan.vehicleId) });
+      toast.success("Scan deleted.");
+    },
+  });
+}

@@ -54,6 +54,7 @@ const counts = {
   loans: 0,
   recurring: 0,
   budgets: 0,
+  diagnostics: 0,
 };
 const report = (status: "NEW" | "RESTORED"): BackupRestoreReport => ({
   exportedAt: "2026-11-28T05:12:00.000Z",
@@ -86,6 +87,7 @@ const report = (status: "NEW" | "RESTORED"): BackupRestoreReport => ({
         loans: 0,
         recurring: 0,
         budgets: 0,
+        diagnostics: 0,
       },
       issues: [],
       issueCount: 0,

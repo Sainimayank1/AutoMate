@@ -1,4 +1,5 @@
 import {
+  createDiagnosticScanSchema,
   decodeDtc,
   decodeDtcReply,
   decodeMonitorStatus,
@@ -9,10 +10,11 @@ import {
 } from "@automate/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { runDtcScan } from "./dtc-scan";
+import { fromSaved, runDtcScan, toScanInput } from "./dtc-scan";
 import { parseProtocol } from "./elm-parse";
 import { Elm327, initialise, isAllowedCommand } from "./elm327";
 import { ObdError } from "./errors";
+import { decodeVin, vinMatches } from "./obd-client";
 import { openSimulatorTransport } from "./simulator-transport";
 import type { ObdTransport } from "./transport";
 
@@ -157,7 +159,7 @@ describe("runDtcScan", () => {
     expect(scan.freezeFrame?.values).toContainEqual({ pid: 0x0c, value: 2150 });
     // Ambient temperature (46) isn't in the frame: left out, not 0.
     expect(scan.freezeFrame?.values.map(({ pid }) => pid)).not.toContain(0x46);
-    expect(scan.counters[0x31]).toMatchObject({ state: "valid", value: 1234 });
+    expect(scan.counters[0x31]).toBe(1234);
     expect(writes.every((command) => isAllowedCommand(command))).toBe(true);
     expect(writes).not.toContain("04");
     await elm.close();
@@ -217,5 +219,62 @@ describe("runDtcScan", () => {
     expect(scan.steps.COUNTERS).toEqual({ state: "failed", problem: "NO_ANSWER" });
     expect(writes).toEqual(["0101", "03"]);
     expect(scan.finishedAt).not.toBeNull();
+  });
+});
+
+describe("saving a scan", () => {
+  it("turns a scan into what the API accepts, and back into the same cards", async () => {
+    const elm = new Elm327(await openSimulatorTransport());
+    const info = await initialise(elm);
+    const scan = await runDtcScan({ ...info, elm, onUpdate: () => undefined });
+    await elm.close();
+    const input = toScanInput(
+      scan,
+      { ...info, transport: "BLE", name: "OBDLink CX" },
+      "0190d4a2-0000-7000-8000-0000000000aa",
+    );
+    const parsed = createDiagnosticScanSchema.safeParse(input);
+    expect(parsed.error?.issues).toBeUndefined();
+    expect(input.counters).toContainEqual({ pid: 0x31, value: 1234 });
+    const saved = fromSaved({
+      ...parsed.data!,
+      scannedAt: new Date(scan.startedAt).toISOString(),
+    } as never);
+    expect(saved).toMatchObject({ codes: scan.codes, freezeFrame: scan.freezeFrame });
+    expect(saved.counters[0x31]).toBe(1234);
+  });
+});
+
+describe("decodeVin", () => {
+  const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
+
+  it("reads CAN's one message and the older protocols' five", () => {
+    expect(
+      decodeVin([{ ecu: "7E8", bytes: [0x49, 0x02, 0x01, ...ascii("MA3EWDE1S00123456")] }]),
+    ).toBe("MA3EWDE1S00123456");
+    // The older protocols: five messages, out of order here, the first padded with zeros.
+    expect(
+      decodeVin(
+        [
+          { ecu: "10", bytes: [0x49, 0x02, 0x01, 0, 0, 0, ...ascii("M")] },
+          ...["A3EW", "DE1S", "0012", "3456"].map((part, index) => ({
+            ecu: "10",
+            bytes: [0x49, 0x02, index + 2, ...ascii(part)],
+          })),
+        ].reverse(),
+      ),
+    ).toBe("MA3EWDE1S00123456");
+  });
+
+  it("gives null for anything that isn't a VIN", () => {
+    expect(decodeVin([])).toBeNull();
+    expect(decodeVin([{ ecu: "7E8", bytes: [0x49, 0x02, 0x01, ...ascii("SHORT")] }])).toBeNull();
+    expect(decodeVin([{ ecu: "7E8", bytes: [0x7f, 0x09, 0x12] }])).toBeNull();
+  });
+
+  it("matches a full VIN, or the chassis number's last characters", () => {
+    expect(vinMatches("MA3EWDE1S00123456", "MA3EWDE1S00123456")).toBe(true);
+    expect(vinMatches("MA3EWDE1S00123456", "123456")).toBe(true);
+    expect(vinMatches("MA3EWDE1S00123456", "MA3EWDE1S00999999")).toBe(false);
   });
 });

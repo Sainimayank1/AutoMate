@@ -13,6 +13,7 @@ import {
   type Backup,
   type BackupFileLink,
   type BackupRestoreReport,
+  type DiagnosticScan,
   type Expense,
   type FuelEntry,
   type ServiceRecord,
@@ -224,6 +225,34 @@ describe("Backup (e2e)", () => {
         expiryDate: addDays(today, 900),
       })
       .expect(201);
+    await as(token)
+      .post(`/api/v1/vehicles/${car.id}/diagnostic-scans`, {
+        scannedAt: new Date().toISOString(),
+        transport: "BLE",
+        adapterName: "OBDLink CX",
+        protocol: "6",
+        ecus: ["7E8"],
+        steps: {
+          STATUS: { state: "done" },
+          STORED: { state: "done" },
+          PENDING: { state: "done" },
+          PERMANENT: { state: "unsupported" },
+          FREEZE_FRAME: { state: "done" },
+          COUNTERS: { state: "failed", problem: "NO_ANSWER" },
+        },
+        statuses: [
+          {
+            ecu: "7E8",
+            milOn: true,
+            confirmedCount: 1,
+            ignition: "SPARK",
+            monitors: [{ name: "Misfire", state: "COMPLETE" }],
+          },
+        ],
+        codes: [{ code: "P0301", kind: "STORED", ecu: "7E8" }],
+        freezeFrame: { code: "P0301", ecu: "7E8", values: [{ pid: 0x0c, value: 812 }] },
+      })
+      .expect(201);
     return { token, car };
   }
 
@@ -249,6 +278,12 @@ describe("Backup (e2e)", () => {
     ]);
     expect(entry!.trips).toHaveLength(1);
     expect(entry!.documents.map((doc) => doc.name)).toEqual(["PUC certificate"]);
+    expect(entry!.diagnostics).toEqual([
+      expect.objectContaining({
+        adapterName: "OBDLink CX",
+        codes: [{ code: "P0301", kind: "STORED", ecu: "7E8" }],
+      }),
+    ]);
     expect(backup.documents.map((doc) => doc.name)).toEqual(["Driving licence"]);
 
     const priya = await signUp();
@@ -270,6 +305,7 @@ describe("Backup (e2e)", () => {
           loans: 0,
           recurring: 0,
           budgets: 0,
+          diagnostics: 1,
         },
         issueCount: 0,
       }),
@@ -301,11 +337,24 @@ describe("Backup (e2e)", () => {
         loans: 0,
         recurring: 0,
         budgets: 0,
+        diagnostics: 1,
       },
       issues: [],
     });
     expect(restored.documents).toEqual({ count: 1, issues: [] });
     const carId = outcome!.vehicleId!;
+    // The scan came across as it was read, with its codes.
+    const scans = dataOf<DiagnosticScan[]>(
+      await as(priya).get(`/api/v1/vehicles/${carId}/diagnostic-scans`).expect(200),
+    );
+    expect(scans).toEqual([
+      expect.objectContaining({
+        milOn: true,
+        status: "PARTIAL",
+        codes: [{ code: "P0301", kind: "STORED", ecu: "7E8" }],
+        freezeFrame: { code: "P0301", ecu: "7E8", values: [{ pid: 0x0c, value: 812 }] },
+      }),
+    ]);
 
     const fills = dataOf<FuelEntry[]>(
       await as(priya).get(`/api/v1/vehicles/${carId}/fuel-entries`).expect(200),

@@ -1,4 +1,4 @@
-import { type DtcKind, dtcSystem, dtcUrgency } from "@automate/shared";
+import { type DtcKind, dtcSystem, dtcUrgency, type ScanCode } from "@automate/shared";
 import { cn } from "cn";
 import { CircleCheck, Eye, TriangleAlert, Wrench } from "lucide-react";
 
@@ -12,9 +12,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { useDtcLibrary } from "../hooks/use-dtc-library";
+import { useCodeDescription } from "../hooks/use-dtc-library";
 import { ecuLabel } from "../live-format";
-import { type DtcScan, milOn, type ScanCode } from "../obd/dtc-scan";
+import { type DtcScan, milOn } from "../obd/dtc-scan";
 
 const KINDS: { kind: DtcKind; label: string; note?: string }[] = [
   { kind: "STORED", label: "Stored" },
@@ -99,21 +99,11 @@ export function CodesCard({
 }
 
 function CodeItem({ item, scan }: { item: ScanCode; scan: DtcScan }) {
-  const library = useDtcLibrary();
   const { code, ecu } = item;
+  const { description, title } = useCodeDescription(code);
   const kinds = scan.codes.filter((other) => other.code === code).map(({ kind }) => kind);
   const urgency = dtcUrgency(code, kinds, milOn(scan));
   const badge = URGENCY_BADGE[urgency.level];
-  const description = library.data?.describe(code);
-  const title = description
-    ? description.known
-      ? description.title
-      : description.manufacturer
-        ? "Manufacturer-specific code. Its meaning depends on the car maker."
-        : "Unknown code. No generic description."
-    : library.isError
-      ? "Description unavailable"
-      : "Loading description…";
   const causes = description?.known ? description.causes : [];
   const manufacturer = description && !description.known && description.manufacturer;
   const frozen = scan.freezeFrame?.code === code && scan.freezeFrame.ecu === ecu;

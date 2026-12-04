@@ -1,6 +1,6 @@
 import { decodeObdPid, decodeSupportedPids, type ObdPid, pidHex } from "@automate/shared";
 
-import { parseObdReply, type Protocol } from "./elm-parse";
+import { type EcuMessage, parseObdReply, type Protocol } from "./elm-parse";
 import type { Elm327 } from "./elm327";
 
 /** Service 01 PIDs the car supports, each with the ECUs that support it. */
@@ -87,3 +87,40 @@ export async function readPid(
     ? { state: "unavailable", problem: "REFUSED", at }
     : { state: "invalid", problem: "UNREADABLE", at };
 }
+
+/** A 17-character VIN (ISO 3779: no I, O or Q). */
+const VIN = /^[A-HJ-NPR-Z0-9]{17}$/;
+
+/**
+ * Service 09 PID 02 replies → the VIN, the engine's first. CAN sends one assembled message
+ * (49 02 01 + 17 characters); the older protocols five (49 02 01…05, four bytes each, the first
+ * padded with zeros). Counts, sequence numbers and padding aren't letters or digits, so only those
+ * are kept.
+ */
+export function decodeVin(messages: readonly EcuMessage[]): string | null {
+  const ecus = [...new Set(messages.map(({ ecu }) => ecu))].sort(byEnginePreference);
+  for (const ecu of ecus) {
+    const text = messages
+      .filter(
+        (message) => message.ecu === ecu && message.bytes[0] === 0x49 && message.bytes[1] === 0x02,
+      )
+      .sort((x, y) => (x.bytes[2] ?? 0) - (y.bytes[2] ?? 0))
+      .flatMap(({ bytes }) => bytes.slice(2))
+      .filter((byte) => (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5a))
+      .map((byte) => String.fromCharCode(byte))
+      .join("");
+    const vin = text.slice(-17);
+    if (VIN.test(vin)) return vin;
+  }
+  return null;
+}
+
+/** The car's VIN, read only to confirm the car before saving a scan and never stored; null if it gives none. */
+export async function readVin(elm: Elm327, protocol: Protocol): Promise<string | null> {
+  const reply = parseObdReply(await elm.send("0902"), protocol);
+  return reply.ok ? decodeVin(reply.messages) : null;
+}
+
+/** The VIN saved in Garage may be the full 17 characters or the chassis number's last ones. */
+export const vinMatches = (vin: string, saved: string) =>
+  saved.length >= 17 ? vin === saved : vin.endsWith(saved);

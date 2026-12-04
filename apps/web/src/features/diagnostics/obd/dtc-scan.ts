@@ -1,50 +1,40 @@
 import {
+  type CreateDiagnosticScanInput,
   decodeDtc,
   decodeDtcReply,
   decodeFreezeFramePid,
   decodeMonitorStatus,
+  type DiagnosticScan,
   DTC_SERVICES,
   type DtcKind,
-  type MonitorStatus,
+  type EcuStatus,
+  type FreezeFrame,
   OBD_LIVE_PIDS,
   OBD_SCAN_PIDS,
   pidHex,
+  SCAN_STEPS,
+  type ScanCode,
+  type ScanStep,
+  type ScanStepResult,
 } from "@automate/shared";
 
 import { type EcuMessage, type ObdReply, parseObdReply, type Protocol } from "./elm-parse";
 import type { Elm327 } from "./elm327";
 import { ObdError } from "./errors";
-import { byEnginePreference, type PidReading, readPid, type SupportedPids } from "./obd-client";
+import { byEnginePreference, readPid, type SupportedPids } from "./obd-client";
 
-export type ScanStep = "STATUS" | "STORED" | "PENDING" | "PERMANENT" | "FREEZE_FRAME" | "COUNTERS";
+/** A finished step's result (shared with saved scans), or one still to run. */
+export type StepOutcome = { state: "waiting" | "running" } | ScanStepResult;
 
-export const SCAN_STEPS: readonly ScanStep[] = [
-  "STATUS",
-  "STORED",
-  "PENDING",
-  "PERMANENT",
-  "FREEZE_FRAME",
-  "COUNTERS",
-];
-
-export type StepOutcome =
-  | { state: "waiting" | "running" | "done" }
-  /** Not in the car's supported list, or the car declined the request. */
-  | { state: "unsupported" }
-  | { state: "failed"; problem: "NO_ANSWER" | "UNREADABLE" };
-
-export type ScanCode = { code: string; kind: DtcKind; ecu: string };
-export type EcuStatus = MonitorStatus & { ecu: string };
-export type FreezeFrame = { code: string; ecu: string; values: { pid: number; value: number }[] };
-
-/** What one scan read: only what the car answered, step by step. Memory only (saved in phase 4). */
+/** What one scan read: only what the car answered, step by step. Kept in memory until saved. */
 export type DtcScan = {
   steps: Record<ScanStep, StepOutcome>;
   /** The engine's first. */
   statuses: EcuStatus[];
   codes: ScanCode[];
   freezeFrame: FreezeFrame | null;
-  counters: Partial<Record<number, PidReading>>;
+  /** Each counter read: its value, or null when the reply wasn't usable. */
+  counters: Partial<Record<number, number | null>>;
   startedAt: number;
   finishedAt: number | null;
 };
@@ -152,7 +142,8 @@ async function readCounters({ elm, protocol, supported, update }: Context) {
   if (definitions.length === 0) return UNSUPPORTED;
   const counters: DtcScan["counters"] = {};
   for (const definition of definitions) {
-    counters[definition.pid] = await readPid(elm, protocol, definition);
+    const reading = await readPid(elm, protocol, definition);
+    counters[definition.pid] = reading.state === "valid" ? reading.value : null;
   }
   update({ counters });
   return DONE;
@@ -218,4 +209,56 @@ export async function runDtcScan({
   }
   update({ finishedAt: Date.now() });
   return scan;
+}
+
+/** Every step has ended: the scan can be saved. */
+export const isFinished = (scan: DtcScan) =>
+  SCAN_STEPS.every(
+    (step) => scan.steps[step].state !== "waiting" && scan.steps[step].state !== "running",
+  );
+
+/** A finished scan as the API saves it: the values the car answered, nothing else. */
+export function toScanInput(
+  scan: DtcScan,
+  adapter: {
+    transport: "BLE" | "SERIAL";
+    name: string;
+    version: string | null;
+    protocol: { code: string };
+    ecus: string[];
+    supported: SupportedPids;
+  },
+  id: string,
+): CreateDiagnosticScanInput {
+  return {
+    id,
+    scannedAt: new Date(scan.startedAt).toISOString(),
+    transport: adapter.transport,
+    adapterName: adapter.name,
+    adapterVersion: adapter.version,
+    protocol: adapter.protocol.code,
+    ecus: adapter.ecus,
+    supportedPids: [...adapter.supported.keys()],
+    steps: scan.steps as Record<ScanStep, ScanStepResult>,
+    statuses: scan.statuses,
+    codes: scan.codes,
+    freezeFrame: scan.freezeFrame,
+    counters: Object.entries(scan.counters).flatMap(([pid, value]) =>
+      value == null ? [] : [{ pid: Number(pid), value }],
+    ),
+  };
+}
+
+/** A saved scan, shown with the same cards as one just read. */
+export function fromSaved(scan: DiagnosticScan): DtcScan {
+  const at = Date.parse(scan.scannedAt);
+  return {
+    steps: scan.steps,
+    statuses: scan.statuses,
+    codes: scan.codes,
+    freezeFrame: scan.freezeFrame,
+    counters: Object.fromEntries(scan.counters.map(({ pid, value }) => [pid, value])),
+    startedAt: at,
+    finishedAt: at,
+  };
 }

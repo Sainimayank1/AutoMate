@@ -30,6 +30,9 @@ const PROTOCOLS: Record<string, [name: string, family: ProtocolFamily]> = {
   C: ["User CAN 2", "CAN_11"],
 };
 
+/** A saved scan's protocol number → its name. */
+export const protocolName = (code: string) => PROTOCOLS[code]?.[0] ?? `Protocol ${code}`;
+
 /** `ATDPN` → the protocol in use ("A6" = found automatically, protocol 6). */
 export function parseProtocol(lines: string[]): Protocol | null {
   const match = /^(A?)([1-9A-C])$/.exec(lines[0]?.trim().toUpperCase() ?? "");
