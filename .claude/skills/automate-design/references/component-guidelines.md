@@ -92,7 +92,7 @@ Card containing a `CardHeader` (title, optional description, right slot for a pe
 
 ### GaugeRing
 
-SVG arc (270°, open at the bottom), with a track in `stroke-muted` and the value in `stroke-primary` (neutral) or a status token, plus the centred value via `MetricValue`. Sizes are `sm` 64 px and `lg` 160 px. It has `role="img"` and an `aria-label` ("Vehicle health 86 out of 100"). Animate the stroke from its previous value in 400 ms, ease-out, motion-safe only.
+SVG arc (270°, open at the bottom), with a track in `stroke-muted` and the value in `stroke-primary` (neutral) or a status token, plus the centred value via `MetricValue`. Sizes are `sm` 64 px and `lg` 160 px. It has `role="img"` and an `aria-label` ("Vehicle health 86 out of 100"). Animate the stroke from its previous value in 400 ms, ease-out, motion-safe only. Built as `components/common/gauge-ring.tsx` (value, min, max, `aria-label`, the centre as children; size it with `className`); used first by the Diagnostics live data.
 
 ### FilterBar
 

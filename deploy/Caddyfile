@@ -9,7 +9,7 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options DENY
-		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=()"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), bluetooth=(self), serial=(self)"
 		-Server
 	}
 

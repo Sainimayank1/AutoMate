@@ -1,0 +1,85 @@
+# Diagnostics (OBD-II): design and integration
+
+Live engine data and fault codes read from the car's OBD-II port through a Bluetooth or USB adapter, plus a history of saved scans. Product scope: [MODULES.md M13](../MODULES.md#module-13--diagnostics-obd-ii); look: the `automate-design` skill and the Stitch "Diagnostics — Desktop / Mobile" screens (later screens to design, see §8).
+
+**Ownership:** Diagnostics owns diagnostic scans and their codes (phase 4). The talking to the car happens on the user's device; the API never relays adapter traffic. It never creates maintenance records or expenses on its own: a repair is logged in Maintenance, by the user, from a code (phase 5).
+
+## 1. Rules
+
+- **Read-only.** Only the standard services 01 (current data), 02 (freeze frame), 03 / 07 / 0A (stored, pending, permanent codes) and 09 (vehicle information, for the VIN check) are ever sent, plus a fixed list of ELM327 set-up commands. `elm327.ts` refuses anything else **before it reaches the adapter** (`COMMAND_BLOCKED`), so service 04 (clear codes), ECU coding, actuator tests, security access, bus monitoring and raw frames can't be sent. There is no "Clear codes" anywhere.
+- **Truthful readings.** A value is shown only for a valid reply from the car. Unsupported, unavailable (no answer), invalid (wrong mode, PID or length, or outside the plausible range) and stale readings show "—" with the reason, never 0. Zero RPM appears only when the ECU said 0.
+- **Simulated data is never real data.** The simulator exists only in development builds (`import.meta.env.DEV`), every screen shows a "Simulated adapter" banner while it's connected, nothing from it is saved, and the API's transport field has no simulated value.
+- **Parked use.** The first connect asks the user to confirm they're parked with the ignition on; live data pauses while the car reports a speed above 0 (phase 2). Copy never suggests handling the phone or the adapter while driving.
+- **Honest scope.** Generic OBD-II covers emissions-related data. Manufacturer-specific systems may not answer. Electric vehicles mostly don't support it; for hybrids it says nothing about the high-voltage battery or inverter. PID 42 is **control module voltage**, not battery voltage; the adapter's own reading (`ATRV`) is shown apart as "Voltage at the OBD port (adapter)".
+- **Adapter version is self-reported.** Clones claim versions they aren't ("v1.5" never existed); the UI says "reports ELM327 v1.5" and never relies on it.
+
+## 2. Platforms
+
+The web app uses the browser's own Bluetooth and serial access. No native shell.
+
+| Platform                                          | BLE adapters (Web Bluetooth) | Classic Bluetooth adapters (Web Serial, RFCOMM)    | USB cable (Web Serial) |
+| ------------------------------------------------- | ---------------------------- | -------------------------------------------------- | ---------------------- |
+| Chrome Android (6+)                               | Yes                          | Yes, Chrome 138+, paired in Android settings first | No                     |
+| Chrome / Edge desktop (Windows, macOS, ChromeOS)  | Yes                          | Yes, Chrome 117+, paired                           | Yes                    |
+| Chrome Linux                                      | Behind a flag                | Yes                                                | Yes                    |
+| Firefox, Safari, any iOS browser, Android WebView | No                           | No                                                 | No                     |
+
+- HTTPS and a tap are required to open the browser's device list. The browser doesn't remember the adapter across visits yet (`getDevices` is still behind a flag), so it is chosen again after a reload.
+- Wi-Fi adapters can't be reached from a web page (raw TCP).
+- **Later, only if needed:** a Capacitor shell around the same build adds native transports behind the same `ObdTransport` interface: Android Classic and BLE, iOS BLE only (Classic needs Apple's MFi programme).
+- `bluetooth=(self), serial=(self)` are listed in the Permissions-Policy (`apps/web/public/_headers`, `deploy/Caddyfile`).
+
+## 3. Adapters
+
+- **BLE:** the adapter must use one of the GATT layouts in `ble-transport.ts` (Web Bluetooth only reaches services named in advance): `FFF0` (notify `FFF1`, write `FFF2`; OBDLink CX and many clones), `FFE0` (`FFE1` for both; HM-10-style clones), `18F0` (notify `2AF0`, write `2AF1`; Vgate iCar Pro BLE). Writes go one at a time, in 20-byte pieces.
+- **Classic Bluetooth** (most cheap "ELM327 v1.5 / v2.1" adapters, OBDLink MX+ and LX, Veepeak VP11): the Serial Port Profile through Web Serial, after pairing.
+- **USB cables** (desktop): Web Serial at 38,400 baud.
+- **To add a transport:** implement `ObdTransport` (`obd/transport.ts`: `write`, `onData`, `onClose`, `close`), add its opener to `OPENERS` in `obd-store.ts` and its availability to `capabilities.ts`. Nothing above the transport changes.
+
+## 4. Layers (web)
+
+| Layer          | Where                                      | Job                                                                                                                     |
+| -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Transports     | `features/diagnostics/obd/*-transport.ts`  | Bytes in and out: Web Bluetooth, Web Serial, the development simulator                                                  |
+| ELM327 session | `obd/elm327.ts`                            | Set-up, one command at a time (the next only after `>`), timeouts, the allowlist, errors; the connect sequence          |
+| Reply parser   | `obd/elm-parse.ts`                         | Reply lines → messages per ECU (headers on: CAN 11/29-bit and older protocols), multi-frame assembly, ELM error replies |
+| Connection     | `features/diagnostics/stores/obd-store.ts` | One connection at a time, its state for the UI; the transport and session stay outside React                            |
+| OBD decoding   | `packages/shared/src/diagnostics`          | PID registry and decoders, supported-PID bitmaps (DTCs and freeze frames in phase 3): pure functions, web and API       |
+| OBD client     | `obd/obd-client.ts`                        | Supported-PID discovery (while connecting), reading one PID: the engine ECU's valid answer wins, else why there's none  |
+| Live monitor   | `obd/live-monitor.ts`                      | The polling loop: one PID at a time, by priority, speed-only while moving, ends on stop or a lost session               |
+| Live readings  | `stores/live-store.ts`                     | Latest reading per PID, two minutes of samples, the measured rate, the sensors the user hid; memory only, never saved   |
+
+The connect sequence: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH1`, `ATAT1`, `ATSP0` (automatic protocol search), `ATI` (version), `ATRV` (voltage), `0100` (finds the car; up to 20 s on older protocols), `ATDPN` (the protocol found), then `0120`, `0140`… while an ECU reports the next block of supported PIDs. `UNABLE TO CONNECT` and similar mean the car didn't answer: "turn the ignition on".
+
+## 5. Decisions (Phase 0, approved 04/12/2026)
+
+- Web Bluetooth **and** Web Serial in the first release; a native shell later only on demand.
+- A top-level `/diagnostics` module in the Management group (after Maintenance), following the active vehicle, also reachable from the vehicle page and the dashboard.
+- Scans are saved only when the user chooses "Save to <vehicle>"; the VIN (service 09) is read to confirm the car before saving and is never stored.
+- Code descriptions from OBDex (CC0 data), pinned to one commit, its source and licence recorded with the data. Unknown and manufacturer-specific codes are labelled so, never given a guessed meaning. "Possible causes" only for a reviewed list of about 30 common generic codes, always worded as possibilities. No AI.
+- Scans go into the backup and travel with a vehicle transfer.
+- Live data pauses while the car is moving. Monitoring session summaries are deferred.
+
+## 6. Phases
+
+1 · Foundation and transports → 2 · Live data → 3 · Fault code scanner → 4 · History (persistence) → 5 · Integrations (dashboard, vehicle page, Maintenance) → 6 · Polish and documentation. Each phase is approved before the next.
+
+**Built:** phase 1: the transports (Web Bluetooth with the three GATT layouts, Web Serial, the development simulator), the ELM327 session (one command at a time, prompt detection, timeouts, cancellation by disconnecting, error classes, the command allowlist), the reply parser (headers, CAN single and multi-frame, older protocols, error replies), protocol detection, the connection store (one connection, the vehicle it belongs to, a lost link detected), browser capability checks, and the Diagnostics page with every connection state (unsupported browser, no secure context, parked-use confirmation, picking, connecting, initialising, searching, connected, failed by cause, connection lost, adapter connected for another vehicle, electric and hybrid notices).
+
+**Built:** phase 2 (live data, `/diagnostics/live`):
+
+- **Sensors:** 15 service 01 PIDs with their SAE J1979 formulas (`OBD_LIVE_PIDS`): engine speed, coolant, vehicle speed, load, throttle, intake air temperature and manifold pressure, mass air flow, short- and long-term fuel trim (bank 1), timing advance, control module voltage (PID 42, apart from the adapter's own `ATRV`), fuel level, ambient air temperature and run time. Each has a plausible range: a decoded value outside it is "invalid", never shown (215 °C coolant is a broken sensor).
+- **Every reading has a state:** valid (a number, its ECU and time), unsupported (the car's bitmap doesn't list it: never requested), unavailable (`NO DATA`, no answer, or a negative reply), invalid (garbled, wrong PID, too short or out of range), waiting, and stale (older than 10, 20 or 60 s for PIDs read every 1st, 3rd or 10th cycle). Only valid readings show a number; the rest show "—" with the reason.
+- **Several ECUs:** the engine's valid answer (7E8, or 10 on 29-bit CAN and the older protocols) wins; the detail names the ECU.
+- **Polling:** one request at a time, the next after the previous reply, so the pace is the adapter's; engine speed, coolant and vehicle speed every cycle; load, throttle, manifold pressure and air flow every 3rd; the rest every 10th. The rate shown is measured over the last five seconds ("≈ 6 readings/s"). Reading stops on Pause, on leaving the page, while the tab is hidden and when the connection ends; sensors the user hides in "Choose sensors" aren't read.
+- **Moving:** while the car reports a speed above 0, only the speed is read, once a second, and the page shows "Live data paused: the car reports 24 km/h. It resumes when the car stops." instead of any value. There's no way to resume while moving. A car that doesn't report its speed gets a note to read only while parked.
+- **Units:** speed in the account's distance unit (km/h or mph); temperatures in °C.
+- **Page:** the status bar (connection, protocol, measured rate, Pause), three `GaugeRing`s (engine speed, coolant, speed), the Sensors card (tiles, search, "Choose sensors"), and the sensor detail (the last two minutes as a chart, the reporting ECU, the PID and the formula) beside the tiles on desktop and in a bottom sheet on mobile.
+
+## 7. Not built
+
+Persisted scans, fault codes and everything after phase 2 (see §6). Monitoring session summaries (min, max, average) are deferred. Wi-Fi adapters, iOS, manufacturer-specific (enhanced) diagnostics, high-voltage battery data, clearing codes.
+
+## 8. To design
+
+"Diagnostics — Desktop / Mobile" (the connection page, phase 1) exist in Stitch since 04/12/2026 and the page is built from them. Two departures: the mobile bottom nav stays the app's own (Stitch swapped "More" for Diagnostics, which would hide the other modules; Diagnostics lives under More), and a spinner runs beside the connecting text. "Diagnostics — Live data — Desktop / Mobile" (phase 2) exist since 04/12/2026 and the Live data tab is built from them, with one departure for safety: the "paused while moving" notice has no Resume button (decision 8: live data stays paused until the car stops). Screens to create per later phase: "Diagnostics — Fault codes", "— Scan details", "— History".
