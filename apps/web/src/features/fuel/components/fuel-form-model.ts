@@ -13,6 +13,7 @@ import { parseISO } from "date-fns";
 import { z } from "zod";
 
 import { accountTimeZone } from "@/utils/account-time";
+import { formatCurrency } from "@/utils/format";
 
 /**
  * Form state for adding and editing a fill-up: inputs hold strings, `fuelFormSchema` turns them
@@ -69,7 +70,7 @@ export const fuelFormSchema = fuelEntryBaseSchema
       })
       .pipe(fuelEntryBaseSchema.shape.filledAt),
   })
-  .superRefine(checkFuelEntry);
+  .superRefine((values, ctx) => checkFuelEntry(values, ctx, formatCurrency));
 
 export type FuelFormOutput = z.output<typeof fuelFormSchema>;
 

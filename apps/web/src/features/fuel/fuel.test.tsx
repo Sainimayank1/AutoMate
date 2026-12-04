@@ -333,7 +333,9 @@ describe("add fuel", () => {
     await user.type(screen.getByLabelText("Total amount"), "1500");
     await user.click(screen.getByRole("button", { name: "Save fuel log" }));
 
-    expect(await screen.findByText("Doesn't match quantity × price (1000.00)")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Doesn't match quantity × price (₹1,000.00)"),
+    ).toBeInTheDocument();
   });
 });
 

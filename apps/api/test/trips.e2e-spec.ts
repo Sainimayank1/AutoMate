@@ -1163,7 +1163,7 @@ describe("Trips (e2e)", () => {
         costIds: [[expect.any(String), expect.any(String)], [], [], null, null],
         skipped: [
           { index: 3, reason: "Made by a newer version of AutoMate" },
-          { index: 4, reason: "Enter the distance in km" },
+          { index: 4, reason: "Enter the distance, e.g. 120.5" },
         ],
       });
       // Each input row's new id; the toll's new id is where a receipt's costIndex points.

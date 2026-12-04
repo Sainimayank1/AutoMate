@@ -71,10 +71,14 @@ export function isFuelTotalPlausible(
   return Math.abs(paid - expected) <= Math.max(100, Math.ceil(expected / 100));
 }
 
-/** Refinement for any schema holding the three amounts; flags `totalAmount`. */
+/**
+ * Refinement for any schema holding the three amounts; flags `totalAmount`. `money` shows the
+ * expected total: the web passes the account's currency format, the API has none here (digits).
+ */
 export function checkFuelTotal(
   values: { quantity?: string; pricePerUnit?: string; totalAmount?: string },
   ctx: z.RefinementCtx,
+  money: (amount: string) => string = (amount) => amount,
 ) {
   const { quantity, pricePerUnit, totalAmount } = values;
   // Zod still runs object refinements after a field failed; those fields report their own error.
@@ -82,11 +86,10 @@ export function checkFuelTotal(
     !!value && /^\d+(\.\d{1,6})?$/.test(value) && /[1-9]/.test(value);
   if (!usable(quantity) || !usable(pricePerUnit) || !usable(totalAmount)) return;
   if (isFuelTotalPlausible(totalAmount, quantity, pricePerUnit)) return;
-  // In no currency: the schema doesn't know the account's.
   ctx.addIssue({
     code: "custom",
     path: ["totalAmount"],
-    message: `Doesn't match quantity × price (${fuelTotal(quantity, pricePerUnit)})`,
+    message: `Doesn't match quantity × price (${money(fuelTotal(quantity, pricePerUnit))})`,
   });
 }
 
@@ -154,8 +157,9 @@ export function checkCoordinates(
 export function checkFuelEntry(
   values: Parameters<typeof checkFuelTotal>[0] & Parameters<typeof checkCoordinates>[0],
   ctx: z.RefinementCtx,
+  money?: (amount: string) => string,
 ) {
-  checkFuelTotal(values, ctx);
+  checkFuelTotal(values, ctx, money);
   checkCoordinates(values, ctx);
 }
 
