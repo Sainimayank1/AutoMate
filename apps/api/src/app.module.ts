@@ -21,6 +21,7 @@ import { JwtAuthGuard } from "./modules/auth/guards/jwt-auth.guard";
 import { BackupModule } from "./modules/backup/backup.module";
 import { CalendarModule } from "./modules/calendar/calendar.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { DiagnosticsModule } from "./modules/diagnostics/diagnostics.module";
 import { DocumentsModule } from "./modules/documents/documents.module";
 import { ExpensesModule } from "./modules/expenses/expenses.module";
 import { FuelModule } from "./modules/fuel/fuel.module";
@@ -58,6 +59,7 @@ import { StorageModule } from "./storage/storage.module";
     ExpensesModule,
     MaintenanceModule,
     TripsModule,
+    DiagnosticsModule,
     DocumentsModule,
     AnalyticsModule,
     BackupModule,

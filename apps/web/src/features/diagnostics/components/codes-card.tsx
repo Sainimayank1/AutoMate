@@ -1,8 +1,9 @@
-import { type DtcKind, dtcSystem, dtcUrgency } from "@automate/shared";
+import { type DtcKind, dtcSystem, dtcUrgency, type ScanCode } from "@automate/shared";
 import { cn } from "cn";
-import { CircleCheck, Eye, TriangleAlert, Wrench } from "lucide-react";
+import { CircleCheck } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { StatusBadge, type StatusTone } from "@/components/common/status-badge";
+import { StatusBadge } from "@/components/common/status-badge";
 import {
   Accordion,
   AccordionContent,
@@ -12,9 +13,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { useDtcLibrary } from "../hooks/use-dtc-library";
+import { URGENCY_BADGE } from "../constants";
+import { useCodeDescription } from "../hooks/use-dtc-library";
 import { ecuLabel } from "../live-format";
-import { type DtcScan, milOn, type ScanCode } from "../obd/dtc-scan";
+import { type DtcScan, milOn } from "../obd/dtc-scan";
 
 const KINDS: { kind: DtcKind; label: string; note?: string }[] = [
   { kind: "STORED", label: "Stored" },
@@ -26,22 +28,19 @@ const KINDS: { kind: DtcKind; label: string; note?: string }[] = [
   },
 ];
 
-const URGENCY_BADGE = {
-  PROMPT: { tone: "warning", icon: TriangleAlert },
-  SOON: { tone: "neutral", icon: Wrench },
-  WATCH: { tone: "neutral", icon: Eye },
-} as const satisfies Record<string, { tone: StatusTone; icon: unknown }>;
-
 const LIKELIHOOD = { high: "Often", medium: "Sometimes", low: "Rarely" } as const;
 
 /** Stitch "Diagnostics — Fault codes": the codes by how the car reported them. */
 export function CodesCard({
   scan,
   scanning,
+  codeAction,
   className,
 }: {
   scan: DtcScan;
   scanning: boolean;
+  /** A control for each code, e.g. a saved scan's "Log repair". */
+  codeAction?: (code: string) => ReactNode;
   className?: string;
 }) {
   const read = KINDS.some(({ kind }) => scan.steps[kind].state === "done");
@@ -84,7 +83,12 @@ export function CodesCard({
                 </div>
                 {note && <p className="text-xs text-muted-foreground">{note}</p>}
                 {codes.map((item) => (
-                  <CodeItem key={`${item.ecu}-${item.code}`} item={item} scan={scan} />
+                  <CodeItem
+                    key={`${item.ecu}-${item.code}`}
+                    item={item}
+                    scan={scan}
+                    action={codeAction?.(item.code)}
+                  />
                 ))}
               </section>
             );
@@ -98,22 +102,12 @@ export function CodesCard({
   );
 }
 
-function CodeItem({ item, scan }: { item: ScanCode; scan: DtcScan }) {
-  const library = useDtcLibrary();
+function CodeItem({ item, scan, action }: { item: ScanCode; scan: DtcScan; action?: ReactNode }) {
   const { code, ecu } = item;
+  const { description, title } = useCodeDescription(code);
   const kinds = scan.codes.filter((other) => other.code === code).map(({ kind }) => kind);
   const urgency = dtcUrgency(code, kinds, milOn(scan));
   const badge = URGENCY_BADGE[urgency.level];
-  const description = library.data?.describe(code);
-  const title = description
-    ? description.known
-      ? description.title
-      : description.manufacturer
-        ? "Manufacturer-specific code. Its meaning depends on the car maker."
-        : "Unknown code. No generic description."
-    : library.isError
-      ? "Description unavailable"
-      : "Loading description…";
   const causes = description?.known ? description.causes : [];
   const manufacturer = description && !description.known && description.manufacturer;
   const frozen = scan.freezeFrame?.code === code && scan.freezeFrame.ecu === ecu;
@@ -169,17 +163,20 @@ function CodeItem({ item, scan }: { item: ScanCode; scan: DtcScan }) {
           </AccordionItem>
         </Accordion>
       )}
-      {frozen && (
-        <div className="flex justify-end border-t pt-2">
-          {/* A button, not a #hash link: route changes scroll the page to the top. */}
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto p-0 text-xs"
-            onClick={() => document.getElementById("freeze-frame")?.scrollIntoView()}
-          >
-            Freeze frame
-          </Button>
+      {(frozen || action) && (
+        <div className="flex items-center justify-end gap-4 border-t pt-2">
+          {frozen && (
+            // A button, not a #hash link: route changes scroll the page to the top.
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() => document.getElementById("freeze-frame")?.scrollIntoView()}
+            >
+              Freeze frame
+            </Button>
+          )}
+          {action}
         </div>
       )}
     </article>

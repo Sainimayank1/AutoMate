@@ -300,6 +300,16 @@ export const appModules = [
         lazy: () => import("@/features/diagnostics/codes-route"),
         handle: { title: "Fault codes" },
       },
+      {
+        path: "history",
+        lazy: () => import("@/features/diagnostics/history-route"),
+        handle: { title: "History" },
+      },
+      {
+        path: "history/:scanId",
+        lazy: () => import("@/features/diagnostics/scan-route"),
+        handle: { title: "Scan details" },
+      },
     ],
   },
   {

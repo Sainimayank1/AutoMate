@@ -19,6 +19,7 @@ const TABS = [
   { value: "overview", label: "Overview", path: "/diagnostics" },
   { value: "live", label: "Live data", path: "/diagnostics/live" },
   { value: "codes", label: "Fault codes", path: "/diagnostics/codes" },
+  { value: "history", label: "History", path: "/diagnostics/history" },
 ] as const;
 
 /**

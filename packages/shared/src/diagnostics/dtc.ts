@@ -129,6 +129,11 @@ const COMPRESSION_MONITORS = [
   "EGR or VVT system",
 ];
 
+/** Every monitor name `decodeMonitorStatus` gives: a saved scan's are checked against them. */
+export const MONITOR_NAMES: readonly string[] = [
+  ...new Set([...COMMON_MONITORS, ...SPARK_MONITORS, ...COMPRESSION_MONITORS]),
+].filter((name) => name !== null);
+
 const monitorState = (supported: boolean, incomplete: boolean): MonitorState =>
   !supported ? "UNSUPPORTED" : incomplete ? "INCOMPLETE" : "COMPLETE";
 

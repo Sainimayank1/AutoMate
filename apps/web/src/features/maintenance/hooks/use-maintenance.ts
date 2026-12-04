@@ -25,6 +25,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
+import { diagnosticsKeys } from "@/features/diagnostics/hooks/use-diagnostic-scans";
 import { expenseKeys } from "@/features/expenses/hooks/use-expenses";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
@@ -126,6 +127,8 @@ function useSyncRecords() {
       queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
       queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+      // A record linked to fault codes shows as their repair in Diagnostics.
+      queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) }),
     ]);
 }
 

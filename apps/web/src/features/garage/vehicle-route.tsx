@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VehicleDiagnosticsCard } from "@/features/diagnostics/components/vehicle-diagnostics-card";
 import { DeleteVehicleDialog } from "@/features/garage/components/delete-vehicle-dialog";
 import { DetailList } from "@/features/garage/components/detail-list";
 import { VehiclePhotoControl } from "@/features/garage/components/vehicle-photo";
@@ -362,6 +363,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
               />
             </CardContent>
           </Card>
+          <VehicleDiagnosticsCard vehicle={vehicle} />
         </TabsContent>
 
         <TabsContent value="specifications" className="pt-4">

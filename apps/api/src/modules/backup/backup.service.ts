@@ -21,6 +21,8 @@ import {
   type CreateBudgetValues,
   createComponentSchema,
   type CreateComponentValues,
+  createDiagnosticScanSchema,
+  type CreateDiagnosticScanValues,
   createDocumentSchema,
   type CreateDocumentValues,
   createExpenseCategorySchema,
@@ -70,6 +72,7 @@ import type {
   ExpenseCategory as CategoryRow,
   Vehicle as VehicleRow,
 } from "@/generated/prisma/client";
+import { DiagnosticScansService } from "@/modules/diagnostics/diagnostic-scans.service";
 import { DOCUMENT_WITH, toDocumentInput } from "@/modules/documents/documents.mapper";
 import { DocumentsService } from "@/modules/documents/documents.service";
 import { ExpenseBudgetsService } from "@/modules/expenses/expense-budgets.service";
@@ -162,6 +165,7 @@ interface VehiclePlan {
     paused: boolean;
   })[];
   budgets: (Planned<CreateBudgetValues> & { category: BackupCategoryRef | null })[];
+  diagnostics: Planned<Omit<CreateDiagnosticScanValues, "id">>[];
   /** The vehicle's photo. */
   photos: BackupFileRef[];
   /** Filled while restoring: where this vehicle's files go. */
@@ -180,6 +184,7 @@ const emptyCounts = (): BackupCounts => ({
   loans: 0,
   recurring: 0,
   budgets: 0,
+  diagnostics: 0,
 });
 const vehicleName = (values: { make?: unknown; model?: unknown; variant?: unknown }) =>
   [values.make, values.model, values.variant]
@@ -234,6 +239,7 @@ export class BackupService {
     private readonly loans: VehicleLoansService,
     private readonly recurring: RecurringExpensesService,
     private readonly budgets: ExpenseBudgetsService,
+    private readonly diagnostics: DiagnosticScansService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly thumbs: ThumbnailService,
     private readonly regional: RegionalService,
@@ -506,6 +512,7 @@ export class BackupService {
       loans,
       recurring,
       budgets,
+      diagnostics,
     ] = await Promise.all([
       this.prisma.fuelEntry.findMany({
         where,
@@ -556,6 +563,7 @@ export class BackupService {
         include: { category: true },
         orderBy: { createdAt: "asc" },
       }),
+      this.diagnostics.backupRows(userId, row.id),
     ]);
     const attachments = await this.prisma.attachment.findMany({
       where: {
@@ -732,6 +740,7 @@ export class BackupService {
         amount: budget.amount.toFixed(2),
         alertPercent: budget.alertPercent,
       })),
+      diagnostics,
     };
   }
 
@@ -859,6 +868,7 @@ export class BackupService {
       loans: [],
       recurring: [],
       budgets: [],
+      diagnostics: [],
       photos: fileRefs(entry.vehicle.files),
       files: [],
     };
@@ -985,6 +995,9 @@ export class BackupService {
         },
       ];
     });
+    plan.diagnostics = this.validRows(entry.diagnostics, "diagnostics", issues, (row) =>
+      createDiagnosticScanSchema.safeParse(row),
+    );
     plan.budgets = entry.budgets.flatMap((row, rowIndex) => {
       const category = categoryRefSchema.nullable().safeParse(row.category ?? null);
       const result = createBudgetSchema.safeParse({
@@ -1014,6 +1027,7 @@ export class BackupService {
       loans: plan.loans.length,
       recurring: plan.recurring.length,
       budgets: plan.budgets.length,
+      diagnostics: plan.diagnostics.length,
     };
     return this.summarise(plan);
   }
@@ -1253,6 +1267,12 @@ export class BackupService {
           }),
         );
         if (ok) counts.schedules += 1;
+      }
+      for (const { index, values } of plan.diagnostics) {
+        const ok = await this.attempt(issues, "diagnostics", index, () =>
+          this.diagnostics.create(userId, vehicleId, values),
+        );
+        if (ok) counts.diagnostics += 1;
       }
       if (plan.trips.length) {
         const result = await this.prisma.$transaction(

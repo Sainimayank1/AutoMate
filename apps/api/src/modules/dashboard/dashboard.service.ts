@@ -24,6 +24,7 @@ import { Injectable, Logger } from "@nestjs/common";
 
 import { type TextFormat, textFormat } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
+import { DiagnosticScansService } from "@/modules/diagnostics/diagnostic-scans.service";
 import { DocumentsService } from "@/modules/documents/documents.service";
 import { ExpenseFiguresService } from "@/modules/expenses/expense-figures.service";
 import { RecurringExpensesService } from "@/modules/expenses/recurring-expenses.service";
@@ -79,6 +80,7 @@ export class DashboardService {
     private readonly documents: DocumentsService,
     private readonly trips: TripsService,
     private readonly reminders: RemindersService,
+    private readonly diagnostics: DiagnosticScansService,
     private readonly layouts: DashboardLayoutService,
     private readonly regional: RegionalService,
   ) {}
@@ -230,14 +232,16 @@ export class DashboardService {
     today: string,
     text: TextFormat,
   ): Promise<VehicleStatus> {
-    const [policy, maintenance, upcoming, documents, reminders, dismissed] = await Promise.all([
-      insurance,
-      upkeep,
-      payments,
-      papers,
-      this.reminders.open(userId, vehicle.id),
-      this.layouts.dismissed(userId, vehicle.id),
-    ]);
+    const [policy, maintenance, upcoming, documents, reminders, diagnostics, dismissed] =
+      await Promise.all([
+        insurance,
+        upkeep,
+        payments,
+        papers,
+        this.reminders.open(userId, vehicle.id),
+        this.diagnostics.latest(userId, vehicle.id),
+        this.layouts.dismissed(userId, vehicle.id),
+      ]);
     return vehicleStatus(
       {
         vehicle,
@@ -246,6 +250,7 @@ export class DashboardService {
         payments: upcoming.items,
         documents,
         reminders,
+        diagnostics,
         dismissed,
         today,
       },

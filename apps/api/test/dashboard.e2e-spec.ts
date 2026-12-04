@@ -15,6 +15,7 @@ import {
   type DashboardOverview,
   DEFAULT_DASHBOARD_LAYOUT,
   type FuelOverview,
+  latestToday,
   type PageMeta,
   ReportingPeriod,
   resolvePeriod,
@@ -494,7 +495,8 @@ describe("Dashboard (e2e)", () => {
       `${OVERVIEW}?vehicleId=${car.id}&period=custom&from=2026-10-10&to=2026-10-01`,
     ).expect(400);
     expect(errorOf(backwards).details).toEqual([{ field: "to", message: "Ends before it starts" }]);
-    const tomorrow = addDays(todayIn("Asia/Kolkata", new Date()), 1);
+    // The future starts after today in the latest time zone (UTC+14), not after Kolkata's today.
+    const tomorrow = addDays(latestToday(), 1);
     const future = await get(
       arjun,
       `${OVERVIEW}?vehicleId=${car.id}&period=custom&from=2026-10-01&to=${tomorrow}`,

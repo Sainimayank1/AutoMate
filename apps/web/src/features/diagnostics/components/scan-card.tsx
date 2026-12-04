@@ -1,3 +1,4 @@
+import { SCAN_STEPS, type ScanStep } from "@automate/shared";
 import { cn } from "cn";
 import { Circle, CircleAlert, CircleCheck, CircleMinus } from "lucide-react";
 
@@ -14,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatDateTime } from "@/utils/format";
 
 import { PROBLEM_TEXT } from "../live-format";
-import { type DtcScan, SCAN_STEPS, type ScanStep, type StepOutcome } from "../obd/dtc-scan";
+import { type DtcScan, type StepOutcome } from "../obd/dtc-scan";
 
 const STEP_LABELS: Record<ScanStep, string> = {
   STATUS: "Check-engine light and readiness",
@@ -88,11 +89,10 @@ export function ScanCard({
             </p>
           )}
           {scan && (
-            <ul className="grid grid-cols-2 gap-3 border-t pt-3 sm:grid-cols-3 lg:grid-cols-6">
-              {SCAN_STEPS.map((step) => (
-                <Step key={step} label={STEP_LABELS[step]} outcome={scan.steps[step]} />
-              ))}
-            </ul>
+            <StepList
+              steps={scan.steps}
+              className="grid-cols-2 border-t pt-3 sm:grid-cols-3 lg:grid-cols-6"
+            />
           )}
           <span role="status" className="sr-only">
             {running ? RUNNING_TEXT[running] : scanned ? `Scan finished ${scanned}` : ""}
@@ -100,6 +100,23 @@ export function ScanCard({
         </CardContent>
       )}
     </Card>
+  );
+}
+
+/** Each step with its outcome. */
+export function StepList({
+  steps,
+  className,
+}: {
+  steps: Record<ScanStep, StepOutcome>;
+  className?: string;
+}) {
+  return (
+    <ul className={cn("grid gap-3", className)}>
+      {SCAN_STEPS.map((step) => (
+        <Step key={step} label={STEP_LABELS[step]} outcome={steps[step]} />
+      ))}
+    </ul>
   );
 }
 

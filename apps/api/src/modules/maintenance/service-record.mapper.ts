@@ -43,6 +43,7 @@ export function toServiceRecord(row: RecordRow, expenseId: string | null): Servi
     warrantyUntil: isoDate(row.warrantyUntil),
     warrantyNotes: row.warrantyNotes,
     notes: row.notes,
+    faultCodes: row.faultCodes,
     items: row.items.map((item) => ({
       id: item.id,
       name: item.name,
@@ -81,6 +82,7 @@ export function toServiceRecordInput(row: RecordRow): CreateServiceRecordValues 
     warrantyUntil: record.warrantyUntil,
     warrantyNotes: record.warrantyNotes,
     notes: record.notes,
+    faultCodes: record.faultCodes,
     items: record.items.map(({ name, partNumber, scheduleId, componentId }) => ({
       name,
       partNumber,

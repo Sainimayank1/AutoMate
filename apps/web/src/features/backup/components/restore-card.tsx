@@ -53,6 +53,7 @@ const NOUNS: Record<keyof BackupCounts, [string, string]> = {
   loans: ["loan", "loans"],
   recurring: ["recurring payment", "recurring payments"],
   budgets: ["budget", "budgets"],
+  diagnostics: ["fault code scan", "fault code scans"],
 };
 const ROW_LABEL: Record<BackupIssue["section"], string> = {
   vehicle: "Vehicle",
@@ -67,6 +68,7 @@ const ROW_LABEL: Record<BackupIssue["section"], string> = {
   loans: "Loan",
   recurring: "Recurring payment",
   budgets: "Budget",
+  diagnostics: "Fault code scan",
 };
 const plural = (count: number, [one, many]: [string, string]) =>
   `${count} ${count === 1 ? one : many}`;

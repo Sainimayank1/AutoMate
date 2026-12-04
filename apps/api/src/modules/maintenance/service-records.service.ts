@@ -40,6 +40,16 @@ import {
   toServiceRecordInput,
 } from "./service-record.mapper";
 
+/** A service record linked to fault codes, as Diagnostics reads it. */
+export type FaultCodeRepair = {
+  recordId: string;
+  title: string;
+  /** YYYY-MM-DD */
+  serviceDate: string;
+  createdAt: Date;
+  codes: string[];
+};
+
 const NOT_FOUND = "Service record not found";
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 /** Newest first; undated readings last within a day; stable for paging. */
@@ -162,6 +172,22 @@ export class ServiceRecordsService {
       this.prisma.serviceRecord.count({ where }),
     ]);
     return { recent: await this.present(rows), count };
+  }
+
+  /** Records linked to fault codes (Diagnostics), oldest first. */
+  async faultCodeRepairs(userId: string, vehicleId: string): Promise<FaultCodeRepair[]> {
+    const rows = await this.prisma.serviceRecord.findMany({
+      where: { userId, vehicleId, NOT: { faultCodes: { isEmpty: true } } },
+      select: { id: true, title: true, serviceDate: true, createdAt: true, faultCodes: true },
+      orderBy: [{ serviceDate: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map((row) => ({
+      recordId: row.id,
+      title: row.title,
+      serviceDate: row.serviceDate.toISOString().slice(0, 10),
+      createdAt: row.createdAt,
+      codes: row.faultCodes,
+    }));
   }
 
   async get(userId: string, vehicleId: string, id: string): Promise<ServiceRecord> {
@@ -309,6 +335,7 @@ export class ServiceRecordsService {
       warrantyUntil: toDbDate(values.warrantyUntil),
       warrantyNotes: values.warrantyNotes ?? null,
       notes: values.notes ?? null,
+      faultCodes: values.faultCodes ?? [],
     };
     const itemRows = items.map((item, position) => ({
       position,

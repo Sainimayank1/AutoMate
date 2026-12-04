@@ -41,6 +41,8 @@ export type RecordFormValues = {
   warrantyNotes: string;
   description: string;
   notes: string;
+  /** Fault codes (Diagnostics) this work was for. */
+  faultCodes: string[];
 };
 
 /**
@@ -87,6 +89,18 @@ export function newRecordForm(today: string, schedule?: MaintenanceSchedule): Re
     warrantyNotes: "",
     description: "",
     notes: "",
+    faultCodes: [],
+  };
+}
+
+/** "Log repair" on a fault code: a repair for that code, nothing else assumed. */
+export function newRecordFromFaultCode(today: string, code: string): RecordFormValues {
+  return {
+    ...newRecordForm(today),
+    type: ServiceRecordType.REPAIR,
+    title: `${code} repair`,
+    categoryKey: "ENGINE.DIAGNOSTICS",
+    faultCodes: [code],
   };
 }
 
@@ -124,6 +138,7 @@ export function editRecordForm(record: ServiceRecord): RecordFormValues {
     warrantyNotes: text(record.warrantyNotes),
     description: text(record.description),
     notes: text(record.notes),
+    faultCodes: record.faultCodes,
   };
 }
 

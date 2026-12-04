@@ -25,6 +25,8 @@ const STATE: Record<DueState, { label: string; tone: StatusTone; icon: typeof Cl
   due_today: { label: "Due today", tone: "warning", icon: TriangleAlert },
   due_soon: { label: "Due soon", tone: "warning", icon: Clock },
   info: { label: "Info", tone: "neutral", icon: Info },
+  // A fault code the latest saved scan read: an observation, not a due date.
+  reported: { label: "Fault code", tone: "warning", icon: TriangleAlert },
 };
 
 /** The most urgent first; the rest one tap away, so the panel stays beside the hero. */
@@ -37,6 +39,7 @@ const SOURCE: Record<ItemSource, string> = {
   payment: "Payment",
   document: "Document",
   reminder: "Your reminder",
+  diagnostics: "Diagnostics",
 };
 
 /** Row surface by state (Stitch: red for overdue, amber for due, neutral otherwise). */

@@ -6,8 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { ConnectionCard } from "./components/connection-card";
 import { DiagnosticsLayout } from "./components/diagnostics-layout";
+import { HealthCard } from "./components/health-card";
 
-/** Diagnostics overview: connect an OBD-II adapter for the active vehicle (Stitch "Diagnostics"). */
+/**
+ * Diagnostics overview (Stitch "Diagnostics — Overview"): connect an OBD-II adapter for the active
+ * vehicle; beside it, the latest saved scan and what to have ready.
+ */
 export function Component() {
   return (
     <DiagnosticsLayout tab="overview">
@@ -16,7 +20,10 @@ export function Component() {
           <VehicleNotice vehicle={vehicle} />
           <div className="grid items-start gap-6 lg:grid-cols-12">
             <ConnectionCard vehicle={vehicle} className="lg:col-span-8" />
-            <BeforeYouConnect />
+            <div className="flex flex-col gap-6 lg:col-span-4">
+              <HealthCard vehicle={vehicle} />
+              <BeforeYouConnect />
+            </div>
           </div>
         </>
       )}
@@ -52,7 +59,7 @@ const CHECKLIST: [LucideIcon, string][] = [
 
 function BeforeYouConnect() {
   return (
-    <Card className="lg:col-span-4">
+    <Card>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Before you connect

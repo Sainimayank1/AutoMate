@@ -34,6 +34,7 @@ export const BACKUP_SECTIONS = [
   "loans",
   "recurring",
   "budgets",
+  "diagnostics",
 ] as const;
 export type BackupSection = (typeof BACKUP_SECTIONS)[number];
 
@@ -106,6 +107,8 @@ export interface BackupVehicle {
   recurring: Record<string, unknown>[];
   /** Budgets, category by reference (null: everything on the vehicle). */
   budgets: Record<string, unknown>[];
+  /** Saved fault code scans as create input (absent from backups made before them). */
+  diagnostics: Record<string, unknown>[];
 }
 
 /** `GET /backup`: the file the web saves. */
@@ -172,6 +175,7 @@ export const restoreBackupSchema = z.object({
         loans: rows,
         recurring: rows,
         budgets: rows,
+        diagnostics: rows,
       }),
     )
     .max(BACKUP_MAX_VEHICLES, `A backup holds up to ${BACKUP_MAX_VEHICLES} vehicles`),

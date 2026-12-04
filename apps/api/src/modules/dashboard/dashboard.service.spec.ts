@@ -29,6 +29,7 @@ function sources() {
     documents: { forVehicle: vi.fn().mockResolvedValue([]) },
     trips: { dashboardTrips: vi.fn().mockResolvedValue(null) },
     reminders: { open: vi.fn().mockResolvedValue([]) },
+    diagnostics: { latest: vi.fn().mockResolvedValue(null) },
     layouts: { dismissed: vi.fn().mockResolvedValue([]) },
     regional: { of: vi.fn().mockResolvedValue(DEFAULT_REGIONAL) },
   };
@@ -44,6 +45,7 @@ const service = (deps: ReturnType<typeof sources>) =>
     deps.documents as never,
     deps.trips as never,
     deps.reminders as never,
+    deps.diagnostics as never,
     deps.layouts as never,
     deps.regional as never,
   );

@@ -9,6 +9,7 @@ export * from "./common/periods.js";
 export * from "./dashboard/dashboard.schema.js";
 export * from "./diagnostics/dtc.js";
 export * from "./diagnostics/obd-pids.js";
+export * from "./diagnostics/scan.schema.js";
 export * from "./documents/document.schema.js";
 export * from "./expenses/budget.schema.js";
 export * from "./expenses/expense.schema.js";

@@ -1,7 +1,10 @@
 import {
   type ActionItem,
+  type DiagnosticScan,
   DocumentState,
   DocumentType,
+  DTC_KINDS,
+  dtcUrgency,
   type ExpiryItem,
   PaymentState,
   type RecurringPayment,
@@ -30,6 +33,9 @@ const inDays = (days: number) =>
   days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
 const RANK: Record<StatusSeverity, number> = { critical: 0, warning: 1, info: 2 };
 
+/** The latest saved scan and the codes in it with a repair logged since (Diagnostics). */
+export type LatestScan = { scan: DiagnosticScan; repaired: string[] };
+
 /** The latest insurance policy on record, from its payment (Expenses). */
 export type InsuranceOnRecord = { expenseId: string; paidOn: string; policyEnd: string };
 
@@ -47,6 +53,7 @@ export function vehicleStatus(
     payments = [],
     documents = [],
     reminders = [],
+    diagnostics = null,
     dismissed = [],
     today,
   }: {
@@ -58,6 +65,8 @@ export function vehicleStatus(
     payments?: RecurringPayment[];
     /** The user's own reminders for this vehicle (Notifications): due and overdue ones become items. */
     reminders?: Reminder[];
+    /** The latest saved scan (Diagnostics): its fault codes become an item. */
+    diagnostics?: LatestScan | null;
     /** Ids of information-only items the user dismissed for this vehicle. */
     dismissed?: string[];
     /** From MaintenanceService.snapshot().status: due and overdue schedules; tracked = has an active one. */
@@ -74,6 +83,7 @@ export function vehicleStatus(
     ...maintenance.items.map(maintenanceItem),
     ...payments.map((payment) => paymentItem(payment, today, text)),
     ...reminders.map((reminder) => reminderItem(reminder, text)),
+    diagnosticsItem(diagnostics, text),
   ]
     .filter((item): item is ActionItem => item !== null)
     // Only information can be dismissed; anything to do stays until it's done.
@@ -270,6 +280,60 @@ function reminderItem(reminder: Reminder, text: TextFormat): ActionItem | null {
     source: "reminder",
     state: overdue ? "overdue" : left === 0 ? "due_today" : "due_soon",
     action: { label: "Open reminder", href },
+  };
+}
+
+const codeList = (codes: string[]) =>
+  codes.length > 3 ? `${codes.slice(0, 3).join(", ")} +${codes.length - 3}` : codes.join(", ");
+
+/**
+ * Fault codes in the latest saved scan, as the car reported them that day: as urgent as the most
+ * urgent code (`dtcUrgency`). Once a repair is logged for every code it's information, "scan again
+ * to check": a repair is never taken as a fix.
+ */
+function diagnosticsItem(latest: LatestScan | null, text: TextFormat): ActionItem | null {
+  if (!latest) return null;
+  const { scan, repaired } = latest;
+  const codes = [...new Set(scan.codes.map(({ code }) => code))];
+  if (codes.length === 0 && scan.milOn !== true) return null;
+  const href = `/diagnostics/history/${scan.id}`;
+  const from = `the scan of ${text.dateTime(new Date(scan.scannedAt))}`;
+  const open = codes.filter((code) => !repaired.includes(code));
+  if (codes.length > 0 && open.length === 0) {
+    return {
+      id: `diagnostics:${scan.id}:repaired`,
+      severity: "info",
+      title: `Repair logged for ${codeList(codes)}: scan again to check`,
+      detail: `Reported in ${from}`,
+      href,
+      source: "diagnostics",
+      state: "info",
+      action: { label: "Scan again", href: "/diagnostics/codes" },
+    };
+  }
+  const kindsOf = (code: string) =>
+    DTC_KINDS.filter((kind) => scan.codes.some((item) => item.code === code && item.kind === kind));
+  const levels = open.map((code) => dtcUrgency(code, kindsOf(code), scan.milOn).level);
+  return {
+    id: `diagnostics:${scan.id}`,
+    severity: levels.includes("PROMPT")
+      ? "critical"
+      : scan.milOn || levels.includes("SOON")
+        ? "warning"
+        : "info",
+    title: scan.milOn
+      ? open.length > 0
+        ? `Check-engine light on: ${codeList(open)}`
+        : "Check-engine light on"
+      : `${open.length === 1 ? "Fault code" : "Fault codes"} ${codeList(open)} reported`,
+    detail: open.length > 0 ? `From ${from}` : `No code was read in ${from}`,
+    href,
+    source: "diagnostics",
+    state: "reported",
+    action:
+      open.length === 1
+        ? { label: "Log repair", href: `/maintenance/records/new?faultCode=${open[0]}` }
+        : { label: "View scan", href },
   };
 }
 
