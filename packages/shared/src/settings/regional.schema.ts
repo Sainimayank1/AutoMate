@@ -25,6 +25,13 @@ export type EfficiencyUnit = (typeof EfficiencyUnit)[keyof typeof EfficiencyUnit
 export const DateFormat = { DMY: "DMY", MDY: "MDY", YMD: "YMD" } as const;
 export type DateFormat = (typeof DateFormat)[keyof typeof DateFormat];
 
+/** How each date format is written, for labels, hints and empty date fields. */
+export const DATE_PATTERN: Record<DateFormat, string> = {
+  [DateFormat.DMY]: "DD/MM/YYYY",
+  [DateFormat.MDY]: "MM/DD/YYYY",
+  [DateFormat.YMD]: "YYYY-MM-DD",
+};
+
 /**
  * Number and currency formats (separators, grouping, symbol placement). The app's language stays
  * English whichever is chosen.

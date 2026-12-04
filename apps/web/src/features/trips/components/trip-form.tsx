@@ -46,6 +46,7 @@ import { durationText } from "@/features/trips/utils/trip-text";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import {
+  datePattern,
   distanceLabel,
   distanceValue,
   formatDate,
@@ -195,7 +196,7 @@ function TripFields({
             field.onChange(iso(next));
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={{ after: new Date() }}
         />
       )}

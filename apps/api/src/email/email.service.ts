@@ -116,7 +116,7 @@ export class EmailService {
    */
   reminderDigest(
     to: string,
-    digest: Pick<ReminderDigest, "items" | "more">,
+    digest: Pick<ReminderDigest, "items" | "more" | "timeZone">,
     unsubscribeToken: string,
   ) {
     const headers = this.oneClickUrl

@@ -46,6 +46,7 @@ import { applyServerErrors } from "@/lib/forms";
 import { accountToday } from "@/utils/account-time";
 import {
   currencySymbol,
+  datePattern,
   formatCurrency,
   formatDate,
   formatDistance,
@@ -213,7 +214,7 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
             field.onChange(next ? format(next, "yyyy-MM-dd") : "");
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={pastOnly ? { after: new Date() } : undefined}
         />
       )}

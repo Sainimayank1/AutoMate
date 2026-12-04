@@ -20,7 +20,7 @@ type DatePickerProps = {
   "aria-invalid"?: boolean;
 };
 
-/** Popover + Calendar composition (shadcn has no single date-picker component). Shows DD/MM/YYYY. */
+/** Popover + Calendar composition (shadcn has no single date-picker component). Shows the account's date format. */
 export function DatePicker({
   value,
   onChange,

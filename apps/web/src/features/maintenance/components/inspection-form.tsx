@@ -70,7 +70,7 @@ import {
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { distanceValue, formatDistance, formatNumber } from "@/utils/format";
+import { datePattern, distanceValue, formatDistance, formatNumber } from "@/utils/format";
 
 const NONE = "none";
 /** A part a finding can name (id and name are all the form needs). */
@@ -278,7 +278,7 @@ function InspectionFields({
                     field.onChange(next ? format(next, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                   disabledDates={{ after: new Date() }}
                 />
               )}
@@ -416,7 +416,7 @@ function InspectionFields({
                     field.onChange(next ? format(next, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                 />
               )}
             />

@@ -1,5 +1,6 @@
 import {
   createRegionalFormatter,
+  DATE_PATTERN,
   type DateValue,
   EMPTY_VALUE,
   type NumericValue,
@@ -106,6 +107,9 @@ export function formatCostPerDistance(costPerKm: NumericValue | null | undefined
 export function formatPricePerVolume(price: NumericValue | null | undefined, unit = "L"): string {
   return active().pricePerVolume(price, fuelUnitOf(unit));
 }
+
+/** "DD/MM/YYYY": how the account writes dates, for empty date fields. */
+export const datePattern = () => DATE_PATTERN[active().regional.dateFormat];
 
 /** 27/11/2026: a "YYYY-MM-DD" day as it is, an instant as its day in the account's time zone */
 export function formatDate(value: DateValue | null | undefined): string {

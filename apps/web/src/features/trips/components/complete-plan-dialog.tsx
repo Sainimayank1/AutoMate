@@ -30,7 +30,7 @@ import {
 import { useCompleteTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { applyServerErrors } from "@/lib/forms";
 import { accountToday } from "@/utils/account-time";
-import { formatDistance } from "@/utils/format";
+import { datePattern, formatDistance } from "@/utils/format";
 
 const iso = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : "");
 
@@ -141,7 +141,7 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
             field.onChange(iso(next));
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={{ after: new Date() }}
         />
       )}

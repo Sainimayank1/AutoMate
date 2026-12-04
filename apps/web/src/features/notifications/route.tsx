@@ -33,7 +33,7 @@ const CHIPS = [
 ];
 const GROUPS = ["Today", "This week", "Earlier"] as const;
 
-/** Today, this week (the last 7 days) or earlier, by the day it (re)appeared in India. */
+/** Today, this week (the last 7 days) or earlier, by the day it (re)appeared on the account's clock. */
 function groupOf(item: NotificationItem, today: string): (typeof GROUPS)[number] {
   const days = differenceInCalendarDays(
     parseISO(today),

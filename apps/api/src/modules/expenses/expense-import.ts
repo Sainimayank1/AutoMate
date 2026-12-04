@@ -1,4 +1,4 @@
-import { DateFormat, PaymentMethod } from "@automate/shared";
+import { DATE_PATTERN, DateFormat, PaymentMethod } from "@automate/shared";
 
 /** One data row of an import, its cells by meaning (blank when the column isn't there). */
 export type RawRow = {
@@ -82,9 +82,7 @@ export function fileCurrency(table: string[][]): string | null {
 
 /** How to write a date, for messages: the account's order, and ISO. */
 export const dateHint = (format: DateFormat) =>
-  format === DateFormat.YMD
-    ? "YYYY-MM-DD"
-    : `${format === DateFormat.MDY ? "MM/DD/YYYY" : "DD/MM/YYYY"} or YYYY-MM-DD`;
+  format === DateFormat.YMD ? DATE_PATTERN.YMD : `${DATE_PATTERN[format]} or YYYY-MM-DD`;
 
 /**
  * "2026-11-21" (or 2026/11/21), or "21/11/2026" / "21-11-2026" read in the account's order (day

@@ -35,6 +35,7 @@ import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   currencySymbol,
+  datePattern,
   distanceLabel,
   formatCurrency,
   formatCurrencyCompact,
@@ -68,7 +69,7 @@ function FilterFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Dra
         id={`history-${key}`}
         value={field(key) ? parseISO(field(key)) : undefined}
         onChange={(value) => update(key, value ? format(value, "yyyy-MM-dd") : "")}
-        placeholder="DD/MM/YYYY"
+        placeholder={datePattern()}
       />
     </Control>
   );

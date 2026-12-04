@@ -207,9 +207,14 @@ describe("Reminder email (e2e)", () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     const before = await sentCount(user.email);
     const sendTo = (
-      digests as unknown as { sendTo: (id: string, day: string) => Promise<boolean> }
+      digests as unknown as {
+        sendTo: (id: string, day: string, timeZone: string) => Promise<boolean>;
+      }
     ).sendTo.bind(digests);
-    const results = await Promise.all([sendTo(user.id, today), sendTo(user.id, today)]);
+    const results = await Promise.all([
+      sendTo(user.id, today, "Asia/Kolkata"),
+      sendTo(user.id, today, "Asia/Kolkata"),
+    ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await sentCount(user.email)).toBe(before + 1);
   });

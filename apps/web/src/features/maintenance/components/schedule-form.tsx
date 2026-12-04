@@ -41,7 +41,13 @@ import { useComponents } from "@/features/maintenance/hooks/use-maintenance";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { distanceValue, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  datePattern,
+  distanceValue,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 import {
   type ScheduleFormOutput,
@@ -176,7 +182,7 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
             field.onChange(date ? format(date, "yyyy-MM-dd") : "");
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={pastOnly ? { after: new Date() } : undefined}
         />
       )}

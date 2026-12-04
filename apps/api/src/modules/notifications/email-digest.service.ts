@@ -117,7 +117,7 @@ export class EmailDigestService {
         if (!day || (await this.sentOn(userId, day))) continue;
         users += 1;
         try {
-          if (await this.sendTo(userId, day)) sent += 1;
+          if (await this.sendTo(userId, day, timeZone)) sent += 1;
         } catch (error) {
           this.logger.warn({ err: error, userId }, "Reminder email failed for a user");
         }
@@ -138,7 +138,7 @@ export class EmailDigestService {
     return claimed !== null;
   }
 
-  private async sendTo(userId: string, day: string): Promise<boolean> {
+  private async sendTo(userId: string, day: string, timeZone: string): Promise<boolean> {
     await this.notifications.sync(userId, { force: true });
     // Read after the sync: turned off meanwhile means no email, and its start time is current.
     const prefs = await this.prisma.userPreference.findUnique({
@@ -187,7 +187,7 @@ export class EmailDigestService {
     }));
     const delivered = await this.email.reminderDigest(
       prefs.user.email,
-      { items, more: total - rows.length },
+      { items, more: total - rows.length, timeZone },
       token,
     );
     if (!delivered) {

@@ -19,7 +19,7 @@ import { EmailDigestService } from "./email-digest.service";
 import { PushService } from "./push.service";
 
 /**
- * Pushes what's new and, once a day from 8:00 AM India time, sends the reminder emails.
+ * Pushes what's new and, once a day from 8:00 AM on each account's clock, sends the reminder emails.
  * For the scheduled job only (`.github/workflows/notify.yml`): `Authorization: Bearer
  * <DISPATCH_SECRET>`. Not found while no secret is configured.
  */

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { lengthBandLabel } from "@/features/trips/constants";
 import { useRegionalStore } from "@/stores/regional-store";
 import {
+  datePattern,
   distanceLabel,
   distanceValue,
   efficiencyLabel,
@@ -86,6 +87,7 @@ describe("an account's regional preferences", () => {
 
   it("formats with them once stored, and number inputs group digits their way", () => {
     expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "lakh" });
+    expect(datePattern()).toBe("DD/MM/YYYY");
     useRegionalStore.getState().setRegional({
       locale: "en-US",
       currency: "USD",
@@ -100,6 +102,7 @@ describe("an account's regional preferences", () => {
     expect(formatVolume("37.854")).toBe("10 US gal");
     expect(formatEfficiency("12.1")).toBe("28.5 MPG (US)");
     expect(formatDate("2026-04-12")).toBe("04/12/2026");
+    expect(datePattern()).toBe("MM/DD/YYYY");
     expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "thousand" });
     expect([distanceLabel(), volumeLabel(), efficiencyLabel("km/L")]).toEqual([
       "mi",

@@ -46,6 +46,12 @@ export function wallClock(instant: Date, timeZone: string): WallClock {
   };
 }
 
+/** "India time", "New York time": a zone's clock in prose ("around 8:00 AM India time"). */
+export const clockName = (timeZone: string) =>
+  timeZone === "Asia/Kolkata"
+    ? "India time"
+    : `${timeZone.split("/").pop()!.replaceAll("_", " ")} time`;
+
 /** Today's date in the zone, "YYYY-MM-DD". */
 export const todayIn = (timeZone: string, now: Date = new Date()) => wallClock(now, timeZone).date;
 

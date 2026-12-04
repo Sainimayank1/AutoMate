@@ -1,5 +1,6 @@
 import {
   createRegionalFormatter,
+  DATE_PATTERN,
   DateFormat,
   DEFAULT_REGIONAL,
   DistanceUnit,
@@ -97,11 +98,10 @@ const FIELDS: {
   {
     key: "dateFormat",
     label: "Date format",
-    options: [
-      { value: DateFormat.DMY, label: "DD/MM/YYYY" },
-      { value: DateFormat.MDY, label: "MM/DD/YYYY" },
-      { value: DateFormat.YMD, label: "YYYY-MM-DD" },
-    ],
+    options: Object.values(DateFormat).map((format) => ({
+      value: format,
+      label: DATE_PATTERN[format],
+    })),
   },
 ];
 

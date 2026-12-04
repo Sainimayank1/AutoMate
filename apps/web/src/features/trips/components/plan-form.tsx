@@ -42,6 +42,7 @@ import { durationText } from "@/features/trips/utils/trip-text";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import {
+  datePattern,
   distanceName,
   efficiencyLabel,
   efficiencyValue,
@@ -215,7 +216,7 @@ function PlanFields({
             field.onChange(iso(next));
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
         />
       )}
     />

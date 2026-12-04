@@ -51,6 +51,7 @@ import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import {
   currencySymbol,
+  datePattern,
   distanceValue,
   formatCurrency,
   formatDate,
@@ -285,7 +286,7 @@ function RecordFields({
                     field.onChange(date ? format(date, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                   disabledDates={{ after: new Date() }}
                 />
               )}
@@ -538,7 +539,7 @@ function RecordFields({
                     field.onChange(date ? format(date, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                 />
               )}
             />

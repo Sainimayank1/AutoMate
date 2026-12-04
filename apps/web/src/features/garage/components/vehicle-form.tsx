@@ -577,7 +577,7 @@ function NumberField({
   );
 }
 
-/** DatePicker on an ISO (YYYY-MM-DD) form value; shows DD/MM/YYYY. */
+/** DatePicker on an ISO (YYYY-MM-DD) form value; shows the account's date format. */
 function DateField({
   name,
   label,

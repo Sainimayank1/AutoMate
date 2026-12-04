@@ -19,7 +19,10 @@ export const PREFERENCES_SCHEMA: Schema = {
         trips: flag,
         fuel: flag,
         monthlySummary: flag,
-        email: { type: "boolean", description: "The daily reminder email (8:00 AM India time)" },
+        email: {
+          type: "boolean",
+          description: "The daily reminder email (around 8:00 AM in the account's time zone)",
+        },
       },
     },
     regional: {

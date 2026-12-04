@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select";
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { TRIP_FILTER_KEYS, type useTripHistory } from "@/features/trips/hooks/use-trip-history";
-import { formatDate, formatDistance } from "@/utils/format";
+import { datePattern, formatDate, formatDistance } from "@/utils/format";
 
 type History = ReturnType<typeof useTripHistory>;
 type Draft = Record<(typeof TRIP_FILTER_KEYS)[number], string>;
@@ -56,7 +56,7 @@ export function TripFilters({ history }: { history: History }) {
         value={draft[key] ? parseISO(draft[key]) : undefined}
         onChange={(next) => field(key).onChange(next ? format(next, "yyyy-MM-dd") : "")}
         disabledDates={{ after: new Date() }}
-        placeholder="DD/MM/YYYY"
+        placeholder={datePattern()}
       />
     </div>
   );

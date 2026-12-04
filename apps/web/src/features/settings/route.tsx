@@ -1,4 +1,5 @@
 import {
+  clockName,
   EMAIL_DIGEST_TIME,
   type NotificationPreferences,
   type ReminderTiming,
@@ -54,6 +55,7 @@ import {
 } from "@/features/settings/hooks/use-settings";
 import { useRegionalStore } from "@/stores/regional-store";
 import { useSessionStore } from "@/stores/session-store";
+import { accountTimeZone } from "@/utils/account-time";
 import { distanceLabel, formatDate, formatDateTime } from "@/utils/format";
 import { distanceConversion } from "@/utils/unit-conversion";
 
@@ -420,8 +422,8 @@ function EmailRow({ disabled }: { disabled: boolean }) {
       <div>
         <p className="text-sm font-medium">Daily email</p>
         <p className="text-xs text-muted-foreground">
-          One email around {EMAIL_DIGEST_TIME} India time when something urgent or due is new.
-          Starts from when you turn it on.
+          One email around {EMAIL_DIGEST_TIME} {clockName(accountTimeZone())} when something urgent
+          or due is new. Starts from when you turn it on.
         </p>
         {notifications.email && (
           <p className="text-xs text-muted-foreground tabular-nums">
@@ -439,7 +441,7 @@ function EmailRow({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** No pushes between two times (India time); they arrive when it ends. */
+/** No pushes between two times on the account's clock; they arrive when it ends. */
 function QuietHoursRow() {
   const { quietHours } = usePreferences().data!;
   const update = useUpdatePreferences();

@@ -42,7 +42,13 @@ import { CONDITION_LABELS } from "@/features/maintenance/constants";
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { distanceValue, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  datePattern,
+  distanceValue,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 /**
  * Stitch "Add Component" (and its edit variant): what the part is, when it was fitted, its
@@ -144,7 +150,7 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
             field.onChange(next ? format(next, "yyyy-MM-dd") : "");
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={pastOnly ? { after: new Date() } : undefined}
         />
       )}

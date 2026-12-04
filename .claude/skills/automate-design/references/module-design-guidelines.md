@@ -115,7 +115,7 @@ Rules:
 
 **Expense overview (`/expenses`, Stitch "Expenses — Desktop / Mobile", built):**
 
-- Tabs Overview · Transactions · Recurring · Budgets · Ownership · Insights · Categories; a vehicle scope (supports All vehicles) and the IST month.
+- Tabs Overview · Transactions · Recurring · Budgets · Ownership · Insights · Categories; a vehicle scope (supports All vehicles) and the month on the account's clock.
 - **KPI strip** (5 `StatCard`s, two across on phones): Operating (Nov) with the change vs last month (cost ↑ `warning`, ↓ `success`), Operating (2026) with its months, Monthly average, Running cost / km with the km it's priced over, Loan EMI outflow "of ₹… paid this month". Then the one-line operating-cost definition.
 - **Category breakdown:** this month's running cost per category, amount, % and a `Progress h-2` bar in the category colour.
 - **Recent expenses:** 5 rows (table on desktop, list on phones), chips for the most used categories, "Showing 5 of N" and "View all" into Transactions with the same scope.

@@ -42,6 +42,7 @@ import {
 import { COST_LABELS, isVehicleCost } from "@/features/trips/constants";
 import { useSaveTripCost } from "@/features/trips/hooks/use-trips";
 import { applyServerErrors } from "@/lib/forms";
+import { datePattern } from "@/utils/format";
 
 const schema = tripCostFieldsSchema.omit({ id: true });
 type Output = Omit<CreateTripCostValues, "id">;
@@ -161,7 +162,7 @@ function CostFields() {
               field.onChange(next ? format(next, "yyyy-MM-dd") : "");
               field.onBlur();
             }}
-            placeholder="DD/MM/YYYY"
+            placeholder={datePattern()}
             disabledDates={{ after: new Date() }}
           />
         )}

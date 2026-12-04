@@ -1,4 +1,4 @@
-import { wallClock } from "@automate/shared";
+import { clockName, wallClock } from "@automate/shared";
 
 import type { TextFormat } from "@/common/format";
 
@@ -191,7 +191,14 @@ export const templates = {
     ]),
 
   /** The daily reminder email: new HIGH and MEDIUM notifications, grouped by vehicle. */
-  reminderDigest: ({ items, more, appUrl, settingsUrl, unsubscribeUrl }: ReminderDigest) => {
+  reminderDigest: ({
+    items,
+    more,
+    timeZone,
+    appUrl,
+    settingsUrl,
+    unsubscribeUrl,
+  }: ReminderDigest) => {
     const count = items.length + more;
     const urgent = items.filter((item) => item.urgent).length;
     const groups = new Map<string, DigestItem[]>();
@@ -223,7 +230,7 @@ export const templates = {
         { kind: "button", label: "Open AutoMate", url: appUrl },
       ],
       {
-        text: "You're getting this because you turned on daily reminder emails in AutoMate. It comes at most once a day, around 8:00 AM India time, and only when something new needs attention.",
+        text: `You're getting this because you turned on daily reminder emails in AutoMate. It comes at most once a day, around 8:00 AM ${clockName(timeZone)}, and only when something new needs attention.`,
         links: [
           { label: "Manage in Settings", url: settingsUrl },
           { label: "Unsubscribe", url: unsubscribeUrl },
@@ -247,6 +254,8 @@ export interface ReminderDigest {
   items: DigestItem[];
   /** Left out of this email (it lists at most DIGEST_LIMIT). */
   more: number;
+  /** The account's IANA zone: the email comes around 8:00 AM on its clock. */
+  timeZone: string;
   appUrl: string;
   settingsUrl: string;
   unsubscribeUrl: string;

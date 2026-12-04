@@ -57,6 +57,7 @@ describe("email templates", () => {
       appUrl: "https://app.example.in/notifications",
       settingsUrl: "https://app.example.in/settings",
       unsubscribeUrl: "https://app.example.in/unsubscribe#token=abc",
+      timeZone: "Asia/Kolkata",
     };
     const item = (title: string, vehicle: string | null, urgent = false) => ({
       title,
@@ -98,6 +99,13 @@ describe("email templates", () => {
       expect(email.subject).toBe("1 reminder needs your attention");
       expect(email.text).toContain("1 new reminder in AutoMate.");
       expect(email.text).not.toContain("General");
+    });
+
+    it("says when it comes on the account's clock", () => {
+      const digest = (timeZone: string) =>
+        templates.reminderDigest({ ...base, timeZone, items: [], more: 1 }).text;
+      expect(digest("Asia/Kolkata")).toContain("around 8:00 AM India time");
+      expect(digest("America/New_York")).toContain("around 8:00 AM New York time");
     });
 
     it("escapes the user's own text", () => {

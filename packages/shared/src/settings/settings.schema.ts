@@ -71,7 +71,7 @@ export interface NotificationPreferences {
   /** A full tank's mileage well below the vehicle's average. */
   fuel: boolean;
   monthlySummary: boolean;
-  /** The daily reminder email (EMAIL_DIGEST_TIME, India time). Off until the user turns it on. */
+  /** The daily reminder email (EMAIL_DIGEST_TIME on the account's clock). Off until the user turns it on. */
   email: boolean;
 }
 
