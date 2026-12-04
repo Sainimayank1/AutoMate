@@ -42,6 +42,7 @@ import {
   EditProfileDialog,
 } from "@/features/settings/components/account-dialogs";
 import { CalendarFeedCard } from "@/features/settings/components/calendar-feed-card";
+import { RegionalCard } from "@/features/settings/components/regional-card";
 import {
   usePreferences,
   useRemoveAvatar,
@@ -95,7 +96,7 @@ const REMINDERS: {
 ];
 
 /**
- * `/settings` (Stitch "Settings — Security & Preferences"): the profile and photo, preferences
+ * `/settings` (Stitch "Settings — Security & Preferences", "Settings — Regional"): the profile and photo, preferences
  * that follow the account, reminder switches (Notifications reads them), security and the
  * account. Deviations: switches instead of the design's checkboxes, each reminder with a line on
  * when it fires; no plan badge or phone number (we keep neither).
@@ -128,6 +129,7 @@ export function Component() {
       ) : (
         <>
           <PreferencesCard />
+          <RegionalCard />
           <RemindersCard />
           <CalendarFeedCard />
         </>
@@ -271,14 +273,6 @@ function PreferencesCard() {
   const update = useUpdatePreferences();
   const vehicles = useVehicles();
   const { setTheme } = useTheme();
-  const regional = [
-    { label: "Currency", value: "₹ Indian rupee" },
-    { label: "Distance", value: "Kilometres" },
-    { label: "Fuel", value: "Litres, kg or kWh by fuel" },
-    { label: "Dates", value: "DD/MM/YYYY" },
-    { label: "Time zone", value: "India (IST)" },
-    { label: "Language", value: "English (India)" },
-  ];
   return (
     <Card>
       <CardHeader>
@@ -327,20 +321,6 @@ function PreferencesCard() {
               </SelectContent>
             </Select>
           </div>
-        </div>
-        <div className="flex flex-col gap-2 rounded-lg border bg-elevated p-4">
-          <h3 className="text-sm font-medium">Regional format</h3>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
-            {regional.map((row) => (
-              <div key={row.label}>
-                <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="border-t pt-2 text-xs text-muted-foreground">
-            AutoMate is built for India; these are fixed for now.
-          </p>
         </div>
       </CardContent>
     </Card>

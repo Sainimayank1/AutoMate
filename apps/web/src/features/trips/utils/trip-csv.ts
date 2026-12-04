@@ -2,6 +2,7 @@ import type { Trip } from "@automate/shared";
 
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { toCsv } from "@/utils/csv";
+import { currencyCode } from "@/utils/format";
 
 /**
  * Trips as CSV, in the columns the import reads back (its column guess matches them). Dates
@@ -24,7 +25,7 @@ export function tripsToCsv(trips: Trip[], vehicleLabel: (id: string) => string):
     "End km",
     "Distance (km)",
     "Duration (min)",
-    "Actual cost (INR)",
+    `Actual cost (${currencyCode()})`,
     "Notes",
   ];
   const rows = trips.map((trip) => [

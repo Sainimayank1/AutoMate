@@ -135,8 +135,10 @@ describe("backup & export", () => {
     await waitFor(() => expect(downloads).toHaveLength(1));
     const [header, first] = downloads[0]!.text.split("\r\n");
     expect(downloads[0]!.filename).toMatch(/^automate-HR26EV4821-fuel-\d{4}-\d{2}-\d{2}\.csv$/);
-    expect(header).toMatch(/^Filled at,Odometer \(km\),Fuel,/);
-    expect(first).toContain("8100,Petrol,30.000,104.320,3129.60,Full");
+    expect(header).toMatch(
+      /^Filled at,Odometer \(km\),Fuel,Quantity,Unit,Price per unit \(INR\),Amount \(INR\),/,
+    );
+    expect(first).toContain("8100,Petrol,30.000,L,104.320,3129.60,Full");
 
     await user.click(screen.getByRole("button", { name: "Records only (.json)" }));
     await waitFor(() => expect(downloads).toHaveLength(2));

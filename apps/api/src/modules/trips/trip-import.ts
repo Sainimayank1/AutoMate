@@ -1,6 +1,6 @@
-import type { TripImportField } from "@automate/shared";
+import { distanceToKm, DistanceUnit, type TripImportField } from "@automate/shared";
 
-import { parseDate, ungroup } from "@/modules/expenses/expense-import";
+import { dateHint, parseDate, ungroup } from "@/modules/expenses/expense-import";
 
 /** One file row's cells by trip field ("" when unmapped or empty). */
 export type MappedRow = { line: number } & Record<TripImportField, string>;
@@ -48,14 +48,33 @@ export function mapRows(
   });
 }
 
-/** "1,234 km" → "1234"; null when it isn't a plain number ("12,5" is a decimal comma, not 125). */
-export function parseKm(value: string): string | null {
-  const clean = ungroup(value.replace(/\s/g, "").replace(/km$/i, ""));
-  return clean !== null && /^\d+(\.\d+)?$/.test(clean) ? clean : null;
+/**
+ * The distance unit a mapped column is in, from its header ("Distance (mi)", "Start miles",
+ * "Odometer (km)"); the account's own when the header doesn't say.
+ */
+export function unitOfColumn(header: string | undefined, account: DistanceUnit): DistanceUnit {
+  const name = header?.toLowerCase() ?? "";
+  if (/\(mi\)|\bmi\b|\bmiles?\b/.test(name)) return DistanceUnit.MI;
+  if (/\(km\)|\bkm\b|kilomet/.test(name)) return DistanceUnit.KM;
+  return account;
+}
+
+/**
+ * "1,234 km" or "767 mi" → km as a decimal string, to `places` (0 for odometer readings); null
+ * when it isn't a plain number ("12,5" is a decimal comma, not 125).
+ */
+export function parseKm(
+  value: string,
+  unit: DistanceUnit = DistanceUnit.KM,
+  places = 1,
+): string | null {
+  const clean = ungroup(value.replace(/\s/g, "").replace(/(km|mi|miles?)$/i, ""));
+  if (clean === null || !/^\d+(\.\d+)?$/.test(clean)) return null;
+  return unit === DistanceUnit.KM ? clean : distanceToKm(clean, unit, places);
 }
 
 /** "6:05" → "06:05"; anything else as written (the trip schema says what's wrong). */
 export const parseTime = (value: string) => (/^\d:\d{2}$/.test(value) ? `0${value}` : value);
 
-/** ISO (2026-11-22) or Indian (22/11/2026, 22-11-2026) dates, as the expense import reads them. */
-export { parseDate };
+/** ISO (2026-11-22) or slashed dates in the account's order, as the expense import reads them. */
+export { dateHint, parseDate };

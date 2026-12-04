@@ -77,9 +77,29 @@ const ALIASES: Record<TripImportField, string[]> = {
     "start odometer",
     "odometer start",
     "odometer (start)",
+    "start mi",
+    "start miles",
   ],
-  endKm: ["end km", "ending odometer", "end odometer", "odometer end", "odometer (end)"],
-  distanceKm: ["distance (km)", "distance", "distance km", "km"],
+  endKm: [
+    "end km",
+    "ending odometer",
+    "end odometer",
+    "odometer end",
+    "odometer (end)",
+    "end mi",
+    "end miles",
+  ],
+  // The import reads miles from a column whose header says so.
+  distanceKm: [
+    "distance (km)",
+    "distance",
+    "distance km",
+    "km",
+    "distance (mi)",
+    "distance mi",
+    "distance (miles)",
+    "miles",
+  ],
   notes: ["notes", "note", "comments", "description"],
 };
 const normal = (header: string) => header.trim().toLowerCase().replace(/\s+/g, " ");

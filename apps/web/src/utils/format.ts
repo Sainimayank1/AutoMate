@@ -29,6 +29,9 @@ export const numberSeparators = () => active().separators;
 /** "₹", "$", "€": the account's currency as amounts show it. */
 export const currencySymbol = () => active().currencySymbol;
 
+/** The account's currency code ("INR"), for CSV headers: every amount is in it. */
+export const currencyCode = () => active().regional.currency;
+
 /** The symbol follows the number (1.234,50 € in de-DE): money inputs put it after. */
 export const currencyAfter = () => active().currencyAfter;
 

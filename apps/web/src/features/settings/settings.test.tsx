@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { useRegionalStore } from "@/stores/regional-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
@@ -67,6 +68,7 @@ const body = (config?: InternalAxiosRequestConfig) =>
 beforeEach(() => {
   useSessionStore.getState().setSession({ user: testUser, accessToken: "t" });
   useActiveVehicleStore.setState({ activeVehicleId: null });
+  useRegionalStore.setState({ regional: DEFAULT_REGIONAL });
 });
 
 describe("settings", () => {
@@ -87,6 +89,73 @@ describe("settings", () => {
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches().map(body)).toEqual([{ theme: "LIGHT" }, { notifications: { trips: false } }]);
     expect(screen.getByText("DD/MM/YYYY")).toBeInTheDocument();
+  });
+
+  it("previews a new regional format and saves it after confirming the currency", async () => {
+    const calls = api({
+      ...base,
+      "PATCH /users/me/preferences": (config) => {
+        const change = body(config) as Pick<UserPreferences, "regional">;
+        return ok({ ...preferences, regional: { ...preferences.regional, ...change.regional } });
+      },
+    });
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    const heading = await screen.findByRole("heading", { name: "Regional format" });
+    const card = within(heading.closest<HTMLElement>("[data-slot=card]")!);
+    const save = card.getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();
+    expect(card.getByText("No changes")).toBeInTheDocument();
+    expect(card.getByText("₹1,25,000.00")).toBeInTheDocument();
+
+    await user.click(card.getByRole("combobox", { name: "Distance" }));
+    await user.click(await screen.findByRole("option", { name: "Miles" }));
+    await user.click(card.getByRole("combobox", { name: "Currency" }));
+    await user.click(await screen.findByRole("option", { name: /^USD/ }));
+    expect(card.getByText("7,767.1 mi")).toBeInTheDocument();
+    expect(card.getByText("$1,25,000.00")).toBeInTheDocument();
+
+    await user.click(save);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(
+      dialog.getByText(/₹10,000\.00 becomes \$10,000\.00\. AutoMate doesn't convert currencies/),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Change currency" }));
+
+    const patches = () => calls.filter((call) => call.method === "patch").map(body);
+    await waitFor(() =>
+      expect(patches()).toEqual([
+        { regional: { ...DEFAULT_REGIONAL, distanceUnit: "MI", currency: "USD" } },
+      ]),
+    );
+    await waitFor(() => expect(card.getByRole("button", { name: "Save changes" })).toBeDisabled());
+    expect(useRegionalStore.getState().regional.currency).toBe("USD");
+  });
+
+  it("picks a time zone by search and resets the draft to India", async () => {
+    const calls = api(base);
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    const heading = await screen.findByRole("heading", { name: "Regional format" });
+    const card = within(heading.closest<HTMLElement>("[data-slot=card]")!);
+    await user.click(card.getByRole("combobox", { name: "Time zone" }));
+    await user.type(await screen.findByLabelText("Search time zones"), "New York");
+    await user.click(await screen.findByRole("option", { name: /America\/New_York/ }));
+    expect(card.getByText("26/11/2026, 11:00 PM")).toBeInTheDocument();
+    expect(card.getByRole("button", { name: "Save changes" })).toBeEnabled();
+
+    // India is offered by its current name, not ICU's "Asia/Calcutta".
+    await user.click(card.getByRole("combobox", { name: "Time zone" }));
+    await user.type(await screen.findByLabelText("Search time zones"), "Kolkata");
+    expect(await screen.findByRole("option", { name: /Asia\/Kolkata/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(card.getByRole("button", { name: "Reset to India defaults" }));
+    expect(card.getByText("27/11/2026, 9:30 AM")).toBeInTheDocument();
+    expect(card.getByText("No changes")).toBeInTheDocument();
+    expect(calls.filter((call) => call.method === "patch")).toHaveLength(0);
   });
 
   it("sets quiet hours and explains when push can't work here", async () => {

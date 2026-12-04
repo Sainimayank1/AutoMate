@@ -1,7 +1,14 @@
-import { parseCsv } from "@automate/shared";
+import { DateFormat, parseCsv } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
-import { isLinkedSource, parseAmount, parseDate, parsePayment, readRows } from "./expense-import";
+import {
+  fileCurrency,
+  isLinkedSource,
+  parseAmount,
+  parseDate,
+  parsePayment,
+  readRows,
+} from "./expense-import";
 
 describe("parseCsv", () => {
   it("reads quoted cells with commas, quotes and line breaks, and drops a BOM", () => {
@@ -36,6 +43,17 @@ describe("readRows", () => {
 
   it("names the columns it needs", () => {
     expect(readRows([["Date", "Title"]])).toEqual({ missing: ["category", "amount (inr)"] });
+    expect(readRows([["Date", "Title"]], "USD")).toEqual({ missing: ["category", "amount (usd)"] });
+  });
+
+  it("reads the currency an amount column names", () => {
+    const table = [
+      ["Date", "Title", "Category", "Amount (USD)"],
+      ["2026-11-21", "Toll", "Daily usage", "12.50"],
+    ];
+    expect(fileCurrency(table)).toBe("USD");
+    expect(readRows(table)).toEqual([expect.objectContaining({ amount: "12.50" })]);
+    expect(fileCurrency([["Date", "Amount"]])).toBeNull();
   });
 });
 
@@ -46,6 +64,9 @@ describe("cells", () => {
     expect(parseDate("1-2-2026")).toBe("2026-02-01");
     expect(parseDate("31/02/2026")).toBeNull();
     expect(parseDate("Nov 21")).toBeNull();
+    // Month first for an account that writes dates that way.
+    expect(parseDate("11/21/2026", DateFormat.MDY)).toBe("2026-11-21");
+    expect(parseDate("2026/11/21", DateFormat.MDY)).toBe("2026-11-21");
   });
 
   it("reads rupee amounts, and knows a refund", () => {
@@ -58,6 +79,10 @@ describe("cells", () => {
     // A decimal comma isn't a thousands separator: refused, never read as 150050.
     expect(parseAmount("1500,50")).toBeNull();
     expect(parseAmount("1,50")).toBeNull();
+    // Only the account's own currency: a dollar amount isn't read as rupees.
+    expect(parseAmount("$12.50")).toBeNull();
+    expect(parseAmount("$12.50", { code: "USD", symbol: "$" })).toEqual({ amount: "12.50" });
+    expect(parseAmount("12.50 USD", { code: "USD", symbol: "$" })).toEqual({ amount: "12.50" });
   });
 
   it("matches payment methods by value or label", () => {
