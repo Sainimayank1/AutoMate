@@ -2,7 +2,7 @@ import { OBD_PID_SPEED, type ObdPid } from "@automate/shared";
 
 import { distanceLabel, distanceValue, formatNumber } from "@/utils/format";
 
-import type { PidReading, ReadingProblem } from "./obd/obd-client";
+import { isEngineEcu, type PidReading, type ReadingProblem } from "./obd/obd-client";
 
 /** Engine speed, coolant and vehicle speed: the gauges (at most three, design skill); the rest are tiles. */
 export const GAUGE_PIDS = [0x0c, 0x05, 0x0d];
@@ -36,6 +36,21 @@ export function formatReading(definition: ObdPid, value: number): string {
     maxFractionDigits: digits,
   });
 }
+
+/** "7E8 (engine)". */
+export const ecuLabel = (ecu: string) => (isEngineEcu(ecu) ? `${ecu} (engine)` : ecu);
+
+/** 90 → "1 h 30 min". */
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} min`;
+  return rest ? `${formatNumber(hours)} h ${rest} min` : `${formatNumber(hours)} h`;
+}
+
+/** Kilometres the car reported, in the account's distance unit. */
+export const formatDistance = (km: number) =>
+  `${formatNumber(distanceValue(km, 0) ?? km)} ${distanceLabel()}`;
 
 /** "812 rpm"; the run time has no unit. */
 export const formatWithUnit = (definition: ObdPid, value: number) =>

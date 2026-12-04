@@ -7,13 +7,11 @@ import { Button } from "@/components/ui/button";
 import { type ChartConfig, ChartContainer } from "@/components/ui/chart";
 import { formatNumber } from "@/utils/format";
 
-import { displayUnit, displayValue, formatWithUnit, readingView } from "../live-format";
-import { isEngineEcu, type PidReading } from "../obd/obd-client";
+import { displayUnit, displayValue, ecuLabel, formatWithUnit, readingView } from "../live-format";
+import type { PidReading } from "../obd/obd-client";
 import { HISTORY_MS, type Sample } from "../stores/live-store";
 
 const config = { value: { label: "Value", color: "var(--primary)" } } satisfies ChartConfig;
-
-const ecuLabel = (ecu: string) => (isEngineEcu(ecu) ? `${ecu} (engine)` : ecu);
 
 /**
  * Stitch "Diagnostics — Live data" sensor detail: the last two minutes (in memory only), who

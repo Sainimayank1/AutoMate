@@ -33,6 +33,7 @@ import { ERROR_COPY, STEP_TEXT, TRANSPORT_LABELS } from "../constants";
 import { type ObdCapabilities, obdCapabilities } from "../obd/capabilities";
 import type { TransportKind } from "../obd/transport";
 import { type ConnectedAdapter, useObdStore } from "../stores/obd-store";
+import { SimulatedAlert } from "./notices";
 
 const TRANSPORT_ICONS: Record<TransportKind, LucideIcon> = {
   BLE: Bluetooth,
@@ -93,15 +94,7 @@ export function ConnectionCard({ vehicle, className }: { vehicle: Vehicle; class
     action = disconnectButton("max-md:hidden");
     body = (
       <>
-        {adapter.transport === "SIMULATED" && (
-          <Alert>
-            <FlaskConical />
-            <AlertDescription>
-              Simulated adapter: these aren&apos;t readings from your car, and nothing from it is
-              saved.
-            </AlertDescription>
-          </Alert>
-        )}
+        {adapter.transport === "SIMULATED" && <SimulatedAlert />}
         {adapter.vehicleId !== vehicle.id && (
           <Alert className="border-warning/40 bg-warning/10 text-warning">
             <TriangleAlert />

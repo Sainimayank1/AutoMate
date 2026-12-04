@@ -7,6 +7,7 @@ export * from "./backup/backup.schema.js";
 export * from "./common/payment-method.js";
 export * from "./common/periods.js";
 export * from "./dashboard/dashboard.schema.js";
+export * from "./diagnostics/dtc.js";
 export * from "./diagnostics/obd-pids.js";
 export * from "./documents/document.schema.js";
 export * from "./expenses/budget.schema.js";

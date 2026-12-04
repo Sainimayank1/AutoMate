@@ -18,6 +18,7 @@ import { formatRegistration } from "@/utils/format";
 const TABS = [
   { value: "overview", label: "Overview", path: "/diagnostics" },
   { value: "live", label: "Live data", path: "/diagnostics/live" },
+  { value: "codes", label: "Fault codes", path: "/diagnostics/codes" },
 ] as const;
 
 /**
