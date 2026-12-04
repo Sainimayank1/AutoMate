@@ -3,7 +3,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=()
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(self), payment=(), bluetooth=(self), serial=(self)
 
 # Vite fingerprints these file names, so they can be cached for good.
 /assets/*

@@ -21,8 +21,9 @@ This document contains the 11 product modules and their functional requirements,
 9. [Notifications Center](#module-10--notifications-center)
 10. [Settings & Personalization](#module-11--settings--personalization)
 11. [Backup, Import & Export](#module-12--backup-import--export)
-12. [Cross-module requirements](#13-cross-module-requirements)
-13. [Product development priority](#14-product-development-priority)
+12. [Diagnostics (OBD-II)](#module-13--diagnostics-obd-ii)
+13. [Cross-module requirements](#13-cross-module-requirements)
+14. [Product development priority](#14-product-development-priority)
 
 ---
 
@@ -707,6 +708,27 @@ Data portability and backup management.
 - Delete specific records
 - Export all user data
 - Delete account and associated data
+
+---
+
+## Module 13 — Diagnostics (OBD-II)
+
+Read the car's own diagnostic data through an OBD-II adapter plugged into its port: live engine readings, fault codes and a history of scans. Added after the original plan; design, decisions and phases in [architecture/diagnostics.md](architecture/diagnostics.md).
+
+### Features
+
+- Connect a compatible adapter from the browser: Bluetooth LE, Classic Bluetooth (paired) or a USB cable, ELM327-compatible
+- See which standard sensors the car supports, and monitor them live (engine speed, coolant temperature, speed, load, throttle, intake air, control module voltage and others the car reports)
+- Scan for stored, pending and permanent fault codes, with the check-engine light status, freeze-frame data and a plain description of each code
+- Save a scan to the vehicle, review earlier scans and see codes that are new, no longer reported or recurring
+- Log a repair in Maintenance from a code, and scan again afterwards to compare
+
+### Rules
+
+- Read-only: never clear codes, change settings or send manufacturer-specific commands
+- Never show a reading the car didn't give: unsupported or missing values are "—", never 0; simulated data is never shown or saved as real
+- Use only while parked; generic OBD-II covers emissions-related data, not every system, and says nothing about a hybrid's high-voltage battery
+- A code missing from one scan is "no longer reported", never "repaired"
 
 ---
 

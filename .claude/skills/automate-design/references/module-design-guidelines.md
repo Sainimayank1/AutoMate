@@ -305,6 +305,25 @@ Use a vertical stepped layout or 3 tiles connected by "+"/"−" operators so the
 
 ---
 
+## M13 · Diagnostics (OBD-II)
+
+**Job:** read the car's own diagnostic data through an OBD-II adapter, honestly: what the car said, when, and what it can't say. Rules in `docs/architecture/diagnostics.md`.
+
+**As built (phase 1, `/diagnostics`, from the Stitch "Diagnostics — Desktop / Mobile" screens):** the page header ("Diagnostics", the description, and a mono chip with the vehicle's name, plate and fuel) and an 8/4 grid. **OBD adapter** card (`lg:col-span-8`): a `StatusBadge` beside the title (Not connected, Connecting, Connected, Connection lost and Couldn't connect in the destructive tone, Not supported), the body for the state and its action: an inline "Connect adapter" group with one outline button per connection type (icon on the right; the ones this browser lacks disabled with "Not available in this browser"), Cancel while connecting, Reconnect (same connection type) after a lost link, and Disconnect (card action on desktop, beside "Last read" on mobile). Connected shows a divided `dl` of label/value rows, captions under the label: adapter name, "reports ELM327 v1.5" (never taken at its word), connection, protocol, control units answering (mono), "Voltage at the OBD port (adapter)" (mono, with a caption that it isn't a battery test). **Before you connect** card (`lg:col-span-4`): what's needed, one muted icon per item, then what generic OBD-II covers below a rule.
+
+**As built (phase 2, `/diagnostics/live`, from the Stitch "Diagnostics — Live data — Desktop / Mobile" screens):** link tabs under the header (Overview, Live data). A status bar card: Connected badge, connection · protocol, the measured rate ("≈ 6 readings/s", "Reading…", "Paused") and Pause/Resume. Three `GaugeRing`s (engine speed, coolant, speed in the account's unit; smaller and in one row on mobile), each a button that opens its detail. **Sensors** card (`lg:col-span-8` beside the detail): `SearchInput`, "Choose sensors" (a `Popover` of checkboxes, unsupported ones marked; kept on the device), and read-out tiles (2 columns, 4 on desktop) with the name, a mono value or "—", the age or the reason, and a Stale badge. The sensor detail (`lg:col-span-4` card on desktop, bottom `Sheet` on mobile): value, the last two minutes as an area chart with its range, the reporting ECU, the PID and the formula. While the car reports a speed above 0, the gauges and tiles give way to "Live data paused: the car reports 24 km/h. It resumes when the car stops.", with no Resume (the Stitch screen's Resume button was left out on purpose). No adapter: `EmptyState` pointing to the Overview tab.
+
+**Rules:**
+
+- The first connect on a device asks "Use diagnostics only while parked" (`ConfirmDialog`, "I'm parked, continue").
+- A reading the car didn't give is "—" with the reason, never 0; no health score, no "healthy". Live values (phase 2) use at most three `GaugeRing`s; the rest are read-out tiles with their age and a stale badge.
+- The simulated adapter (development builds only) always shows "Simulated adapter: these aren't readings from your car, and nothing from it is saved."
+- Electric vehicles get a note that generic OBD-II mostly doesn't apply; hybrids, that it says nothing about the high-voltage battery or inverter.
+
+**States:** unsupported browser (which browsers work), not a secure page, connecting (the step: choose in the browser's list, setting up, looking for the protocol), every failure with what to do (no adapter chosen, access blocked, not an adapter, couldn't connect, connection lost, stopped answering, adapter error, the car didn't answer), adapter connected while another vehicle was selected, no vehicle (Garage prompt).
+
+---
+
 ## Global screens
 
 ### Authentication (outside the shell)

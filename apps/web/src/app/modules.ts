@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   type LucideIcon,
   Map,
+  ScanLine,
   Settings,
   Wrench,
 } from "lucide-react";
@@ -277,6 +278,22 @@ export const appModules = [
       {
         path: "/maintenance/inspections/:inspectionId/edit",
         lazy: () => import("@/features/maintenance/edit-inspection-route"),
+      },
+    ],
+  },
+  {
+    id: "diagnostics",
+    title: "Diagnostics",
+    description: "Live engine data and fault codes from an OBD-II adapter.",
+    path: "/diagnostics",
+    icon: ScanLine,
+    navGroup: "management",
+    lazy: () => import("@/features/diagnostics/diagnostics-route"),
+    children: [
+      {
+        path: "live",
+        lazy: () => import("@/features/diagnostics/live-route"),
+        handle: { title: "Live data" },
       },
     ],
   },

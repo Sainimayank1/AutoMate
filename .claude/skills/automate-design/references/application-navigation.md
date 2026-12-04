@@ -6,13 +6,13 @@ There is one shell for the whole product: `components/layout/AppShell` (shadcn `
 
 The navigation is driven by `apps/web/src/app/modules.ts`, the single registry for routes and the sidebar. The target grouping is below; update `NavGroup`, `NAV_GROUP_LABELS` and each module's `navGroup` when the shell is next touched.
 
-| Group (label)    | Items (icon)                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | Dashboard (`LayoutDashboard`)                                                                                 |
-| **My vehicles**  | Garage (`Car`)                                                                                                |
-| **Management**   | Fuel (`Fuel`), Expenses (`ReceiptIndianRupee`), Maintenance (`Wrench`), Documents (`FileText`), Trips (`Map`) |
-| **Intelligence** | Analytics (`ChartNoAxesCombined`)                                                                             |
-| **Personal**     | Notifications (`Bell`, with unread count), Settings (`Settings`), Backup & Export (`DatabaseBackup`)          |
+| Group (label)    | Items (icon)                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**     | Dashboard (`LayoutDashboard`)                                                                                                           |
+| **My vehicles**  | Garage (`Car`)                                                                                                                          |
+| **Management**   | Fuel (`Fuel`), Expenses (`ReceiptIndianRupee`), Maintenance (`Wrench`), Diagnostics (`ScanLine`), Documents (`FileText`), Trips (`Map`) |
+| **Intelligence** | Analytics (`ChartNoAxesCombined`)                                                                                                       |
+| **Personal**     | Notifications (`Bell`, with unread count), Settings (`Settings`), Backup & Export (`DatabaseBackup`)                                    |
 
 The order is fixed. Keep it compact: no nested sub-menus in the sidebar. Sub-views are tabs inside the module.
 
