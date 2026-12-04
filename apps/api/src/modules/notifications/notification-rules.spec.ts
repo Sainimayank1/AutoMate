@@ -8,6 +8,7 @@ import type {
 import { inQuietHours, nextReminderDate, reminderState } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 import {
@@ -54,15 +55,18 @@ describe("actionOf", () => {
 
 describe("transferCandidates", () => {
   it("raises one urgent notice per open transfer, never linked to the sender's vehicle", () => {
-    const [notice] = transferCandidates([
-      {
-        id: "t1",
-        vehicleName: "Maruti Suzuki Victoris LXI",
-        registrationNumber: "HR26EV4821",
-        expiresAt: new Date("2026-12-05T23:59:59.999Z"),
-        fromUser: { name: "Arjun Mehta" },
-      },
-    ]);
+    const [notice] = transferCandidates(
+      [
+        {
+          id: "t1",
+          vehicleName: "Maruti Suzuki Victoris LXI",
+          registrationNumber: "HR26EV4821",
+          expiresAt: new Date("2026-12-05T23:59:59.999+05:30"),
+          fromUser: { name: "Arjun Mehta" },
+        },
+      ],
+      INDIA_TEXT,
+    );
     expect(notice).toMatchObject({
       dedupeKey: "transfer:t1",
       priority: "HIGH",
@@ -76,7 +80,7 @@ describe("transferCandidates", () => {
 
 describe("documentCandidates", () => {
   it("raises the nearest reminder day reached, one notification per stage", () => {
-    const [twelve] = documentCandidates([doc({})], TODAY);
+    const [twelve] = documentCandidates([doc({})], TODAY, INDIA_TEXT);
     expect(twelve).toMatchObject({
       dedupeKey: "document:d1:2026-12-10:30",
       kind: "document.expiring",
@@ -85,19 +89,21 @@ describe("documentCandidates", () => {
       body: "PUC renewal · HR026-PUC-9921",
       href: "/documents/d1",
     });
-    const [week] = documentCandidates([doc({ expiryDate: "2026-12-03" })], TODAY);
+    const [week] = documentCandidates([doc({ expiryDate: "2026-12-03" })], TODAY, INDIA_TEXT);
     expect(week).toMatchObject({ dedupeKey: "document:d1:2026-12-03:7", priority: "MEDIUM" });
   });
 
   it("says expired with high priority, nothing before the first reminder day, and remind-on dates", () => {
-    expect(documentCandidates([doc({ expiryDate: "2026-11-20" })], TODAY)[0]).toMatchObject({
+    expect(
+      documentCandidates([doc({ expiryDate: "2026-11-20" })], TODAY, INDIA_TEXT)[0],
+    ).toMatchObject({
       dedupeKey: "document:d1:2026-11-20:expired",
       priority: "HIGH",
       title: "PUC certificate expired on 20 Nov 2026",
     });
-    expect(documentCandidates([doc({ expiryDate: "2027-06-01" })], TODAY)).toEqual([]);
+    expect(documentCandidates([doc({ expiryDate: "2027-06-01" })], TODAY, INDIA_TEXT)).toEqual([]);
     expect(
-      documentCandidates([doc({ expiryDate: null, remindOn: "2026-11-28" })], TODAY),
+      documentCandidates([doc({ expiryDate: null, remindOn: "2026-11-28" })], TODAY, INDIA_TEXT),
     ).toMatchObject([
       { dedupeKey: "document:d1:remind:2026-11-28", title: "Reminder: PUC certificate" },
     ]);
@@ -121,7 +127,7 @@ const schedule = (status: string, overrides: Partial<MaintenanceSchedule> = {}) 
 
 describe("maintenanceCandidates", () => {
   it("keys each cycle and stage, whichever of date or km comes first", () => {
-    expect(maintenanceCandidates([schedule("DUE_SOON")])).toEqual([
+    expect(maintenanceCandidates([schedule("DUE_SOON")], INDIA_TEXT)).toEqual([
       {
         dedupeKey: "maintenance:s1:2026-12-15|10000:DUE_SOON",
         category: "MAINTENANCE",
@@ -133,16 +139,17 @@ describe("maintenanceCandidates", () => {
         vehicleId: CAR,
       },
     ]);
-    expect(maintenanceCandidates([schedule("OVERDUE")])[0]).toMatchObject({ priority: "HIGH" });
+    expect(maintenanceCandidates([schedule("OVERDUE")], INDIA_TEXT)[0]).toMatchObject({
+      priority: "HIGH",
+    });
   });
 
   it("leaves out schedules up to date, paused or with reminders off", () => {
     expect(
-      maintenanceCandidates([
-        schedule("UP_TO_DATE"),
-        schedule("PAUSED"),
-        schedule("DUE", { remindersEnabled: false }),
-      ]),
+      maintenanceCandidates(
+        [schedule("UP_TO_DATE"), schedule("PAUSED"), schedule("DUE", { remindersEnabled: false })],
+        INDIA_TEXT,
+      ),
     ).toEqual([]);
   });
 });
@@ -161,7 +168,7 @@ describe("paymentCandidates", () => {
     }) as RecurringPayment;
 
   it("raises due and overdue payments with the amount and EMI number", () => {
-    expect(paymentCandidates([payment("DUE"), payment("SCHEDULED")])).toMatchObject([
+    expect(paymentCandidates([payment("DUE"), payment("SCHEDULED")], INDIA_TEXT)).toMatchObject([
       {
         dedupeKey: "payment:r1:2026-12-05:DUE",
         priority: "MEDIUM",
@@ -170,7 +177,7 @@ describe("paymentCandidates", () => {
         href: "/expenses/recurring?pay=r1&due=2026-12-05",
       },
     ]);
-    expect(paymentCandidates([payment("OVERDUE")])[0]).toMatchObject({
+    expect(paymentCandidates([payment("OVERDUE")], INDIA_TEXT)[0]).toMatchObject({
       priority: "HIGH",
       title: "Car loan EMI is overdue (was due 5 Dec 2026)",
     });
@@ -179,26 +186,29 @@ describe("paymentCandidates", () => {
 
 describe("tripCandidates", () => {
   it("words each trip reminder", () => {
-    const [departure, unconfirmed] = tripCandidates([
-      {
-        kind: "departure",
-        tripId: "t1",
-        vehicleId: CAR,
-        label: "Gurugram to Jaipur",
-        date: "2026-12-02",
-        days: 4,
-        link: "/trips/plans/t1",
-      },
-      {
-        kind: "unconfirmed",
-        tripId: "t2",
-        vehicleId: CAR,
-        label: "Weekend in Rishikesh",
-        date: "2026-11-24",
-        days: 4,
-        link: "/trips/plans/t2",
-      },
-    ]);
+    const [departure, unconfirmed] = tripCandidates(
+      [
+        {
+          kind: "departure",
+          tripId: "t1",
+          vehicleId: CAR,
+          label: "Gurugram to Jaipur",
+          date: "2026-12-02",
+          days: 4,
+          link: "/trips/plans/t1",
+        },
+        {
+          kind: "unconfirmed",
+          tripId: "t2",
+          vehicleId: CAR,
+          label: "Weekend in Rishikesh",
+          date: "2026-11-24",
+          days: 4,
+          link: "/trips/plans/t2",
+        },
+      ],
+      INDIA_TEXT,
+    );
     expect(departure).toMatchObject({
       dedupeKey: "trip:t1:departure:2026-12-02",
       title: "Gurugram to Jaipur starts on 2 Dec 2026",
@@ -218,7 +228,7 @@ describe("mileageCandidate", () => {
     }) as FuelSummary;
 
   it("raises a recent full tank 15% or more below the average", () => {
-    expect(mileageCandidate(CAR, summary("13.00", "15.60"), TODAY)).toMatchObject({
+    expect(mileageCandidate(CAR, summary("13.00", "15.60"), TODAY, INDIA_TEXT)).toMatchObject({
       dedupeKey: `fuel:${CAR}:2026-11-20T03:30:00.000Z`,
       title: "Mileage dropped to 13.0 km/L",
       body: "On the full tank of 20 Nov 2026: 17% below the average of 15.6 km/L",
@@ -226,10 +236,15 @@ describe("mileageCandidate", () => {
   });
 
   it("stays quiet for small drops, too few cycles or an old fill", () => {
-    expect(mileageCandidate(CAR, summary("14.20", "15.60"), TODAY)).toBeNull();
-    expect(mileageCandidate(CAR, summary("13.00", "15.60", 2), TODAY)).toBeNull();
+    expect(mileageCandidate(CAR, summary("14.20", "15.60"), TODAY, INDIA_TEXT)).toBeNull();
+    expect(mileageCandidate(CAR, summary("13.00", "15.60", 2), TODAY, INDIA_TEXT)).toBeNull();
     expect(
-      mileageCandidate(CAR, summary("13.00", "15.60", 4, "2026-09-01T03:30:00.000Z"), TODAY),
+      mileageCandidate(
+        CAR,
+        summary("13.00", "15.60", 4, "2026-09-01T03:30:00.000Z"),
+        TODAY,
+        INDIA_TEXT,
+      ),
     ).toBeNull();
   });
 });
@@ -242,12 +257,12 @@ describe("summaryCandidate", () => {
       records: 9,
       vehicles: 2,
     };
-    expect(summaryCandidate("2026-10", totals)).toMatchObject({
+    expect(summaryCandidate("2026-10", totals, INDIA_TEXT)).toMatchObject({
       dedupeKey: "summary:2026-10",
       title: "Oct 2026: ₹12,450.50 spent",
       body: "Fuel ₹6,718.21 of it · across 2 vehicles",
     });
-    expect(summaryCandidate("2026-10", { ...totals, records: 0 })).toBeNull();
+    expect(summaryCandidate("2026-10", { ...totals, records: 0 }, INDIA_TEXT)).toBeNull();
   });
 });
 
@@ -274,11 +289,10 @@ describe("reminders", () => {
 
   it("raises due and overdue reminders only", () => {
     expect(
-      reminderCandidates([
-        reminder("2026-12-05"),
-        reminder("2026-11-29"),
-        reminder("2026-11-20"),
-      ]).map((candidate) => [candidate.dedupeKey, candidate.priority, candidate.title]),
+      reminderCandidates(
+        [reminder("2026-12-05"), reminder("2026-11-29"), reminder("2026-11-20")],
+        INDIA_TEXT,
+      ).map((candidate) => [candidate.dedupeKey, candidate.priority, candidate.title]),
     ).toEqual([
       ["reminder:m1:2026-11-29:DUE", "MEDIUM", "Get the tyres rotated is due on 29 Nov 2026"],
       ["reminder:m1:2026-11-20:OVERDUE", "HIGH", "Get the tyres rotated was due on 20 Nov 2026"],

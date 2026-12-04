@@ -18,6 +18,7 @@ import {
   tripLabel,
   type TripSpending,
   type UpdateTripCostValues,
+  zonedInstant,
 } from "@automate/shared";
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
@@ -28,6 +29,7 @@ import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
 import { FuelService } from "@/modules/fuel/fuel.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { isoDate, toDbDate } from "./trip.mapper";
 
@@ -76,6 +78,7 @@ export class TripCostsService {
     private readonly vehicles: VehiclesService,
     private readonly linked: LinkedExpensesService,
     private readonly fuel: FuelService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, tripId: string, page: PaginationQuery): Promise<Paginated<TripCost>> {
@@ -89,7 +92,7 @@ export class TripCostsService {
     { vehicleId, category, period, from, to, page, pageSize }: TripCostListQuery,
   ): Promise<Paginated<TripCost>> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const window = this.window(period, from, to);
+    const window = await this.window(userId, period, from, to);
     return this.page(
       {
         userId,
@@ -212,19 +215,20 @@ export class TripCostsService {
     { vehicleId, period, from, to }: TripCostSummaryQuery,
   ): Promise<TripCostsSummary> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const window = this.window(period, from, to);
+    const window = await this.window(userId, period, from, to);
     const tripScope = { userId, status: "COMPLETED" as const, ...(vehicleId && { vehicleId }) };
     const costWhere: Prisma.TripCostWhereInput = {
       userId,
       ...(vehicleId && { trip: { vehicleId } }),
       date: { gte: toDbDate(window.from)!, lte: toDbDate(window.to)! },
     };
-    // Fill-ups are timestamps; the window is India's calendar days.
+    // Fill-ups are timestamps; the window is calendar days on the account's clock.
+    const { timeZone } = await this.regional.of(userId);
     const fuelWhere: Prisma.FuelEntryWhereInput = {
       trip: tripScope,
       filledAt: {
-        gte: new Date(`${window.from}T00:00:00+05:30`),
-        lt: new Date(`${addDays(window.to, 1)}T00:00:00+05:30`),
+        gte: zonedInstant(window.from, timeZone),
+        lt: zonedInstant(addDays(window.to, 1), timeZone),
       },
     };
     const [groups, fuel, costTrips, fuelTrips] = await Promise.all([
@@ -292,13 +296,14 @@ export class TripCostsService {
     const trip = await this.ownedTrip(userId, tripId);
     const from = addDays(isoDate(trip.date), -1);
     const to = addDays(isoDate(trip.endDate ?? trip.date), 2);
+    const { timeZone } = await this.regional.of(userId);
     return this.fuelPage(
       {
         vehicleId: trip.vehicleId,
         OR: [{ tripId: null }, { tripId }],
         filledAt: {
-          gte: new Date(`${from}T00:00:00+05:30`),
-          lt: new Date(`${to}T00:00:00+05:30`),
+          gte: zonedInstant(from, timeZone),
+          lt: zonedInstant(to, timeZone),
         },
       },
       page,
@@ -411,9 +416,9 @@ export class TripCostsService {
     });
   }
 
-  private window(period: ReportingPeriod, from?: string, to?: string) {
+  private async window(userId: string, period: ReportingPeriod, from?: string, to?: string) {
     const custom = period === ReportingPeriod.CUSTOM ? { from: from!, to: to! } : undefined;
-    return resolvePeriod(period, new Date(), custom);
+    return resolvePeriod(period, await this.regional.today(userId), custom);
   }
 
   private async ownedTrip(userId: string, tripId: string) {

@@ -15,7 +15,7 @@ import {
   type VehicleStatus,
 } from "@automate/shared";
 
-import { day, km, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 /** Expiring soon (design skill: documents ≤ 30 days are a warning). */
@@ -39,38 +39,41 @@ export type InsuranceOnRecord = { expenseId: string; paidOn: string; policyEnd: 
  * has one. While anything is untracked the vehicle is never called healthy. The insurance payment
  * and the vehicle's warranty stand in until the vehicle has that document.
  */
-export function vehicleStatus({
-  vehicle,
-  insurance,
-  maintenance,
-  payments = [],
-  documents = [],
-  reminders = [],
-  dismissed = [],
-  today,
-}: {
-  vehicle: Vehicle;
-  insurance: InsuranceOnRecord | null;
-  /** The vehicle's documents (Documents): expired and expiring ones become items. */
-  documents?: VehicleDocument[];
-  /** Recurring payments and EMIs (Expenses): only due and overdue ones become items. */
-  payments?: RecurringPayment[];
-  /** The user's own reminders for this vehicle (Notifications): due and overdue ones become items. */
-  reminders?: Reminder[];
-  /** Ids of information-only items the user dismissed for this vehicle. */
-  dismissed?: string[];
-  /** From MaintenanceService.snapshot().status: due and overdue schedules; tracked = has an active one. */
-  maintenance: { items: StatusItem[]; tracked: boolean };
-  today: string;
-}): VehicleStatus {
+export function vehicleStatus(
+  {
+    vehicle,
+    insurance,
+    maintenance,
+    payments = [],
+    documents = [],
+    reminders = [],
+    dismissed = [],
+    today,
+  }: {
+    vehicle: Vehicle;
+    insurance: InsuranceOnRecord | null;
+    /** The vehicle's documents (Documents): expired and expiring ones become items. */
+    documents?: VehicleDocument[];
+    /** Recurring payments and EMIs (Expenses): only due and overdue ones become items. */
+    payments?: RecurringPayment[];
+    /** The user's own reminders for this vehicle (Notifications): due and overdue ones become items. */
+    reminders?: Reminder[];
+    /** Ids of information-only items the user dismissed for this vehicle. */
+    dismissed?: string[];
+    /** From MaintenanceService.snapshot().status: due and overdue schedules; tracked = has an active one. */
+    maintenance: { items: StatusItem[]; tracked: boolean };
+    today: string;
+  },
+  text: TextFormat,
+): VehicleStatus {
   const has = (type: DocumentType) => documents.some((document) => document.type === type);
   const items = [
-    ...documents.map(documentItem),
-    has(DocumentType.INSURANCE) ? null : insuranceItem(insurance, today),
-    has(DocumentType.WARRANTY) ? null : warrantyItem(vehicle, today),
+    ...documents.map((document) => documentItem(document, text)),
+    has(DocumentType.INSURANCE) ? null : insuranceItem(insurance, today, text),
+    has(DocumentType.WARRANTY) ? null : warrantyItem(vehicle, today, text),
     ...maintenance.items.map(maintenanceItem),
-    ...payments.map((payment) => paymentItem(payment, today)),
-    ...reminders.map(reminderItem),
+    ...payments.map((payment) => paymentItem(payment, today, text)),
+    ...reminders.map((reminder) => reminderItem(reminder, text)),
   ]
     .filter((item): item is ActionItem => item !== null)
     // Only information can be dismissed; anything to do stays until it's done.
@@ -98,7 +101,8 @@ const SEVERITY: Record<Exclude<ExpiryItem["state"], "not_added">, StatusSeverity
 };
 
 /** The insurance policy's expiry, from the payment that carries its dates. */
-function insuranceExpiry(insurance: InsuranceOnRecord, today: string): Expiry {
+function insuranceExpiry(insurance: InsuranceOnRecord, today: string, text: TextFormat): Expiry {
+  const { day } = text;
   const left = daysUntil(today, insurance.policyEnd);
   return {
     state: left < 0 ? "expired" : left <= EXPIRING_DAYS ? "expiring" : "valid",
@@ -114,7 +118,8 @@ function insuranceExpiry(insurance: InsuranceOnRecord, today: string): Expiry {
 }
 
 /** Warranty from the vehicle record: whichever of date or km comes first. */
-function warrantyExpiry(vehicle: Vehicle, today: string): Expiry | null {
+function warrantyExpiry(vehicle: Vehicle, today: string, text: TextFormat): Expiry | null {
+  const { day, distance } = text;
   const { warrantyExpiryDate: date, warrantyKmLimit: limit } = vehicle;
   if (!date && limit === null) return null;
   const daysLeft = date ? daysUntil(today, date) : null;
@@ -127,29 +132,33 @@ function warrantyExpiry(vehicle: Vehicle, today: string): Expiry | null {
     href,
   });
   if (daysLeft !== null && daysLeft < 0) return expiry("expired", `Ended on ${day(date!)}`);
-  if (kmLeft !== null && kmLeft <= 0) return expiry("expired", `Ended at ${km(limit!)}`);
+  if (kmLeft !== null && kmLeft <= 0) return expiry("expired", `Ended at ${distance(limit!)}`);
   const both =
-    date && limit !== null ? `${day(date)} or ${km(limit)}, whichever comes first` : null;
+    date && limit !== null ? `${day(date)} or ${distance(limit)}, whichever comes first` : null;
   if (daysLeft !== null && daysLeft <= EXPIRING_DAYS) {
     return expiry("expiring", `Ends ${inDays(daysLeft)}`, both);
   }
   if (kmLeft !== null && kmLeft <= WARRANTY_KM_NOTICE) {
-    return expiry("expiring", `Ends in ${km(kmLeft)}`, both);
+    return expiry("expiring", `Ends in ${distance(kmLeft)}`, both);
   }
   return expiry(
     "valid",
     date && limit !== null
-      ? `Valid until ${day(date)} or ${km(limit)}`
+      ? `Valid until ${day(date)} or ${distance(limit)}`
       : date
         ? `Valid until ${day(date)}`
-        : `Valid up to ${km(limit!)}`,
+        : `Valid up to ${distance(limit!)}`,
   );
 }
 
 /** Insurance: renewing is the action while it's expiring or expired. */
-function insuranceItem(insurance: InsuranceOnRecord | null, today: string): ActionItem | null {
+function insuranceItem(
+  insurance: InsuranceOnRecord | null,
+  today: string,
+  text: TextFormat,
+): ActionItem | null {
   if (!insurance) return null;
-  const expiry = insuranceExpiry(insurance, today);
+  const expiry = insuranceExpiry(insurance, today, text);
   const left = daysUntil(today, insurance.policyEnd);
   return {
     id: "insurance",
@@ -192,11 +201,16 @@ function maintenanceItem(item: StatusItem): ActionItem {
  * A recurring payment or EMI that's due (within its reminder window) or overdue; one scheduled
  * further out isn't an item. Recording it is the action (the Recurring tab opens its dialog).
  */
-function paymentItem(payment: RecurringPayment, today: string): ActionItem | null {
+function paymentItem(
+  payment: RecurringPayment,
+  today: string,
+  text: TextFormat,
+): ActionItem | null {
+  const { day, money } = text;
   const overdue = payment.state === PaymentState.OVERDUE;
   if (!overdue && payment.state !== PaymentState.DUE) return null;
   const left = daysUntil(today, payment.date);
-  const amount = rupees(new Prisma.Decimal(payment.amount));
+  const amount = money(new Prisma.Decimal(payment.amount));
   return {
     id: `payment:${payment.recurringId}:${payment.dueDate}`,
     severity: overdue ? "critical" : "warning",
@@ -219,7 +233,8 @@ function paymentItem(payment: RecurringPayment, today: string): ActionItem | nul
 }
 
 /** An expired or expiring document; renewing (new dates, new copy) is the action. */
-function documentItem(document: VehicleDocument): ActionItem | null {
+function documentItem(document: VehicleDocument, text: TextFormat): ActionItem | null {
+  const { day } = text;
   const expired = document.state === DocumentState.EXPIRED;
   if (!expired && document.state !== DocumentState.EXPIRING) return null;
   const left = document.daysLeft!;
@@ -238,7 +253,8 @@ function documentItem(document: VehicleDocument): ActionItem | null {
 }
 
 /** One of the user's own reminders in its window (a warning) or overdue (critical). */
-function reminderItem(reminder: Reminder): ActionItem | null {
+function reminderItem(reminder: Reminder, text: TextFormat): ActionItem | null {
+  const { day } = text;
   const overdue = reminder.state === ReminderState.OVERDUE;
   if (!overdue && reminder.state !== ReminderState.DUE) return null;
   const left = reminder.daysLeft;
@@ -258,8 +274,8 @@ function reminderItem(reminder: Reminder): ActionItem | null {
 }
 
 /** An ended warranty is worth knowing, not an alarm: it's information. */
-function warrantyItem(vehicle: Vehicle, today: string): ActionItem | null {
-  const expiry = warrantyExpiry(vehicle, today);
+function warrantyItem(vehicle: Vehicle, today: string, text: TextFormat): ActionItem | null {
+  const expiry = warrantyExpiry(vehicle, today, text);
   if (!expiry) return null;
   return {
     id: "warranty",
@@ -279,26 +295,31 @@ function warrantyItem(vehicle: Vehicle, today: string): ActionItem | null {
  * document. Until the vehicle has an insurance document, the policy on its insurance payment
  * stands in (or a nudge to add one, since a car needs it); the vehicle record's warranty likewise.
  */
-export function expiryDates({
-  vehicle,
-  insurance,
-  documents = [],
-  today,
-}: {
-  vehicle: Vehicle;
-  insurance: InsuranceOnRecord | null;
-  documents?: VehicleDocument[];
-  today: string;
-}): ExpiryItem[] {
+export function expiryDates(
+  {
+    vehicle,
+    insurance,
+    documents = [],
+    today,
+  }: {
+    vehicle: Vehicle;
+    insurance: InsuranceOnRecord | null;
+    documents?: VehicleDocument[];
+    today: string;
+  },
+  text: TextFormat,
+): ExpiryItem[] {
   const has = (type: DocumentType) => documents.some((document) => document.type === type);
-  const warranty = has(DocumentType.WARRANTY) ? null : warrantyExpiry(vehicle, today);
+  const warranty = has(DocumentType.WARRANTY) ? null : warrantyExpiry(vehicle, today, text);
   return [
-    ...documents.filter((document) => document.expiryDate).map(documentExpiry),
+    ...documents
+      .filter((document) => document.expiryDate)
+      .map((document) => documentExpiry(document, text)),
     ...(has(DocumentType.INSURANCE)
       ? []
       : [
           insurance
-            ? { id: "insurance", label: "Insurance", ...insuranceExpiry(insurance, today) }
+            ? { id: "insurance", label: "Insurance", ...insuranceExpiry(insurance, today, text) }
             : {
                 id: "insurance",
                 label: "Insurance",
@@ -319,7 +340,8 @@ const EXPIRY_STATE: Record<DocumentState, ExpiryItem["state"]> = {
   [DocumentState.NO_EXPIRY]: "valid",
 };
 
-function documentExpiry(document: VehicleDocument): ExpiryItem {
+function documentExpiry(document: VehicleDocument, text: TextFormat): ExpiryItem {
+  const { day } = text;
   const left = document.daysLeft!;
   return {
     id: `document:${document.id}`,

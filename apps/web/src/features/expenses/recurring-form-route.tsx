@@ -17,6 +17,7 @@ import { z } from "zod";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
@@ -45,7 +46,8 @@ import { vehicleName } from "@/features/garage/constants";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate } from "@/utils/format";
+import { accountToday } from "@/utils/account-time";
+import { currencySymbol, formatCurrency, formatDate } from "@/utils/format";
 
 type Frequency = keyof typeof RECURRENCE_PRESETS | "custom";
 
@@ -97,7 +99,7 @@ const toForm = (
   frequency: schedule ? presetOf(schedule.every, schedule.unit) : "monthly",
   every: String(schedule?.every ?? 1),
   unit: schedule?.unit ?? RecurrenceUnit.MONTH,
-  startDate: schedule?.startDate ?? format(new Date(), "yyyy-MM-dd"),
+  startDate: schedule?.startDate ?? accountToday(),
   endDate: schedule?.endDate ?? "",
   reminderDays: String(schedule?.reminderDays ?? reminderDays),
 });
@@ -216,7 +218,7 @@ function RecurringFormPage({
       summary={
         <>
           <p className="font-medium tabular-nums">
-            {values.amount ? formatCurrency(values.amount) : "₹—"} {often}
+            {values.amount ? formatCurrency(values.amount) : `${currencySymbol()}—`} {often}
             {values.startDate && ` from ${formatDate(values.startDate)}`}
           </p>
           <dl className="flex flex-col divide-y text-sm">
@@ -296,7 +298,7 @@ function RecurringFormPage({
             control={control}
             name="amount"
             label="Amount"
-            render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+            render={(field) => <MoneyInput {...field} placeholder="0" />}
           />
           <FormField
             control={control}

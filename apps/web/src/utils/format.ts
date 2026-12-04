@@ -26,6 +26,12 @@ function active(): RegionalFormatter {
 /** The account's digit grouping and decimal mark, for number inputs. */
 export const numberSeparators = () => active().separators;
 
+/** "₹", "$", "€": the account's currency as amounts show it. */
+export const currencySymbol = () => active().currencySymbol;
+
+/** The symbol follows the number (1.234,50 € in de-DE): money inputs put it after. */
+export const currencyAfter = () => active().currencyAfter;
+
 /** ₹1,25,000.00 */
 export function formatCurrency(value: NumericValue | null | undefined): string {
   return active().currency(value);
@@ -66,7 +72,8 @@ export function formatEfficiency(value: NumericValue | null | undefined, unit = 
 export const distanceLabel = () => active().distanceLabel;
 
 /** "km" or "mile", for prose: "cost per mile", "a mile". */
-export const distanceName = () => (active().distanceLabel === "mi" ? "mile" : "km");
+export const distanceName = (plural = false) =>
+  active().distanceLabel === "mi" ? (plural ? "miles" : "mile") : "km";
 
 /** "L", "US gal" or "imp gal" for litres; kg and kWh as they are */
 export const volumeLabel = (unit = "L") => active().volumeLabel(fuelUnitOf(unit));

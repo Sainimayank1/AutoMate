@@ -1,7 +1,10 @@
 import { z } from "zod";
 
+import { latestToday } from "../settings/regional-time.js";
+
 /**
- * Calendar periods in India (IST) as inclusive "YYYY-MM-DD" windows, each with the window it's
+ * Calendar periods as inclusive "YYYY-MM-DD" windows, counted from the account's today (`todayIn`
+ * its time zone), each with the window it's
  * compared with: like for like, so "this month so far" is compared with the same days of last
  * month (never all of it) and a rolling or custom window with the same number of days just before
  * it (docs/architecture/dashboard.md §2).
@@ -35,12 +38,7 @@ export interface PeriodWindow extends DateWindow {
   endsToday: boolean;
 }
 
-const IST_OFFSET_MS = 330 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Today's date in India. */
-export const istToday = (now: Date) =>
-  new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const day = (year: number, month: number, date: number) => `${year}-${pad(month)}-${pad(date)}`;
@@ -69,13 +67,12 @@ const before = (window: DateWindow): DateWindow => ({
   to: addDays(window.from, -1),
 });
 
-/** The window for a period, as of `now` (custom needs `custom`). */
+/** The window for a period, as of the account's `today` (custom needs `custom`). */
 export function resolvePeriod(
   period: ReportingPeriod,
-  now: Date,
+  today: string,
   custom?: DateWindow,
 ): PeriodWindow {
-  const today = istToday(now);
   const [year, month] = parts(today);
   const monthStart = day(year, month, 1);
   let window: DateWindow;
@@ -147,7 +144,8 @@ export function checkPeriodQuery(
   if (!value.from) issue("from", "Choose the start date");
   else if (value.from < EARLIEST_PERIOD_DATE) issue("from", "Choose a date from 2000 onwards");
   if (!value.to) issue("to", "Choose the end date");
-  else if (value.to > istToday(new Date())) issue("to", "This date is in the future");
+  // Any account's today: the API resolves the window in the account's own zone.
+  else if (value.to > latestToday()) issue("to", "This date is in the future");
   if (value.from && value.to && value.from > value.to) issue("to", "Ends before it starts");
 }
 
@@ -159,15 +157,14 @@ const isDay = (value: string | undefined): value is string =>
 
 /**
  * A usable custom window from whatever a URL holds: a missing or malformed date falls back to this
- * month's, a backwards range is turned round, and both ends stay between 2000 and today (IST).
+ * month's, a backwards range is turned round, and both ends stay between 2000 and the account's today.
  */
 export function customWindow(
   from: string | undefined,
   to: string | undefined,
-  now: Date,
+  today: string,
 ): DateWindow {
-  const today = istToday(now);
-  const month = resolvePeriod(ReportingPeriod.THIS_MONTH, now);
+  const month = resolvePeriod(ReportingPeriod.THIS_MONTH, today);
   const clamp = (date: string) =>
     date < EARLIEST_PERIOD_DATE ? EARLIEST_PERIOD_DATE : date > today ? today : date;
   const start = clamp(isDay(from) ? from : month.from);

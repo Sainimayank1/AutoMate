@@ -34,7 +34,7 @@ export type Usage = {
 };
 
 /**
- * Figures over any IST window, for the Expenses Overview and the dashboard, so both show the same
+ * Figures over any window of days, for the Expenses Overview and the dashboard, so both show the same
  * numbers. Money is net of refunds; distance comes from odometer readings on expenses (fill-ups
  * included). The caller checks the vehicle belongs to the user.
  */
@@ -171,7 +171,7 @@ export class ExpenseFiguresService {
 
   /**
    * Spending by top-level category in a window, net of refunds and without loan principal (the
-   * same basis as `spent`); `monthly` splits it by IST month too.
+   * same basis as `spent`); `monthly` splits it by month too.
    */
   async byCategory(
     userId: string,

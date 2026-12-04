@@ -26,6 +26,7 @@ export const BACKUP_SCHEMA: Schema = {
     format: { type: "string", enum: [BACKUP_FORMAT] },
     version: { type: "integer", example: 1 },
     exportedAt: { type: "string", format: "date-time" },
+    currency: { type: "string", example: "INR", description: "Absent in older backups: INR" },
     vehicles: {
       type: "array",
       items: {

@@ -1,6 +1,7 @@
 import type { Budget, ExpenseCategoryRef } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 import {
@@ -58,6 +59,7 @@ describe("budgetInsights", () => {
         budget("over", "OVER", 112),
       ],
       V,
+      INDIA_TEXT,
     );
     expect(items.map((item) => item.id)).toEqual(["budget:over", "budget:near"]);
     expect(items[0]).toMatchObject({
@@ -81,6 +83,7 @@ describe("aboveUsual", () => {
       ],
       "2026-11-28",
       V,
+      INDIA_TEXT,
     );
     expect(monthsOfHistory).toBe(3);
     // Daily usage usually ₹500 a month; insurance was usual for nobody this month.
@@ -98,31 +101,40 @@ describe("aboveUsual", () => {
   it("stays quiet below the thresholds, for categories usually at zero, and without history", () => {
     const history = [row("2026-09", daily, "500"), row("2026-10", daily, "500")];
     // 20% above: under the 25% bar.
-    expect(aboveUsual([...history, row("2026-11", daily, "600")], "2026-11-28", V).items).toEqual(
-      [],
-    );
+    expect(
+      aboveUsual([...history, row("2026-11", daily, "600")], "2026-11-28", V, INDIA_TEXT).items,
+    ).toEqual([]);
     // A first premium isn't "above its usual".
     expect(
-      aboveUsual([...history, row("2026-11", insurance, "15400")], "2026-11-28", V).items,
+      aboveUsual([...history, row("2026-11", insurance, "15400")], "2026-11-28", V, INDIA_TEXT)
+        .items,
     ).toEqual([]);
     expect(
-      aboveUsual([row("2026-10", daily, "500"), row("2026-11", daily, "5000")], "2026-11-28", V),
+      aboveUsual(
+        [row("2026-10", daily, "500"), row("2026-11", daily, "5000")],
+        "2026-11-28",
+        V,
+        INDIA_TEXT,
+      ),
     ).toEqual({ items: [], monthsOfHistory: 1 });
   });
 });
 
 describe("duplicateInsights", () => {
   it("points at the second entry", () => {
-    const [pair] = duplicateInsights([
-      {
-        id: "a",
-        otherId: "b",
-        title: "NH-48 FASTag",
-        category: "Daily usage",
-        amount: D("640"),
-        date: "2026-11-21",
-      },
-    ]);
+    const [pair] = duplicateInsights(
+      [
+        {
+          id: "a",
+          otherId: "b",
+          title: "NH-48 FASTag",
+          category: "Daily usage",
+          amount: D("640"),
+          date: "2026-11-21",
+        },
+      ],
+      INDIA_TEXT,
+    );
     expect(pair).toMatchObject({
       title: "Possible duplicate: NH-48 FASTag",
       explanation:
@@ -141,6 +153,7 @@ describe("largeInsights", () => {
         { id: "wiper", title: "Wipers", amount: D("2100"), date: "2026-11-14" },
       ],
       D("640"),
+      INDIA_TEXT,
     );
     expect(items.map((item) => item.id)).toEqual(["large:tyres", "large:wiper"]);
     expect(items[0]!.explanation).toBe(
@@ -150,7 +163,11 @@ describe("largeInsights", () => {
 
   it("needs a typical expense to compare with", () => {
     expect(
-      largeInsights([{ id: "x", title: "X", amount: D("9000"), date: "2026-11-01" }], null),
+      largeInsights(
+        [{ id: "x", title: "X", amount: D("9000"), date: "2026-11-01" }],
+        null,
+        INDIA_TEXT,
+      ),
     ).toEqual([]);
   });
 });

@@ -1,7 +1,6 @@
 import {
   CostClass,
   type ExpenseReport,
-  istToday,
   type OwnershipCost,
   type OwnershipQuery,
   ReportingPeriod,
@@ -11,6 +10,7 @@ import { Injectable } from "@nestjs/common";
 
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   depreciationBetween,
@@ -32,6 +32,7 @@ export class OwnershipService {
   constructor(
     private readonly vehicles: VehiclesService,
     private readonly figures: ExpenseFiguresService,
+    private readonly regional: RegionalService,
   ) {}
 
   /** The ownership figures with spending by category (largest first) and by month. */
@@ -76,9 +77,8 @@ export class OwnershipService {
 
   async cost(userId: string, { vehicleId, period }: OwnershipQuery): Promise<OwnershipCost> {
     const vehicle = await this.vehicles.get(userId, vehicleId);
-    const now = new Date();
-    const today = istToday(now);
-    const resolved = resolvePeriod(period, now);
+    const today = await this.regional.today(userId);
+    const resolved = resolvePeriod(period, today);
     let from = resolved.from;
     if (period === ReportingPeriod.ALL_TIME) {
       from = vehicle.purchaseDate ?? (await this.figures.firstDate(userId, vehicleId)) ?? today;

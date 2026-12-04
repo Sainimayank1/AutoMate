@@ -23,7 +23,7 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Segmented } from "@/components/common/segmented";
 import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
@@ -47,7 +47,7 @@ import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate, formatRegistration } from "@/utils/format";
+import { currencySymbol, formatCurrency, formatDate, formatRegistration } from "@/utils/format";
 
 import { CategoryPicker } from "./category-picker";
 import {
@@ -293,10 +293,8 @@ function VehicleSection({ vehicles }: { vehicles: Vehicle[] }) {
                   </label>
                   {share && allocation.split === "custom" && (
                     <div className="w-40">
-                      <NumberInput
+                      <MoneyInput
                         aria-label={`Share for ${vehicleName(vehicle)}`}
-                        prefix="₹"
-                        decimals={2}
                         value={share.amount}
                         onChange={(value) =>
                           setAllocation({
@@ -473,7 +471,7 @@ function DateInput({
   );
 }
 
-function MoneyInput({
+function MoneyField({
   name,
   label,
   optional,
@@ -501,7 +499,7 @@ function MoneyInput({
       label={label}
       optional={optional}
       description={description}
-      render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+      render={(field) => <MoneyInput {...field} placeholder="0" />}
     />
   );
 }
@@ -555,7 +553,7 @@ function DetailsSection() {
         label="Amount"
         render={(field) => (
           <div className="[&_input]:text-2xl [&_[data-slot=input-group]]:h-12">
-            <NumberInput {...field} prefix="₹" decimals={2} placeholder="850" />
+            <MoneyInput {...field} placeholder="850" />
           </div>
         )}
       />
@@ -658,9 +656,9 @@ function AdditionalSection() {
           </p>
         ) : (
           <>
-            <MoneyInput name="principalAmount" label="Principal" />
-            <MoneyInput name="interestAmount" label="Interest" />
-            <MoneyInput name="chargesAmount" label="Charges" optional />
+            <MoneyField name="principalAmount" label="Principal" />
+            <MoneyField name="interestAmount" label="Interest" />
+            <MoneyField name="chargesAmount" label="Charges" optional />
             {isAmount(amount) && (
               <p
                 className="text-sm text-muted-foreground tabular-nums sm:col-span-3"
@@ -674,7 +672,7 @@ function AdditionalSection() {
         )}
         <LoanSelect />
         <TextInput name="loanReference" label="Loan reference" placeholder="HDFC-AL-0042" />
-        <MoneyInput name="loanOutstanding" label="Outstanding balance" optional />
+        <MoneyField name="loanOutstanding" label="Outstanding balance" optional />
       </div>
     );
   }
@@ -702,8 +700,8 @@ function AdditionalSection() {
         label="Parts replaced"
         placeholder="Oil filter, engine oil 0W-16"
       />
-      <MoneyInput name="partsAmount" label="Parts cost" optional />
-      <MoneyInput name="labourAmount" label="Labour cost" optional />
+      <MoneyField name="partsAmount" label="Parts cost" optional />
+      <MoneyField name="labourAmount" label="Labour cost" optional />
       <DateInput name="warrantyUntil" label="Warranty until" optional />
     </div>
   );
@@ -745,7 +743,7 @@ function Summary({ vehicles }: { vehicles: Vehicle[] }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="font-heading text-2xl font-medium tabular-nums">
-          {isAmount(amount) ? formatCurrency(amount) : "₹—"}
+          {isAmount(amount) ? formatCurrency(amount) : `${currencySymbol()}—`}
         </p>
         <dl className="flex flex-col gap-2 text-sm">
           {rows.map(([label, value]) => (

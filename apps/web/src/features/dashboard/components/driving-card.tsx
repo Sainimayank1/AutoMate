@@ -1,10 +1,11 @@
-import { type DrivingOverview, type DrivingTrips, istToday } from "@automate/shared";
+import { type DrivingOverview, type DrivingTrips } from "@automate/shared";
 import { CalendarDays } from "lucide-react";
 import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { typeColor } from "@/features/trips/constants";
 import { planTimingText } from "@/features/trips/utils/trip-text";
+import { accountToday } from "@/utils/account-time";
 import {
   formatCurrency,
   formatDate,
@@ -151,7 +152,7 @@ function TripsSummary({ trips, vehicleId }: { trips: DrivingTrips | null; vehicl
 
 /** Stitch "Driving & Trips Card — Next Trip": the vehicle's next plan, or the one under way. */
 function NextTrip({ plan }: { plan: NonNullable<DrivingTrips["nextPlan"]> }) {
-  const today = istToday(new Date());
+  const today = accountToday();
   return (
     <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-2.5">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">

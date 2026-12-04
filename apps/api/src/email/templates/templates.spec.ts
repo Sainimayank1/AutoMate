@@ -1,7 +1,10 @@
+import { DEFAULT_REGIONAL } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT, textFormat } from "@/common/format";
+
 import { escapeHtml } from "./layout";
-import { formatIst, templates } from "./templates";
+import { formatAt, templates } from "./templates";
 
 describe("email templates", () => {
   it("puts the code in both versions and the subject the spec asks for", () => {
@@ -28,11 +31,20 @@ describe("email templates", () => {
     expect(escapeHtml(`<a href='x'>&</a>`)).toBe("&lt;a href=&#39;x&#39;&gt;&amp;&lt;/a&gt;");
   });
 
-  it("dates security notices in IST", () => {
-    expect(formatIst(new Date("2026-12-01T04:00:00Z"))).toBe("01/12/2026, 09:30 IST");
+  it("dates security notices on the account's clock, with its zone", () => {
+    const at = new Date("2026-12-01T04:00:00Z");
+    expect(formatAt(at, INDIA_TEXT)).toBe("01/12/2026, 09:30 IST");
+    const newYork = textFormat({
+      ...DEFAULT_REGIONAL,
+      locale: "en-US",
+      dateFormat: "MDY",
+      timeZone: "America/New_York",
+    });
+    expect(formatAt(at, newYork)).toBe("11/30/2026, 23:00 GMT-5");
     const email = templates.passwordChanged({
       email: "arjun.mehta@example.in",
-      at: new Date("2026-12-01T04:00:00Z"),
+      at,
+      text: INDIA_TEXT,
       everywhere: true,
       resetUrl: "https://app.example.in/forgot-password",
     });

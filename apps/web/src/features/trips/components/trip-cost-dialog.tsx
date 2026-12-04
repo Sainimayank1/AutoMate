@@ -14,7 +14,7 @@ import { FormProvider, type Resolver, useForm, useFormContext, useWatch } from "
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -145,7 +145,7 @@ function CostFields() {
         control={control}
         name="amount"
         label="Amount"
-        render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+        render={(field) => <MoneyInput {...field} placeholder="0" />}
       />
       <FormField
         control={control}

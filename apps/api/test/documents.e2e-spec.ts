@@ -16,8 +16,8 @@ import {
   type DocumentFile,
   type DocumentSummary,
   type FileLink,
-  istToday,
   type PageMeta,
+  todayIn,
   type UploadSlot,
   type Vehicle,
   type VehicleDocument,
@@ -44,7 +44,7 @@ describe("Documents (e2e)", () => {
   let arjun: string;
   let priya: string;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

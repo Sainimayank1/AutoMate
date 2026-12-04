@@ -380,7 +380,7 @@ export const BUDGET_SCHEMA: Schema = {
     alertPercent: { type: "integer", example: 80 },
     window: {
       type: "object",
-      description: "The current IST month or year",
+      description: "The current month or year in the account's time zone",
       properties: { from: date("2026-11-01"), to: date("2026-11-30") },
     },
     spent: money("6718.21"),

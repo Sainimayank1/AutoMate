@@ -45,7 +45,7 @@ import { SortableGrid } from "@/features/dashboard/components/sortable-grid";
 import { SpendingSection } from "@/features/dashboard/components/spending-section";
 import { StatusPanel } from "@/features/dashboard/components/status-panel";
 import { VehicleHero } from "@/features/dashboard/components/vehicle-hero";
-import { METRIC_LABELS } from "@/features/dashboard/constants";
+import { metricLabel } from "@/features/dashboard/constants";
 import { dashboardKeys, useDashboardOverview } from "@/features/dashboard/hooks/use-dashboard";
 import {
   useDashboardLayout,
@@ -70,7 +70,7 @@ import {
 } from "@/features/dashboard/widgets";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatDateRange } from "@/utils/format";
+import { distanceName, formatDateRange } from "@/utils/format";
 
 const METRICS = Object.values(DashboardMetric);
 
@@ -338,7 +338,7 @@ function Sections({
                 : onChange?.(setMetric(layout, metric, on))
             }
           >
-            {METRIC_LABELS[metric]}
+            {metricLabel(metric)}
           </DropdownMenuCheckboxItem>
         );
       })}
@@ -433,7 +433,7 @@ function NoFillUps() {
       className="rounded-xl border border-dashed"
       icon={Fuel}
       title="No fill-ups yet"
-      description="Log fill-ups (fill to full when you can) to see mileage and what fuel costs per km."
+      description={`Log fill-ups (fill to full when you can) to see mileage and what fuel costs per ${distanceName()}.`}
       action={
         <Button asChild>
           <Link to="/fuel/new">Add fuel</Link>

@@ -1,8 +1,8 @@
 import { ExpenseKind, type ExpenseSource, type PaymentMethod } from "@automate/shared";
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
 
-import { rupees } from "@/common/format";
 import type { Prisma } from "@/generated/prisma/client";
+import { RegionalService } from "@/regional/regional.service";
 
 /** A record in another module, as the money it represents. */
 export type LinkedExpense = {
@@ -17,7 +17,7 @@ export type LinkedExpense = {
   subcategoryKey: string | null;
   title: string;
   amount: string;
-  /** YYYY-MM-DD, in IST. */
+  /** YYYY-MM-DD, in the account's time zone. */
   date: string;
   paymentMethod: PaymentMethod | null;
   vendor: string | null;
@@ -45,6 +45,8 @@ export type LinkedExpense = {
 @Injectable()
 export class LinkedExpensesService {
   private readonly logger = new Logger(LinkedExpensesService.name);
+
+  constructor(private readonly regional: RegionalService) {}
 
   /** Creates or updates the record's expense. */
   async sync(tx: Prisma.TransactionClient, linked: LinkedExpense): Promise<void> {
@@ -96,7 +98,7 @@ export class LinkedExpensesService {
     });
     if (_sum.amount?.greaterThan(linked.amount)) {
       throw new ConflictException(
-        `${rupees(_sum.amount)} of its expense was refunded; the amount can't go below it.`,
+        `${(await this.regional.text(linked.userId)).money(_sum.amount)} of its expense was refunded; the amount can't go below it.`,
       );
     }
     if (_min.date && data.date > _min.date) {

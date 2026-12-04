@@ -60,7 +60,7 @@ const toPaise = (value: string) => {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2));
 };
 
-/** The amount paid may differ from quantity × price by pump rounding: allow ₹1 or 1%, whichever is more. */
+/** The amount paid may differ from quantity × price by pump rounding: allow 1 (rupee, dollar…) or 1%, whichever is more. */
 export function isFuelTotalPlausible(
   totalAmount: string,
   quantity: string,
@@ -82,14 +82,11 @@ export function checkFuelTotal(
     !!value && /^\d+(\.\d{1,6})?$/.test(value) && /[1-9]/.test(value);
   if (!usable(quantity) || !usable(pricePerUnit) || !usable(totalAmount)) return;
   if (isFuelTotalPlausible(totalAmount, quantity, pricePerUnit)) return;
-  const expected = Number(fuelTotal(quantity, pricePerUnit)).toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-  });
+  // In no currency: the schema doesn't know the account's.
   ctx.addIssue({
     code: "custom",
     path: ["totalAmount"],
-    message: `Doesn't match quantity × price (${expected})`,
+    message: `Doesn't match quantity × price (${fuelTotal(quantity, pricePerUnit)})`,
   });
 }
 

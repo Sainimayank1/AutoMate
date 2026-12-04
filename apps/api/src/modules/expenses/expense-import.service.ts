@@ -10,13 +10,13 @@ import {
   IMPORT_MAX_ROWS,
   IMPORT_PREVIEW_ROWS,
   type ImportRowStatus,
-  istToday,
   parseCsv,
 } from "@automate/shared";
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 
 import { PrismaService } from "@/database/prisma.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   isLinkedSource,
@@ -45,6 +45,7 @@ export class ExpenseImportService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly expenses: ExpensesService,
+    private readonly regional: RegionalService,
   ) {}
 
   async preview(userId: string, values: ExpenseImportValues): Promise<ExpenseImportPreview> {
@@ -111,7 +112,7 @@ export class ExpenseImportService {
           category.parentId === parentId && category.name.toLowerCase() === name.toLowerCase(),
       );
 
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const evaluated = read.map((raw) => this.check(raw, vehicleId, today, findTop, findSub));
 
     // Alike in date, amount and category: one already recorded, or earlier in the file.

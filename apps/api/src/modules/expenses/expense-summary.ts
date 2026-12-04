@@ -42,9 +42,9 @@ export type YearReadings = {
   costAfterFirst: Decimal;
 };
 
-/** Today in IST and the periods the overview needs (shared period rules). */
-export function overviewPeriods(now: Date) {
-  const { to: today, previous } = resolvePeriod(ReportingPeriod.THIS_MONTH, now);
+/** The periods the overview needs as of the account's today (shared period rules). */
+export function overviewPeriods(today: string) {
+  const { previous } = resolvePeriod(ReportingPeriod.THIS_MONTH, today);
   const yearStart = `${today.slice(0, 4)}-01-01`;
   return {
     today,
@@ -82,11 +82,11 @@ export function distanceOf(reading: YearReadings): number | null {
 export function summarizeExpenses(
   totals: MonthTotal[],
   readings: YearReadings[],
-  now: Date,
-  /** Net operating cost over `overviewPeriods(now).lastMonthWindow`. */
+  today: string,
+  /** Net operating cost over `overviewPeriods(today).lastMonthWindow`. */
   lastMonthSoFar: Decimal,
 ): Omit<ExpenseSummary, "categories"> & { categories: { categoryId: string; amount: Decimal }[] } {
-  const period = overviewPeriods(now);
+  const period = overviewPeriods(today);
   const year = period.yearStart.slice(0, 4);
   const operating = totals.filter((row) => row.costClass === CostClass.OPERATING);
   const thisMonthRows = totals.filter((row) => row.month === period.month);

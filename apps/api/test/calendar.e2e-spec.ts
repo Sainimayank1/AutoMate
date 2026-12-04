@@ -8,7 +8,7 @@ import {
   addDays,
   type ApiSuccessResponse,
   type CalendarFeedLink,
-  istToday,
+  todayIn,
   type UserPreferences,
   type Vehicle,
 } from "@automate/shared";
@@ -29,7 +29,7 @@ const FEED = "/api/v1/users/me/calendar-feed";
 describe("Calendar feed (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

@@ -9,7 +9,6 @@ import {
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type Inspection,
-  istToday,
   type MaintenanceAnalytics,
   type MaintenanceOverview,
   type MaintenanceProvider,
@@ -17,6 +16,7 @@ import {
   type PageMeta,
   type ProviderProfile,
   type ServiceRecord,
+  todayIn,
   type Vehicle,
   type VehicleComponent,
   type VehicleComponentDetail,
@@ -41,7 +41,7 @@ describe("Maintenance (e2e)", () => {
   let arjun: string;
   let priya: string;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
   // The rolling 12 months run from the day after the same day a year ago to today: 13 calendar
   // months (both ends partial), or 12 on a month's last day (the window then starts on the 1st).
   const calendarMonths = addDays(today, 1).endsWith("-01") ? 12 : 13;

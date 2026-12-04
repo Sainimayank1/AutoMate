@@ -1,15 +1,17 @@
 import {
   addDays,
-  istToday,
   type NotificationItem,
   type NotificationListQuery,
   type NotificationPreferences,
   type NotificationSummary,
   pageMeta,
   type ReadAllNotificationsValues,
+  type RegionalPreferences,
+  todayIn,
 } from "@automate/shared";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 
+import { textFormat } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
@@ -123,12 +125,13 @@ export class NotificationsService {
 
   /** Brings the stored inbox in line with the records (one sync's work). */
   private async raise(userId: string, now: number): Promise<void> {
-    const { notifications: prefs } = await this.settings.preferences(userId);
+    const preferences = await this.settings.preferences(userId);
+    const prefs = preferences.notifications;
     const failed: string[] = [];
     const candidates: Candidate[] = [];
     if (prefs.enabled) {
       const results = await Promise.all(
-        this.sources(userId, prefs).map(async (source) => {
+        this.sources(userId, prefs, preferences.regional).map(async (source) => {
           if (!source.enabled) return [];
           try {
             return (await source.run()).filter((item): item is Candidate => item !== null);
@@ -266,8 +269,14 @@ export class NotificationsService {
     if (!row) throw new NotFoundException(NOT_FOUND);
   }
 
-  private sources(userId: string, prefs: NotificationPreferences): Source[] {
-    const today = istToday(new Date());
+  private sources(
+    userId: string,
+    prefs: NotificationPreferences,
+    regional: RegionalPreferences,
+  ): Source[] {
+    // Stored text is written in the account's formats as they are now.
+    const today = todayIn(regional.timeZone);
+    const text = textFormat(regional);
     const vehicles = () =>
       this.prisma.vehicle.findMany({
         where: { userId, archivedAt: null },
@@ -277,7 +286,7 @@ export class NotificationsService {
       {
         prefix: "document:",
         enabled: prefs.documents,
-        run: async () => documentCandidates(await this.documents.toRemind(userId), today),
+        run: async () => documentCandidates(await this.documents.toRemind(userId), today, text),
       },
       {
         prefix: "maintenance:",
@@ -287,7 +296,7 @@ export class NotificationsService {
           const due = await Promise.all(
             list.map((vehicle) => this.maintenance.reminders(userId, vehicle.id)),
           );
-          return maintenanceCandidates(due.flat());
+          return maintenanceCandidates(due.flat(), text);
         },
       },
       {
@@ -298,12 +307,13 @@ export class NotificationsService {
           paymentCandidates(
             (await this.payments.payments(userId, { view: "upcoming", page: 1, pageSize: 100 }))
               .items,
+            text,
           ),
       },
       {
         prefix: "trip:",
         enabled: prefs.trips,
-        run: async () => tripCandidates(await this.tripPlans.reminders(userId, {})),
+        run: async () => tripCandidates(await this.tripPlans.reminders(userId, {}), text),
       },
       {
         prefix: "fuel:",
@@ -311,7 +321,12 @@ export class NotificationsService {
         run: async () =>
           Promise.all(
             (await vehicles()).map(async (vehicle) =>
-              mileageCandidate(vehicle.id, await this.fuel.summary(userId, vehicle.id), today),
+              mileageCandidate(
+                vehicle.id,
+                await this.fuel.summary(userId, vehicle.id),
+                today,
+                text,
+              ),
             ),
           ),
       },
@@ -328,12 +343,16 @@ export class NotificationsService {
           );
           const zero = new Prisma.Decimal(0);
           return [
-            summaryCandidate(from.slice(0, 7), {
-              spent: totals.reduce((sum, item) => sum.plus(item.spent), zero),
-              fuel: totals.reduce((sum, item) => sum.plus(item.fuel), zero),
-              records: totals.reduce((sum, item) => sum + item.records, 0),
-              vehicles: totals.filter((item) => item.records > 0).length,
-            }),
+            summaryCandidate(
+              from.slice(0, 7),
+              {
+                spent: totals.reduce((sum, item) => sum.plus(item.spent), zero),
+                fuel: totals.reduce((sum, item) => sum.plus(item.fuel), zero),
+                records: totals.reduce((sum, item) => sum + item.records, 0),
+                vehicles: totals.filter((item) => item.records > 0).length,
+              },
+              text,
+            ),
           ];
         },
       },
@@ -351,13 +370,14 @@ export class NotificationsService {
               },
               include: { fromUser: { select: { name: true } } },
             }),
+            text,
           );
         },
       },
       {
         prefix: "reminder:",
         enabled: true,
-        run: async () => reminderCandidates(await this.reminders.open(userId)),
+        run: async () => reminderCandidates(await this.reminders.open(userId), text),
       },
     ];
   }

@@ -1,4 +1,4 @@
-import { istToday, type Vehicle } from "@automate/shared";
+import { type Vehicle } from "@automate/shared";
 import {
   ArrowRight,
   Braces,
@@ -35,9 +35,10 @@ import { expenseService } from "@/features/expenses/services/expense-service";
 import { expensesToCsv } from "@/features/expenses/utils/csv";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 import { downloadCsv, downloadFile } from "@/utils/csv";
 
-const today = () => istToday(new Date());
+const today = () => accountToday();
 const downloadJson = (filename: string, data: unknown) =>
   downloadFile(filename, [JSON.stringify(data, null, 2)], "application/json");
 

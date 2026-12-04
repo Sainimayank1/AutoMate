@@ -4,6 +4,7 @@ import {
   type FuelType,
   type MileagePoint,
   MileageStatus,
+  todayIn,
 } from "@automate/shared";
 
 import { decimalText } from "@/common/decimal";
@@ -120,17 +121,16 @@ export function computeMileage(fills: FuelFill[]): {
   return { perFill, sequences };
 }
 
-// shortcut: "this month" follows IST for every user; use the user's timezone once Settings (M11) stores one.
-const IST_OFFSET_MS = 330 * 60 * 1000;
-const istDay = (date: Date) => new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
-const istMonth = (date: Date) => istDay(date).slice(0, 7);
-
 const TREND_POINTS = 12;
 
-/** The vehicle's fuel figures. Quantity, price and mileage use its primary fuel; spend counts every fill. */
+/**
+ * The vehicle's fuel figures. Quantity, price and mileage use its primary fuel; spend counts every
+ * fill. "This month" is the month in the account's time zone.
+ */
 export function summarize(
   fills: FuelFill[],
   vehicleFuelType: FuelType,
+  timeZone: string,
   now = new Date(),
 ): FuelSummary {
   const fuelType = FUELS_FOR_VEHICLE[vehicleFuelType][0];
@@ -152,8 +152,9 @@ export function summarize(
   // Stable sort: on a tie, the earliest is worst and the latest is best.
   const ranked = [...sequences].sort((a, b) => a.mileage.comparedTo(b.mileage));
 
-  const month = istMonth(now);
-  const thisMonth = fills.filter((fill) => istMonth(fill.filledAt) === month);
+  const monthOf = (instant: Date) => todayIn(timeZone, instant).slice(0, 7);
+  const month = monthOf(now);
+  const thisMonth = fills.filter((fill) => monthOf(fill.filledAt) === month);
 
   return {
     fuelType,
@@ -182,7 +183,7 @@ export function summarize(
   };
 }
 
-/** Fuel over an IST window, in the vehicle's primary fuel (its unit). */
+/** Fuel over a window of days in the account's time zone, in the vehicle's primary fuel (its unit). */
 export type FuelInWindow = {
   fuelType: FuelType;
   /** km per unit over full-tank sequences that closed in the window; null with none. */
@@ -207,17 +208,20 @@ export function fuelInWindow(
   fills: FuelFill[],
   vehicleFuelType: FuelType,
   window: { from: string; to: string },
+  timeZone: string,
 ): FuelInWindow {
   const fuelType = FUELS_FOR_VEHICLE[vehicleFuelType][0];
   const inWindow = (instant: Date) => {
-    const day = istDay(instant);
+    const day = todayIn(timeZone, instant);
     return day >= window.from && day <= window.to;
   };
   const primary = computeMileage(fills).sequences.filter(
     (sequence) => sequence.closedBy.fuelType === fuelType,
   );
   const sequences = primary.filter((sequence) => inWindow(sequence.closedBy.filledAt));
-  const upToEnd = primary.filter((sequence) => istDay(sequence.closedBy.filledAt) <= window.to);
+  const upToEnd = primary.filter(
+    (sequence) => todayIn(timeZone, sequence.closedBy.filledAt) <= window.to,
+  );
   const distanceKm = sequences.reduce((total, sequence) => total + sequence.distanceKm, 0);
   const bought = fills.filter((fill) => fill.fuelType === fuelType && inWindow(fill.filledAt));
   const point = (sequence: Sequence): MileagePoint => ({

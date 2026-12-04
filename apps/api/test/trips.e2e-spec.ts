@@ -10,8 +10,8 @@ import {
   type ApiSuccessResponse,
   type DashboardOverview,
   type FileLink,
-  istToday,
   type PageMeta,
+  todayIn,
   type Trip,
   type TripAnalytics,
   type TripAttachment,
@@ -71,7 +71,7 @@ describe("Trips (e2e)", () => {
   let arjun: string;
   let priya: string;
   let types: TripCategory[];
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
   const typeId = (key: string) => types.find((type) => type.key === key)!.id;
 
   beforeAll(async () => {

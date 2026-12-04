@@ -1,7 +1,8 @@
 import { ReportingPeriod, TripCostCategory } from "@automate/shared";
-import { CalendarPlus, IndianRupee } from "lucide-react";
+import { CalendarPlus } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { CurrencyIcon } from "@/components/common/currency-icon";
 import { Pager } from "@/components/common/pager";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -204,7 +205,7 @@ export function Component() {
       ) : items.length === 0 ? (
         <EmptyState
           className="rounded-xl border border-dashed"
-          icon={IndianRupee}
+          icon={CurrencyIcon}
           title="No trip costs in this period"
           description="Add tolls, parking and other costs on a trip; fuel counts when you link a fill-up."
         />

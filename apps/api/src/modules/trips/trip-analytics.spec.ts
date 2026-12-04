@@ -1,6 +1,8 @@
 import type { PeriodWindow } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
+
 import {
   type AnalyticsTrip,
   computeTripAnalytics,
@@ -39,16 +41,19 @@ const run = (
   trips: AnalyticsTrip[],
   extra: Partial<Parameters<typeof computeTripAnalytics>[0]> = {},
 ) =>
-  computeTripAnalytics({
-    period,
-    shown: { from: period.from, to: period.to },
-    vehicleId: null,
-    trips,
-    previous: { trips: 0, distanceKm: "0.0", actualCost: null },
-    fuelEstimate: null,
-    lastMonthsKm: ["0.0", "0.0", "0.0"],
-    ...extra,
-  });
+  computeTripAnalytics(
+    {
+      period,
+      shown: { from: period.from, to: period.to },
+      vehicleId: null,
+      trips,
+      previous: { trips: 0, distanceKm: "0.0", actualCost: null },
+      fuelEstimate: null,
+      lastMonthsKm: ["0.0", "0.0", "0.0"],
+      ...extra,
+    },
+    INDIA_TEXT,
+  );
 
 describe("trip analytics", () => {
   it("bands lengths, times of day and weekdays", () => {

@@ -1,15 +1,16 @@
 import { cn } from "cn";
-import { Fuel, LayoutDashboard, Menu, Plus, ReceiptIndianRupee } from "lucide-react";
+import { Fuel, LayoutDashboard, Menu, Plus } from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { QuickAddSheet } from "@/components/layout/quick-add";
 import { useSidebar } from "@/components/ui/sidebar";
 
 const LINKS = [
   { to: "/dashboard", label: "Home", icon: LayoutDashboard },
   { to: "/fuel", label: "Fuel", icon: Fuel },
-  { to: "/expenses", label: "Expenses", icon: ReceiptIndianRupee },
+  { to: "/expenses", label: "Expenses", icon: ReceiptCurrencyIcon },
 ] as const;
 
 const slot =

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 import { type AnalyticsInput, buildAnalytics, serviceFrequency } from "./maintenance-analytics";
@@ -42,7 +43,7 @@ const base: AnalyticsInput = {
 
 describe("buildAnalytics", () => {
   it("totals spend from Expenses, splits repairs and works out the per-service and per-km cost", () => {
-    const result = buildAnalytics(base);
+    const result = buildAnalytics(base, INDIA_TEXT);
     expect(result.totals).toEqual({
       spend: "12500.50",
       maintenance: "10000.00",
@@ -62,7 +63,7 @@ describe("buildAnalytics", () => {
   });
 
   it("ranks categories with their share, and the life a replaced part reached", () => {
-    const result = buildAnalytics(base);
+    const result = buildAnalytics(base, INDIA_TEXT);
     expect(result.categories).toEqual([
       { name: "General servicing", total: "6000.00", percent: 48 },
       { name: "Engine oil", total: "4000.00", percent: 32 },
@@ -72,21 +73,24 @@ describe("buildAnalytics", () => {
   });
 
   it("says only what the figures show", () => {
-    expect(buildAnalytics(base).insights).toEqual([
+    expect(buildAnalytics(base, INDIA_TEXT).insights).toEqual([
       "Repairs were 20% of maintenance spend, up from 10% in the period before.",
       "Maintenance spend is 25% higher than the period before (₹12,500.50 against ₹10,000.00).",
       "Front brake pads was replaced at 67% of its estimated life (13,400 km of 20,000 km).",
       "On average, 90 days and 3,400 km passed between services.",
     ]);
-    const empty = buildAnalytics({
-      ...base,
-      current: [],
-      previous: [],
-      categories: [],
-      records: [],
-      replacements: [],
-      distanceKm: null,
-    });
+    const empty = buildAnalytics(
+      {
+        ...base,
+        current: [],
+        previous: [],
+        categories: [],
+        records: [],
+        replacements: [],
+        distanceKm: null,
+      },
+      INDIA_TEXT,
+    );
     expect(empty.insights).toEqual([]);
     expect(empty.totals).toMatchObject({ spend: "0.00", averagePerService: null, costPerKm: null });
   });
@@ -100,9 +104,10 @@ describe("buildAnalytics", () => {
       services: 1,
       costPerKm: null,
     };
-    expect(buildAnalytics({ ...base, comparison: [one] }).comparison).toEqual([]);
+    expect(buildAnalytics({ ...base, comparison: [one] }, INDIA_TEXT).comparison).toEqual([]);
     expect(
-      buildAnalytics({ ...base, comparison: [one, { ...one, vehicleId: "v2" }] }).comparison,
+      buildAnalytics({ ...base, comparison: [one, { ...one, vehicleId: "v2" }] }, INDIA_TEXT)
+        .comparison,
     ).toHaveLength(2);
   });
 });

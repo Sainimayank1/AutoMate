@@ -1,4 +1,3 @@
-import { istToday } from "@automate/shared";
 import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -11,6 +10,7 @@ import { TripForm } from "@/features/trips/components/trip-form";
 import { duplicateTripForm, newTripForm } from "@/features/trips/components/trip-form-model";
 import { useCreateTrip, useTrip } from "@/features/trips/hooks/use-trips";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 
 /** `/trips/new[?vehicle=<id> | ?duplicate=<tripId>]`: log a trip (a copy keeps route and type). */
 export function Component() {
@@ -42,7 +42,7 @@ export function Component() {
       />
     );
   }
-  const today = istToday(new Date());
+  const today = accountToday();
   const vehicle =
     list.find((item) => item.id === (source.data?.vehicleId ?? params.get("vehicle"))) ??
     list.find((item) => item.id === garage.activeVehicle?.id) ??

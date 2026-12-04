@@ -39,6 +39,8 @@ export type ScheduleEntry = {
 /**
  * The EMI that repays `balance` over `months` at a monthly rate (the annuity formula), to the
  * rupee as lenders quote it; the last EMI absorbs the rounding.
+ * shortcut: whole units in every currency (a USD loan gets $350, not $350.47; the total stays
+ * exact); pass the currency in if lenders elsewhere quote EMIs to the cent.
  */
 export function emiFor(balance: Decimal, rate: Decimal, months: number): Decimal {
   if (months <= 1) return toPaise(balance.plus(balance.times(rate)));

@@ -100,7 +100,7 @@ export const createVehicleSchema = z.object({
   // Step 3 · Ownership
   ownershipType: z.enum(OwnershipType, { error: "Choose how you own it" }),
   purchaseDate: optionalDate({ pastOnly: true }),
-  purchasePrice: optionalDecimal(10, 2, "Enter the price in rupees, e.g. 1145000"),
+  purchasePrice: optionalDecimal(10, 2, "Enter the price, e.g. 1145000"),
   odometerKm: requiredInt(0, ODOMETER_MAX_KM, "Enter the odometer reading, e.g. 8450"),
 
   // Step 4 · Vehicle info (all optional)

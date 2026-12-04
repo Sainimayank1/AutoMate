@@ -2,14 +2,14 @@ import {
   type ActivityItem,
   ExpenseKind,
   ExpenseSource,
-  istToday,
   type ServiceRecord,
+  todayIn,
   type Trip,
   tripLabel,
   type VehicleDocument,
 } from "@automate/shared";
 
-import { day as formatDay, km } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import type { ExpenseWithCategories } from "@/modules/expenses/expenses.mapper";
 
 /** An activity item with what it sorts by. */
@@ -71,13 +71,13 @@ export function serviceActivity(record: ServiceRecord): Dated {
 }
 
 /** A trip as activity: its route or title, type and distance. */
-export function tripActivity(trip: Trip): Dated {
+export function tripActivity(trip: Trip, { distance }: TextFormat): Dated {
   return {
     id: `trip:${trip.id}`,
     kind: "trip",
     date: trip.date,
     title: tripLabel(trip),
-    detail: `${trip.category.name} · ${km(Number(trip.distanceKm))}`,
+    detail: `${trip.category.name} · ${distance(trip.distanceKm)}`,
     amount: null,
     odometerKm: trip.endKm,
     href: `/trips/${trip.id}`,
@@ -85,14 +85,14 @@ export function tripActivity(trip: Trip): Dated {
   };
 }
 
-/** A document added, on the day it was added (IST). */
-export function documentActivity(document: VehicleDocument): Dated {
+/** A document added, on the day it was added in the account's time zone. */
+export function documentActivity(document: VehicleDocument, text: TextFormat): Dated {
   return {
     id: `document:${document.id}`,
     kind: "document",
-    date: istToday(new Date(document.createdAt)),
+    date: todayIn(text.regional.timeZone, new Date(document.createdAt)),
     title: `Added ${document.name}`,
-    detail: document.expiryDate ? `Expires ${formatDay(document.expiryDate)}` : document.number,
+    detail: document.expiryDate ? `Expires ${text.day(document.expiryDate)}` : document.number,
     amount: null,
     odometerKm: null,
     href: `/documents/${document.id}`,

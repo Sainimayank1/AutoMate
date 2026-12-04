@@ -7,6 +7,7 @@ import {
   type PushConfig,
   type PushPayload,
   type PushSubscriptionValues,
+  wallClock,
 } from "@automate/shared";
 import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -29,13 +30,6 @@ const TTL_SECONDS = 24 * 60 * 60;
 const SEND_DEADLINE_MS = 10_000;
 /** Devices kept per user; the oldest go beyond this, so one account can't multiply a run. */
 const MAX_DEVICES = 10;
-/** "HH:MM" in India (quiet hours, the reminder email's time). */
-export const indiaTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Kolkata",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 /** web-push's `timeout` only bounds idle time, so each socket also gets a hard deadline. */
 class DeadlineAgent extends Agent {
@@ -152,8 +146,10 @@ export class PushService {
   }
 
   private async dispatchUser(userId: string, from: Date, now: Date): Promise<number> {
-    const { notifications: prefs, quietHours } = await this.settings.preferences(userId);
-    if (!prefs.enabled || inQuietHours(quietHours, indiaTime.format(now))) return 0;
+    const { notifications: prefs, quietHours, regional } = await this.settings.preferences(userId);
+    // Quiet hours are the account's own clock.
+    const clock = wallClock(now, regional.timeZone).time;
+    if (!prefs.enabled || inQuietHours(quietHours, clock)) return 0;
     await this.notifications.sync(userId, { force: true });
     // Raised by that sync a moment after `now`, so compare against the time after it.
     const until = new Date();

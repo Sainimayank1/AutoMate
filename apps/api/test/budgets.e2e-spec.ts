@@ -14,8 +14,8 @@ import {
   type Budget,
   type Expense,
   type ExpenseInsights,
-  istToday,
   type PageMeta,
+  todayIn,
   type Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -40,7 +40,7 @@ describe("Budgets and insights (e2e)", () => {
   let arjun: string;
   let priya: string;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

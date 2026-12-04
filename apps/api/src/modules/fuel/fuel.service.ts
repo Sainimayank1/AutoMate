@@ -16,25 +16,19 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 
-import { km } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { byHistoryOrder, computeMileage, fuelInWindow, summarize } from "./fuel.calculations";
 import { toFuelEntry } from "./fuel.mapper";
 import { toFuelExpense } from "./fuel-expense";
 
 const NOT_FOUND = "Fuel entry not found";
-
-const istDate = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
 
 /**
  * Owns `fuel_entries`. Every query is scoped by `userId` and `vehicleId`; the vehicle comes from
@@ -49,6 +43,7 @@ export class FuelService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly expenses: LinkedExpensesService,
+    private readonly regional: RegionalService,
   ) {}
 
   /**
@@ -84,13 +79,20 @@ export class FuelService {
   /** Fuel in each window (the dashboard's period and the one it's compared with). */
   async inWindows(userId: string, vehicleId: string, windows: DateWindow[]) {
     const vehicle = await this.vehicles.findOwned(userId, vehicleId);
-    const rows = await this.rows(userId, vehicleId);
-    return windows.map((window) => fuelInWindow(rows, vehicle.fuelType, window));
+    const [rows, { timeZone }] = await Promise.all([
+      this.rows(userId, vehicleId),
+      this.regional.of(userId),
+    ]);
+    return windows.map((window) => fuelInWindow(rows, vehicle.fuelType, window, timeZone));
   }
 
   async summary(userId: string, vehicleId: string): Promise<FuelSummary> {
     const vehicle = await this.vehicles.findOwned(userId, vehicleId);
-    return summarize(await this.rows(userId, vehicleId), vehicle.fuelType);
+    const [rows, { timeZone }] = await Promise.all([
+      this.rows(userId, vehicleId),
+      this.regional.of(userId),
+    ]);
+    return summarize(rows, vehicle.fuelType, timeZone);
   }
 
   async get(userId: string, vehicleId: string, id: string): Promise<FuelEntry> {
@@ -112,13 +114,14 @@ export class FuelService {
    * transfer) use it: get() loads the whole history, which per row would be quadratic.
    */
   async insert(userId: string, vehicleId: string, input: CreateFuelEntryValues): Promise<string> {
+    const text = await this.regional.text(userId);
     return this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertWritable(vehicle, input.fuelType);
       const filledAt = new Date(input.filledAt);
-      await assertOdometerInOrder(tx, vehicleId, filledAt, input.odometerKm);
+      await assertOdometerInOrder(tx, vehicleId, filledAt, input.odometerKm, text);
       const row = await tx.fuelEntry.create({ data: { ...input, filledAt, userId, vehicleId } });
-      await this.expenses.sync(tx, toFuelExpense(row));
+      await this.expenses.sync(tx, toFuelExpense(row, text));
       await this.vehicles.raiseOdometer(vehicleId, row.odometerKm, tx);
       return row.id;
     });
@@ -130,6 +133,7 @@ export class FuelService {
     id: string,
     input: UpdateFuelEntryValues,
   ): Promise<FuelEntry> {
+    const text = await this.regional.text(userId);
     await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       const current = await tx.fuelEntry.findFirst({ where: { id, userId, vehicleId } });
@@ -143,7 +147,7 @@ export class FuelService {
       const filledAt = input.filledAt ? new Date(input.filledAt) : current.filledAt;
       const odometerKm = input.odometerKm ?? current.odometerKm;
       if (input.filledAt !== undefined || input.odometerKm !== undefined) {
-        await assertOdometerInOrder(tx, vehicleId, filledAt, odometerKm, id);
+        await assertOdometerInOrder(tx, vehicleId, filledAt, odometerKm, text, id);
       }
       const amounts = {
         quantity: input.quantity ?? current.quantity.toFixed(3),
@@ -158,7 +162,7 @@ export class FuelService {
       }
 
       const row = await tx.fuelEntry.update({ where: { id }, data: { ...input, filledAt } });
-      await this.expenses.sync(tx, toFuelExpense(row));
+      await this.expenses.sync(tx, toFuelExpense(row, text));
       await this.vehicles.raiseOdometer(vehicleId, odometerKm, tx);
       if (odometerKm < current.odometerKm) {
         // A corrected typo (84120 → 8412) mustn't leave the vehicle at the wrong reading.
@@ -222,6 +226,7 @@ async function assertOdometerInOrder(
   vehicleId: string,
   filledAt: Date,
   odometerKm: number,
+  { distance, formatter }: TextFormat,
   exceptId?: string,
 ) {
   const others = { vehicleId, ...(exceptId && { NOT: { id: exceptId } }) };
@@ -237,9 +242,9 @@ async function assertOdometerInOrder(
   ]);
   const clash =
     before && odometerKm < before.odometerKm
-      ? `Lower than ${km(before.odometerKm)}, recorded on ${istDate.format(before.filledAt)}. Check the reading or the date.`
+      ? `Lower than ${distance(before.odometerKm)}, recorded on ${formatter.date(before.filledAt)}. Check the reading or the date.`
       : after && odometerKm > after.odometerKm
-        ? `Higher than ${km(after.odometerKm)}, recorded later on ${istDate.format(after.filledAt)}. Check the reading or the date.`
+        ? `Higher than ${distance(after.odometerKm)}, recorded later on ${formatter.date(after.filledAt)}. Check the reading or the date.`
         : null;
   if (clash) {
     throw new ConflictException({

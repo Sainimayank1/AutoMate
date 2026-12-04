@@ -1,8 +1,8 @@
 import {
   type CreateScheduleValues,
-  istToday,
   type MaintenanceCategoryKey,
   type MaintenanceSchedule,
+  todayIn,
 } from "@automate/shared";
 
 import type { Prisma } from "@/generated/prisma/client";
@@ -21,11 +21,13 @@ const isoDate = (value: Date | null) => value?.toISOString().slice(0, 10) ?? nul
 export const toDbDate = (value: string | null | undefined) =>
   value ? new Date(`${value}T00:00:00.000Z`) : null;
 
-/** The only public shape of a schedule row, with its due figures as of `today` (IST). */
+/** The only public shape of a schedule row, with its due figures as of the account's `today`. */
 export function toSchedule(
   row: ScheduleRow,
   odometerKm: number,
   today: string,
+  /** The account's, for the day the schedule was added. */
+  timeZone: string,
   /** The user's default "due soon" lead, for a schedule without its own (Settings). */
   lead?: { days: number; km: number },
 ): MaintenanceSchedule {
@@ -59,7 +61,7 @@ export function toSchedule(
         ...fields,
         leadDays: row.leadDays ?? lead?.days ?? null,
         leadKm: row.leadKm ?? lead?.km ?? null,
-        addedDate: istToday(row.createdAt),
+        addedDate: todayIn(timeZone, row.createdAt),
         addedOdometerKm: row.addedOdometerKm,
         paused: row.pausedAt !== null,
         completions: row.completions.map(({ record }) => ({

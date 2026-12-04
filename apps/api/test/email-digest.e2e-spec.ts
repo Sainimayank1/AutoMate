@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { addDays, type ApiSuccessResponse, istToday, type UserPreferences } from "@automate/shared";
+import { addDays, type ApiSuccessResponse, todayIn, type UserPreferences } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -31,7 +31,7 @@ describe("Reminder email (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let digests: EmailDigestService;
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
   /** 9:00 AM India time on a day: inside the sending window. */
   const morning = (day: string) => new Date(`${day}T03:30:00.000Z`);
 

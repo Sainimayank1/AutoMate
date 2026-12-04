@@ -3,13 +3,14 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import {
   addDays,
   type CreateTransferValues,
-  istToday,
   pageMeta,
+  todayIn,
   TRANSFER_CODE_ALPHABET,
   TRANSFER_CODE_LENGTH,
   TRANSFER_EXPIRY_DAYS,
   type TransferListQuery,
   type VehicleTransfer,
+  zonedInstant,
 } from "@automate/shared";
 import {
   BadRequestException,
@@ -24,6 +25,7 @@ import { PrismaService } from "@/database/prisma.service";
 import { type Prisma, TransferStatus } from "@/generated/prisma/client";
 import { BackupService } from "@/modules/backup/backup.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 type TransferRow = Prisma.VehicleTransferGetPayload<{
   include: { fromUser: { select: { name: true; email: true } } };
@@ -53,6 +55,7 @@ export class TransfersService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly backup: BackupService,
+    private readonly regional: RegionalService,
   ) {}
 
   async create(
@@ -73,6 +76,9 @@ export class TransfersService {
     }
     // Shown to the sender once; only its hash is kept.
     const code = newCode();
+    // Open to the end of the last day on the sender's clock.
+    const { timeZone } = await this.regional.of(userId);
+    const lastDay = addDays(todayIn(timeZone), TRANSFER_EXPIRY_DAYS);
     const row = await this.prisma.vehicleTransfer.create({
       data: {
         codeHash: hashCode(code).toString("hex"),
@@ -81,10 +87,7 @@ export class TransfersService {
         vehicleName: [vehicle.make, vehicle.model, vehicle.variant].filter(Boolean).join(" "),
         registrationNumber: vehicle.registrationNumber,
         toEmail,
-        // The end of the last day in India.
-        expiresAt: new Date(
-          `${addDays(istToday(new Date()), TRANSFER_EXPIRY_DAYS)}T23:59:59.999+05:30`,
-        ),
+        expiresAt: new Date(zonedInstant(addDays(lastDay, 1), timeZone).getTime() - 1),
       },
       include: { fromUser: { select: { name: true, email: true } } },
     });
@@ -118,6 +121,7 @@ export class TransfersService {
   /** The recipient takes the vehicle. */
   async accept(userId: string, id: string, code: string): Promise<VehicleTransfer> {
     const row = await this.incoming(userId, id, code);
+    await this.assertSameCurrency(row.fromUserId, userId);
     // Claimed first, so two accepts can't both move it.
     const claimed = await this.prisma.vehicleTransfer.updateMany({
       where: { id, status: TransferStatus.PENDING },
@@ -154,6 +158,21 @@ export class TransfersService {
     const row = await this.prisma.vehicleTransfer.findFirst({ where: { id, fromUserId: userId } });
     if (!row) throw new NotFoundException("Transfer not found");
     return this.close(id, TransferStatus.CANCELLED, "outgoing");
+  }
+
+  /**
+   * Amounts move as they are, never converted: the recipient's account must use the sender's
+   * currency, or a ₹40,000 service would read as $40,000.
+   */
+  private async assertSameCurrency(fromUserId: string, toUserId: string) {
+    const accounts = await this.regional.ofMany([fromUserId, toUserId]);
+    const from = accounts.get(fromUserId)!.currency;
+    const to = accounts.get(toUserId)!.currency;
+    if (from !== to) {
+      throw new ConflictException(
+        `This vehicle's amounts are in ${from} and your account uses ${to}. AutoMate doesn't convert currencies, so it can only move to an account in ${from}.`,
+      );
+    }
   }
 
   /**

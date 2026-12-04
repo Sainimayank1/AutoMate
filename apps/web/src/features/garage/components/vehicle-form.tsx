@@ -7,6 +7,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 
 import { DatePicker } from "@/components/common/date-picker";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
 import { DistanceInput, VolumeInput } from "@/components/common/unit-input";
 import {
@@ -269,9 +270,8 @@ export function OwnershipFields({
         name="purchasePrice"
         label="Purchase price"
         optional
-        prefix="₹"
+        measure="money"
         placeholder="11,45,000"
-        decimals={2}
       />
       <div className="flex flex-col gap-1.5 sm:col-span-2">
         <NumberField
@@ -536,8 +536,8 @@ function NumberField({
 }: {
   name: NumberFieldName;
   label: string;
-  /** Stored in km or litres, typed in the account's unit. */
-  measure?: "distance" | "volume";
+  /** Stored in km or litres, typed in the account's unit; money in the account's currency. */
+  measure?: "distance" | "volume" | "money";
   prefix?: string;
   suffix?: string;
   placeholder?: string;
@@ -558,6 +558,8 @@ function NumberField({
       render={(field) =>
         measure === "distance" ? (
           <DistanceInput {...field} placeholder={placeholder} warning={warning} />
+        ) : measure === "money" ? (
+          <MoneyInput {...field} placeholder={placeholder} />
         ) : measure === "volume" ? (
           <VolumeInput {...field} fuelUnit="L" decimals={1} placeholder={placeholder} />
         ) : (

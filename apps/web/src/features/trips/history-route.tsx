@@ -1,4 +1,4 @@
-import { istToday, type Trip, tripLabel, TripSort } from "@automate/shared";
+import { type Trip, tripLabel, TripSort } from "@automate/shared";
 import { cn } from "cn";
 import { format, parseISO } from "date-fns";
 import { Download, ListIcon, Plus, Route, SearchX, Trash2, Upload, Waypoints } from "lucide-react";
@@ -41,6 +41,7 @@ import { tripsToCsv } from "@/features/trips/utils/trip-csv";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { normalizeApiError } from "@/lib/api-error";
+import { accountToday } from "@/utils/account-time";
 import { downloadCsv } from "@/utils/csv";
 import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
 
@@ -100,7 +101,7 @@ export function Component() {
     try {
       const trips = await tripsService.all({ ...history.filters, sort: history.sort });
       downloadCsv(
-        `trips-${istToday(new Date())}.csv`,
+        `trips-${accountToday()}.csv`,
         tripsToCsv(trips, (id) => nameOf(id) ?? ""),
       );
     } catch (failure) {

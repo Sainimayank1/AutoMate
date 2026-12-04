@@ -6,7 +6,6 @@ import {
   Fuel,
   History,
   type LucideIcon,
-  ReceiptIndianRupee,
   Route,
   Search,
   Warehouse,
@@ -16,6 +15,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { appModules } from "@/app/modules";
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { shortcuts } from "@/components/layout/quick-add-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,7 +36,7 @@ import { RECENT_SEARCHES_KEY } from "@/stores/session-store";
 
 const KIND: Record<SearchKind, { label: string; icon: LucideIcon }> = {
   vehicle: { label: "Vehicles", icon: Car },
-  expense: { label: "Expenses", icon: ReceiptIndianRupee },
+  expense: { label: "Expenses", icon: ReceiptCurrencyIcon },
   fuel: { label: "Fill-ups", icon: Fuel },
   service: { label: "Service records", icon: Wrench },
   workshop: { label: "Workshops", icon: Warehouse },

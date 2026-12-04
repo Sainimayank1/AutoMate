@@ -11,7 +11,7 @@ import { useRef } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { DistanceInput, FuelPriceInput, VolumeInput } from "@/components/common/unit-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -36,7 +36,7 @@ import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
 import { formatDate, formatDistance, formatRegistration, volumeLabel } from "@/utils/format";
 
 import type { PumpReading } from "../scan";
-import { type FuelFormValues, toLocalDateTime } from "./fuel-form-model";
+import { fromLocalDateTime, type FuelFormValues, toLocalDateTime } from "./fuel-form-model";
 import { FuelScan } from "./fuel-scan";
 import { LocationField } from "./location-field";
 
@@ -83,7 +83,8 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
   // typo (8,450 for 84,500). A warning, not a block: it may be an older fill-up logged late.
   const [odometerText, filledAtText] = useWatch({ control, name: ["odometerKm", "filledAt"] });
   const odometer = Number(odometerText.replace(/\D/g, ""));
-  const isNewest = !last || new Date(filledAtText).getTime() >= Date.parse(last.filledAt);
+  const isNewest =
+    !last || (fromLocalDateTime(filledAtText)?.getTime() ?? 0) >= Date.parse(last.filledAt);
   const belowVehicle = !editingId && odometer > 0 && isNewest && odometer < vehicle.odometerKm;
   // Editing keeps the entry's own fuel selectable even if the vehicle's fuel type changed since.
   const allowed = FUELS_FOR_VEHICLE[vehicle.fuelType];
@@ -243,7 +244,6 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
                 fillTotal();
               }}
               fuelUnit={unit}
-              prefix="₹"
               placeholder="104.32"
             />
           )}
@@ -254,14 +254,12 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
           label="Total amount"
           description="Quantity × price. Change it to what you paid."
           render={(field) => (
-            <NumberInput
+            <MoneyInput
               {...field}
               onChange={(value) => {
                 totalTyped.current = value !== "";
                 field.onChange(value);
               }}
-              prefix="₹"
-              decimals={2}
               placeholder="3,380"
             />
           )}

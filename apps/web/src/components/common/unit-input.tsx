@@ -2,7 +2,13 @@ import { useState } from "react";
 
 import { NumberInput, type NumberInputProps } from "@/components/common/number-input";
 import { useRegionalStore } from "@/stores/regional-store";
-import { distanceLabel, efficiencyLabel, volumeLabel } from "@/utils/format";
+import {
+  currencyAfter,
+  currencySymbol,
+  distanceLabel,
+  efficiencyLabel,
+  volumeLabel,
+} from "@/utils/format";
 import {
   type Conversion,
   distanceConversion,
@@ -97,15 +103,20 @@ export function VolumeInput({
   );
 }
 
-/** A fuel price stored per litre (kg, kWh), typed per litre or per gallon. */
+/** A fuel price stored per litre (kg, kWh), typed per litre or per gallon, in the account's currency. */
 export function FuelPriceInput({
   fuelUnit,
   decimals = 3,
   storedDecimals = 6,
+  suffix,
   ...props
-}: FuelInputProps & { suffix?: string }) {
+}: Omit<FuelInputProps, "prefix"> & { suffix?: string }) {
   const conversion = priceConversion(useRegional(), fuelUnit, decimals, storedDecimals);
-  return <UnitInput {...props} decimals={decimals} conversion={conversion} />;
+  const symbol = currencySymbol();
+  const money = currencyAfter()
+    ? { suffix: suffix ? `${symbol} ${suffix}` : symbol }
+    : { prefix: symbol, suffix };
+  return <UnitInput {...props} {...money} decimals={decimals} conversion={conversion} />;
 }
 
 /** Fuel economy stored in km per litre (kg, kWh), typed in the account's economy unit. */

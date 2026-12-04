@@ -9,7 +9,7 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Segmented } from "@/components/common/segmented";
 import { DistanceInput, EfficiencyInput, FuelPriceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
@@ -229,7 +229,7 @@ function PlanFields({
       name={name}
       label={label}
       optional
-      render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+      render={(field) => <MoneyInput {...field} placeholder="0" />}
     />
   );
 
@@ -379,7 +379,6 @@ function PlanFields({
                 <FuelPriceInput
                   {...field}
                   fuelUnit={unit}
-                  prefix="₹"
                   suffix={`per ${volumeLabel(unit)}`}
                   decimals={2}
                   placeholder="0"

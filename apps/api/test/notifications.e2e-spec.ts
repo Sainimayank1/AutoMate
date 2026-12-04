@@ -9,11 +9,11 @@ import {
   addDays,
   type ApiSuccessResponse,
   type DashboardOverview,
-  istToday,
   type NotificationItem,
   type NotificationSummary,
   type PageMeta,
   type Reminder,
+  todayIn,
   type Vehicle,
   type VehicleDocument,
 } from "@automate/shared";
@@ -35,7 +35,7 @@ describe("Notifications (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

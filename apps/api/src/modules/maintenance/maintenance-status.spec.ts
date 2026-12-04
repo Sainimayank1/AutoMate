@@ -1,6 +1,8 @@
 import type { MaintenanceSchedule, ScheduleDue } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
+
 import { maintenanceStatus } from "./maintenance-status";
 
 const schedule = (id: string, name: string, due: Partial<ScheduleDue>) =>
@@ -26,24 +28,27 @@ const date = (daysRemaining: number, nextDue: string) => ({
 
 describe("maintenanceStatus", () => {
   it("raises overdue as critical and due soon as a warning, deciding track first", () => {
-    const { items, tracked } = maintenanceStatus([
-      schedule("a", "Brake inspection", {
-        status: "OVERDUE",
-        decidedBy: "DISTANCE",
-        distance: distance(-1200, 7250),
-      }),
-      schedule("b", "Engine oil & filter", {
-        status: "DUE_SOON",
-        decidedBy: "DATE",
-        date: date(1, "2026-11-28"),
-        distance: distance(850, 9300),
-      }),
-      schedule("c", "Air filter", {
-        status: "UP_TO_DATE",
-        decidedBy: "DISTANCE",
-        distance: distance(6550, 15000),
-      }),
-    ]);
+    const { items, tracked } = maintenanceStatus(
+      [
+        schedule("a", "Brake inspection", {
+          status: "OVERDUE",
+          decidedBy: "DISTANCE",
+          distance: distance(-1200, 7250),
+        }),
+        schedule("b", "Engine oil & filter", {
+          status: "DUE_SOON",
+          decidedBy: "DATE",
+          date: date(1, "2026-11-28"),
+          distance: distance(850, 9300),
+        }),
+        schedule("c", "Air filter", {
+          status: "UP_TO_DATE",
+          decidedBy: "DISTANCE",
+          distance: distance(6550, 15000),
+        }),
+      ],
+      INDIA_TEXT,
+    );
     expect(tracked).toBe(true);
     expect(items).toEqual([
       {
@@ -64,12 +69,15 @@ describe("maintenanceStatus", () => {
   });
 
   it("isn't tracked without an active schedule (paused or done ones don't count)", () => {
-    expect(maintenanceStatus([])).toEqual({ items: [], tracked: false });
+    expect(maintenanceStatus([], INDIA_TEXT)).toEqual({ items: [], tracked: false });
     expect(
-      maintenanceStatus([
-        schedule("a", "AC service", { status: "PAUSED" }),
-        schedule("b", "Recall check", { status: "COMPLETED" }),
-      ]).tracked,
+      maintenanceStatus(
+        [
+          schedule("a", "AC service", { status: "PAUSED" }),
+          schedule("b", "Recall check", { status: "COMPLETED" }),
+        ],
+        INDIA_TEXT,
+      ).tracked,
     ).toBe(false);
   });
 });

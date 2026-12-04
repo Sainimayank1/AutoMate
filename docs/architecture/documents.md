@@ -4,13 +4,13 @@ A vehicle's papers (RC, insurance, PUC, warranty, roadside assistance, loan pape
 
 ## 1. Records
 
-| Rule      | How                                                                                                                                                                                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vehicle   | Required, except for a driving licence (the owner's). Deleting a vehicle keeps its documents and files, unassigned (`SetNull`), so nothing is lost by accident.                                                                                                 |
-| Dates     | Issue date not in the future; expiry on or after issue (shared schema and a database CHECK).                                                                                                                                                                    |
-| State     | Worked out on every read from the expiry date (IST): **expired** before today, **expiring** within 30 days (today included), **valid** after, **no expiry** without a date (`document-state.ts`, tested). Lists sort expired and soonest first, no-expiry last. |
-| Reminders | Days before expiry, default 30, 7 and 1 (up to five, 0–365), plus an optional date of the user's choosing. They're stored here; Notifications (M10) turns them into alerts.                                                                                     |
-| Files     | Up to five per document (front and back of a licence, a multi-page scan): PDF, JPEG, PNG, WebP or HEIC, 10 MB each.                                                                                                                                             |
+| Rule      | How                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vehicle   | Required, except for a driving licence (the owner's). Deleting a vehicle keeps its documents and files, unassigned (`SetNull`), so nothing is lost by accident.                                                                                                                 |
+| Dates     | Issue date not in the future; expiry on or after issue (shared schema and a database CHECK).                                                                                                                                                                                    |
+| State     | Worked out on every read from the expiry date (the account's today): **expired** before today, **expiring** within 30 days (today included), **valid** after, **no expiry** without a date (`document-state.ts`, tested). Lists sort expired and soonest first, no-expiry last. |
+| Reminders | Days before expiry, default 30, 7 and 1 (up to five, 0–365), plus an optional date of the user's choosing. They're stored here; Notifications (M10) turns them into alerts.                                                                                                     |
+| Files     | Up to five per document (front and back of a licence, a multi-page scan): PDF, JPEG, PNG, WebP or HEIC, 10 MB each.                                                                                                                                                             |
 
 ## 2. Files and storage
 

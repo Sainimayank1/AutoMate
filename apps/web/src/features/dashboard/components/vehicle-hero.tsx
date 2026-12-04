@@ -1,7 +1,8 @@
 import type { Vehicle } from "@automate/shared";
-import { BellPlus, FileUp, Fuel, Gauge, ReceiptIndianRupee, Route, Wrench } from "lucide-react";
+import { BellPlus, FileUp, Fuel, Gauge, Route, Wrench } from "lucide-react";
 import { Link } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { PlateBadge } from "@/components/common/plate-badge";
 import { VehicleImage } from "@/components/common/vehicle-image";
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +78,7 @@ export function VehicleHero({ vehicle }: { vehicle: Vehicle }) {
             </Button>
             <Button asChild size="sm" variant="outline">
               <Link to="/expenses/new">
-                <ReceiptIndianRupee data-icon="inline-start" />
+                <ReceiptCurrencyIcon data-icon="inline-start" />
                 Add expense
               </Link>
             </Button>

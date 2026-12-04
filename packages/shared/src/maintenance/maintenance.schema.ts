@@ -92,7 +92,7 @@ export const scheduleFieldsSchema = z.object({
   /** Create only: the inspection finding this schedule follows up (linked both ways). */
   inspectionItemId: z.uuid().optional(),
   /** What the work should cost (a planned job's estimate); never counted as spend. */
-  estimatedCost: optionalDecimal(10, 2, "Enter the estimate in rupees, e.g. 5200"),
+  estimatedCost: optionalDecimal(10, 2, "Enter the estimate, e.g. 5200"),
   notes: optionalText(1000),
 });
 
@@ -267,7 +267,7 @@ export function checkServiceRecord(values: RecordRuleInput, ctx: z.RefinementCtx
     ctx.addIssue({
       code: "custom",
       path: ["totalAmount"],
-      message: `Doesn't match the breakdown (₹${fromPaise(computed)})`,
+      message: `Doesn't match the breakdown (${fromPaise(computed)})`,
     });
   }
   if (values.warrantyUntil && values.serviceDate && values.warrantyUntil < values.serviceDate) {

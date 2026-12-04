@@ -1,4 +1,4 @@
-import { istToday, NotificationCategory, type NotificationItem } from "@automate/shared";
+import { NotificationCategory, type NotificationItem, todayIn } from "@automate/shared";
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { BellOff, Settings } from "lucide-react";
 import { useState } from "react";
@@ -20,6 +20,7 @@ import {
   useNotificationSummary,
   useReadAll,
 } from "@/features/notifications/hooks/use-notifications";
+import { accountTimeZone, accountToday } from "@/utils/account-time";
 
 const CHIPS = [
   { value: "all", label: "All" },
@@ -36,7 +37,7 @@ const GROUPS = ["Today", "This week", "Earlier"] as const;
 function groupOf(item: NotificationItem, today: string): (typeof GROUPS)[number] {
   const days = differenceInCalendarDays(
     parseISO(today),
-    parseISO(istToday(new Date(item.activeAt))),
+    parseISO(todayIn(accountTimeZone(), new Date(item.activeAt))),
   );
   return days <= 0 ? "Today" : days < 7 ? "This week" : "Earlier";
 }
@@ -58,7 +59,7 @@ export function Component() {
   const readAll = useReadAll();
   const [selected, setSelected] = useState<string | null>(null);
   const unread = summary.data?.unread ?? 0;
-  const today = istToday(new Date());
+  const today = accountToday();
   const items = list.data?.items ?? [];
   const set = (next: Record<string, string | null>) =>
     setParams(

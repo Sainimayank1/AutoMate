@@ -1,4 +1,3 @@
-import { istToday } from "@automate/shared";
 import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -19,6 +18,7 @@ import {
   useSchedules,
 } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 
 /**
  * `/maintenance/records/new[?schedule=<id> | ?inspection=<id>]`: log a service for the active
@@ -77,8 +77,8 @@ export function Component() {
       completing={completing}
       defaultValues={
         inspection.data
-          ? newRecordFromInspection(istToday(new Date()), inspection.data)
-          : newRecordForm(istToday(new Date()), completing)
+          ? newRecordFromInspection(accountToday(), inspection.data)
+          : newRecordForm(accountToday(), completing)
       }
       backTo={
         inspection.data

@@ -1,6 +1,8 @@
 import type { RecurringPayment, Reminder, Vehicle, VehicleDocument } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
+
 import { expiryDates, vehicleStatus } from "./vehicle-status";
 
 const TODAY = "2026-11-27";
@@ -24,7 +26,10 @@ const NONE = { items: [], tracked: false };
 describe("vehicleStatus", () => {
   it("never calls a car healthy while maintenance and documents aren't tracked", () => {
     expect(
-      vehicleStatus({ vehicle: vehicle(), insurance: null, maintenance: NONE, today: TODAY }),
+      vehicleStatus(
+        { vehicle: vehicle(), insurance: null, maintenance: NONE, today: TODAY },
+        INDIA_TEXT,
+      ),
     ).toEqual({
       level: "incomplete",
       items: [],
@@ -33,12 +38,15 @@ describe("vehicleStatus", () => {
   });
 
   it("flags insurance by its expiry, citing the payment it comes from", () => {
-    const soon = vehicleStatus({
-      vehicle: vehicle(),
-      insurance: insurance("2026-12-21"),
-      maintenance: NONE,
-      today: TODAY,
-    });
+    const soon = vehicleStatus(
+      {
+        vehicle: vehicle(),
+        insurance: insurance("2026-12-21"),
+        maintenance: NONE,
+        today: TODAY,
+      },
+      INDIA_TEXT,
+    );
     expect(soon.level).toBe("attention");
     expect(soon.items).toEqual([
       {
@@ -53,12 +61,15 @@ describe("vehicleStatus", () => {
       },
     ]);
     const title = (policyEnd: string) =>
-      vehicleStatus({
-        vehicle: vehicle(),
-        insurance: insurance(policyEnd),
-        maintenance: NONE,
-        today: TODAY,
-      }).items[0]!;
+      vehicleStatus(
+        {
+          vehicle: vehicle(),
+          insurance: insurance(policyEnd),
+          maintenance: NONE,
+          today: TODAY,
+        },
+        INDIA_TEXT,
+      ).items[0]!;
     expect(title("2026-11-27")).toMatchObject({
       title: "Insurance expires today",
       state: "due_today",
@@ -79,12 +90,15 @@ describe("vehicleStatus", () => {
 
   it("reads the warranty by date or km, whichever comes first", () => {
     const item = (overrides: Partial<Vehicle>) =>
-      vehicleStatus({
-        vehicle: vehicle(overrides),
-        insurance: null,
-        maintenance: NONE,
-        today: TODAY,
-      }).items[0];
+      vehicleStatus(
+        {
+          vehicle: vehicle(overrides),
+          insurance: null,
+          maintenance: NONE,
+          today: TODAY,
+        },
+        INDIA_TEXT,
+      ).items[0];
     expect(item({ warrantyExpiryDate: "2028-03-14", warrantyKmLimit: 100000 })).toMatchObject({
       severity: "info",
       title: "Warranty valid until 14 Mar 2028 or 1,00,000 km",
@@ -110,51 +124,60 @@ describe("vehicleStatus", () => {
   });
 
   it("puts the most urgent first", () => {
-    const status = vehicleStatus({
-      vehicle: vehicle({ warrantyKmLimit: 9000 }), // 550 km left: warning
-      insurance: insurance("2026-11-01"), // expired: critical
-      maintenance: NONE,
-      today: TODAY,
-    });
+    const status = vehicleStatus(
+      {
+        vehicle: vehicle({ warrantyKmLimit: 9000 }), // 550 km left: warning
+        insurance: insurance("2026-11-01"), // expired: critical
+        maintenance: NONE,
+        today: TODAY,
+      },
+      INDIA_TEXT,
+    );
     expect(status.items.map((item) => item.severity)).toEqual(["critical", "warning"]);
   });
 
   it("tracks maintenance only with an active schedule, and sorts its items by severity", () => {
-    const tracked = vehicleStatus({
-      vehicle: vehicle({ warrantyKmLimit: 9000 }), // 550 km left: warning
-      insurance: null,
-      maintenance: {
-        tracked: true,
-        items: [
-          {
-            id: "maintenance:brakes",
-            severity: "critical",
-            title: "Brake inspection is 1,200 km overdue",
-            detail: "Due at 7,250 km",
-            href: "/maintenance/schedules/brakes",
-          },
-        ],
+    const tracked = vehicleStatus(
+      {
+        vehicle: vehicle({ warrantyKmLimit: 9000 }), // 550 km left: warning
+        insurance: null,
+        maintenance: {
+          tracked: true,
+          items: [
+            {
+              id: "maintenance:brakes",
+              severity: "critical",
+              title: "Brake inspection is 1,200 km overdue",
+              detail: "Due at 7,250 km",
+              href: "/maintenance/schedules/brakes",
+            },
+          ],
+        },
+        today: TODAY,
       },
-      today: TODAY,
-    });
+      INDIA_TEXT,
+    );
     expect(tracked.untracked).toEqual(["documents"]);
     expect(tracked.level).toBe("attention");
     expect(tracked.items.map((item) => item.id)).toEqual(["maintenance:brakes", "warranty"]);
     // Schedules all up to date: nothing to show, but documents still keep it incomplete.
     expect(
-      vehicleStatus({
-        vehicle: vehicle(),
-        insurance: null,
-        maintenance: { items: [], tracked: true },
-        today: TODAY,
-      }),
+      vehicleStatus(
+        {
+          vehicle: vehicle(),
+          insurance: null,
+          maintenance: { items: [], tracked: true },
+          today: TODAY,
+        },
+        INDIA_TEXT,
+      ),
     ).toEqual({ level: "incomplete", items: [], untracked: ["documents"] });
   });
 });
 
 describe("expiryDates", () => {
   it("lists insurance (saying when none is on record) and the warranty when there is one", () => {
-    expect(expiryDates({ vehicle: vehicle(), insurance: null, today: TODAY })).toEqual([
+    expect(expiryDates({ vehicle: vehicle(), insurance: null, today: TODAY }, INDIA_TEXT)).toEqual([
       {
         id: "insurance",
         label: "Insurance",
@@ -164,11 +187,14 @@ describe("expiryDates", () => {
         href: "/documents/new?type=INSURANCE",
       },
     ]);
-    const items = expiryDates({
-      vehicle: vehicle({ warrantyExpiryDate: "2028-03-14", warrantyKmLimit: 100000 }),
-      insurance: insurance("2026-12-21"),
-      today: TODAY,
-    });
+    const items = expiryDates(
+      {
+        vehicle: vehicle({ warrantyExpiryDate: "2028-03-14", warrantyKmLimit: 100000 }),
+        insurance: insurance("2026-12-21"),
+        today: TODAY,
+      },
+      INDIA_TEXT,
+    );
     expect(items).toEqual([
       expect.objectContaining({
         id: "insurance",
@@ -183,11 +209,14 @@ describe("expiryDates", () => {
       }),
     ]);
     expect(
-      expiryDates({
-        vehicle: vehicle({ warrantyKmLimit: 8000 }),
-        insurance: insurance("2026-11-01"),
-        today: TODAY,
-      }),
+      expiryDates(
+        {
+          vehicle: vehicle({ warrantyKmLimit: 8000 }),
+          insurance: insurance("2026-11-01"),
+          today: TODAY,
+        },
+        INDIA_TEXT,
+      ),
     ).toEqual([
       expect.objectContaining({ state: "expired", summary: "Expired on 1 Nov 2026" }),
       expect.objectContaining({ state: "expired", summary: "Ended at 8,000 km" }),
@@ -197,23 +226,26 @@ describe("expiryDates", () => {
 
 describe("the action centre", () => {
   it("gives maintenance items their state and the action that fits", () => {
-    const status = vehicleStatus({
-      vehicle: vehicle(),
-      insurance: null,
-      maintenance: {
-        tracked: true,
-        items: [
-          {
-            id: "maintenance:brakes",
-            severity: "critical",
-            title: "Brake inspection is 212 km overdue",
-            detail: "Due at 8,200 km",
-            href: "/maintenance/schedules/brakes",
-          },
-        ],
+    const status = vehicleStatus(
+      {
+        vehicle: vehicle(),
+        insurance: null,
+        maintenance: {
+          tracked: true,
+          items: [
+            {
+              id: "maintenance:brakes",
+              severity: "critical",
+              title: "Brake inspection is 212 km overdue",
+              detail: "Due at 8,200 km",
+              href: "/maintenance/schedules/brakes",
+            },
+          ],
+        },
+        today: TODAY,
       },
-      today: TODAY,
-    });
+      INDIA_TEXT,
+    );
     expect(status.items[0]).toMatchObject({
       source: "maintenance",
       state: "overdue",
@@ -246,30 +278,33 @@ describe("payments in the action centre", () => {
   });
 
   it("lists due and overdue payments with the action to record them, not later ones", () => {
-    const status = vehicleStatus({
-      vehicle: vehicle(),
-      insurance: null,
-      maintenance: NONE,
-      payments: [
-        payment({}),
-        payment({
-          recurringId: "r2",
-          title: "Society parking pass",
-          dueDate: "2026-11-05",
-          date: "2026-11-05",
-          amount: "1500.00",
-          state: "OVERDUE",
-          loan: null,
-        }),
-        payment({
-          recurringId: "r3",
-          dueDate: "2026-12-30",
-          date: "2026-12-30",
-          state: "SCHEDULED",
-        }),
-      ],
-      today: TODAY,
-    });
+    const status = vehicleStatus(
+      {
+        vehicle: vehicle(),
+        insurance: null,
+        maintenance: NONE,
+        payments: [
+          payment({}),
+          payment({
+            recurringId: "r2",
+            title: "Society parking pass",
+            dueDate: "2026-11-05",
+            date: "2026-11-05",
+            amount: "1500.00",
+            state: "OVERDUE",
+            loan: null,
+          }),
+          payment({
+            recurringId: "r3",
+            dueDate: "2026-12-30",
+            date: "2026-12-30",
+            state: "SCHEDULED",
+          }),
+        ],
+        today: TODAY,
+      },
+      INDIA_TEXT,
+    );
     expect(status.level).toBe("attention");
     expect(status.items.map((item) => [item.title, item.state, item.detail])).toEqual([
       ["Society parking pass is overdue", "overdue", "₹1,500.00 · was due 5 Nov 2026"],
@@ -325,13 +360,16 @@ describe("documents on the dashboard", () => {
   });
 
   it("puts expired and expiring documents in the action centre, renewing as the action", () => {
-    const status = vehicleStatus({
-      vehicle: vehicle(),
-      insurance: { expenseId: "e1", paidOn: "2026-08-18", policyEnd: "2026-12-01" },
-      maintenance: { items: [], tracked: true },
-      documents: [expiredRsa, document({}), insuranceDoc],
-      today,
-    });
+    const status = vehicleStatus(
+      {
+        vehicle: vehicle(),
+        insurance: { expenseId: "e1", paidOn: "2026-08-18", policyEnd: "2026-12-01" },
+        maintenance: { items: [], tracked: true },
+        documents: [expiredRsa, document({}), insuranceDoc],
+        today,
+      },
+      INDIA_TEXT,
+    );
     expect(status.untracked).toEqual([]);
     expect(
       status.items.map((item) => [item.id, item.severity, item.title, item.action?.href]),
@@ -352,28 +390,34 @@ describe("documents on the dashboard", () => {
   });
 
   it("lists documents with an expiry; the insurance payment stands in only without a policy document", () => {
-    const withPolicy = expiryDates({
-      vehicle: vehicle(),
-      insurance: { expenseId: "e1", paidOn: "2026-08-18", policyEnd: "2026-12-01" },
-      documents: [
-        expiredRsa,
-        document({}),
-        insuranceDoc,
-        document({ id: "d4", expiryDate: null, state: "NO_EXPIRY", daysLeft: null }),
-      ],
-      today,
-    });
+    const withPolicy = expiryDates(
+      {
+        vehicle: vehicle(),
+        insurance: { expenseId: "e1", paidOn: "2026-08-18", policyEnd: "2026-12-01" },
+        documents: [
+          expiredRsa,
+          document({}),
+          insuranceDoc,
+          document({ id: "d4", expiryDate: null, state: "NO_EXPIRY", daysLeft: null }),
+        ],
+        today,
+      },
+      INDIA_TEXT,
+    );
     expect(withPolicy.map((item) => [item.id, item.state, item.summary])).toEqual([
       ["document:d3", "expired", "Expired on 6 Nov 2026"],
       ["document:d1", "expiring", "Expires in 12 days"],
       ["document:d2", "valid", "Valid until 18 Aug 2027"],
     ]);
-    const withoutPolicy = expiryDates({
-      vehicle: vehicle(),
-      insurance: null,
-      documents: [document({})],
-      today,
-    });
+    const withoutPolicy = expiryDates(
+      {
+        vehicle: vehicle(),
+        insurance: null,
+        documents: [document({})],
+        today,
+      },
+      INDIA_TEXT,
+    );
     expect(withoutPolicy.map((item) => item.id)).toEqual(["document:d1", "insurance"]);
   });
 });
@@ -394,17 +438,20 @@ describe("reminders and dismissals in the action centre", () => {
     }) as Reminder;
 
   it("lists the user's due and overdue reminders, not upcoming ones", () => {
-    const { items } = vehicleStatus({
-      vehicle: vehicle(),
-      insurance: null,
-      maintenance: NONE,
-      reminders: [
-        reminder({}),
-        reminder({ id: "m2", state: "OVERDUE", dueDate: "2026-11-20", daysLeft: -7 }),
-        reminder({ id: "m3", state: "UPCOMING", dueDate: "2026-12-20", daysLeft: 23 }),
-      ],
-      today: TODAY,
-    });
+    const { items } = vehicleStatus(
+      {
+        vehicle: vehicle(),
+        insurance: null,
+        maintenance: NONE,
+        reminders: [
+          reminder({}),
+          reminder({ id: "m2", state: "OVERDUE", dueDate: "2026-11-20", daysLeft: -7 }),
+          reminder({ id: "m3", state: "UPCOMING", dueDate: "2026-12-20", daysLeft: 23 }),
+        ],
+        today: TODAY,
+      },
+      INDIA_TEXT,
+    );
     expect(items.map((item) => [item.id, item.severity, item.state, item.title])).toEqual([
       ["reminder:m2", "critical", "overdue", "Get the tyres rotated was due on 20 Nov 2026"],
       ["reminder:m1", "warning", "due_soon", "Get the tyres rotated is due in 2 days"],
@@ -417,13 +464,16 @@ describe("reminders and dismissals in the action centre", () => {
 
   it("hides dismissed information, never something to do", () => {
     const status = (dismissed: string[]) =>
-      vehicleStatus({
-        vehicle: vehicle({ warrantyExpiryDate: "2028-03-14" }),
-        insurance: insurance("2026-12-10"),
-        maintenance: NONE,
-        dismissed,
-        today: TODAY,
-      }).items.map((item) => item.id);
+      vehicleStatus(
+        {
+          vehicle: vehicle({ warrantyExpiryDate: "2028-03-14" }),
+          insurance: insurance("2026-12-10"),
+          maintenance: NONE,
+          dismissed,
+          today: TODAY,
+        },
+        INDIA_TEXT,
+      ).items.map((item) => item.id);
     expect(status([])).toEqual(["insurance", "warranty"]);
     // The warranty is information; the insurance expiring in 13 days is a warning.
     expect(status(["warranty", "insurance"])).toEqual(["insurance"]);

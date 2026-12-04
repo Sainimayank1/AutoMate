@@ -2,7 +2,6 @@ import {
   type BulkCreateSchedulesValues,
   createScheduleSchema,
   type CreateScheduleValues,
-  istToday,
   maintenanceCategoryName,
   type MaintenanceOverview,
   type MaintenanceOverviewQuery,
@@ -12,6 +11,7 @@ import {
   resolvePeriod,
   type ScheduleListQuery,
   ScheduleStatus,
+  todayIn,
   type UpdateScheduleValues,
 } from "@automate/shared";
 import {
@@ -23,12 +23,12 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
-import { km } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { ExpensesService } from "@/modules/expenses/expenses.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { SCHEDULE_INCLUDE, toDbDate, toSchedule, toScheduleInput } from "./maintenance.mapper";
 import { SPEND_CATEGORY_KEYS, summarizeSpend } from "./maintenance-spend";
@@ -97,9 +97,14 @@ function assertActive(vehicle: Vehicle) {
 }
 
 /** "Last done" can't be ahead of the vehicle's reading (the reading would be wrong, not the past). */
-function assertLastDoneKm(lastDoneKm: number | null | undefined, vehicle: Vehicle) {
+async function assertLastDoneKm(
+  lastDoneKm: number | null | undefined,
+  vehicle: Vehicle,
+  regional: RegionalService,
+) {
   if (lastDoneKm == null || lastDoneKm <= vehicle.odometerKm) return;
-  const message = `Higher than the current odometer (${km(vehicle.odometerKm)}). Check the reading or update the odometer first.`;
+  const { distance } = await regional.text(vehicle.userId);
+  const message = `Higher than the current odometer (${distance(vehicle.odometerKm)}). Check the reading or update the odometer first.`;
   throw new ConflictException({ message, details: [{ field: "lastDoneKm", message }] });
 }
 
@@ -116,6 +121,7 @@ export class MaintenanceService {
     private readonly vehicles: VehiclesService,
     private readonly expenses: ExpensesService,
     private readonly records: ServiceRecordsService,
+    private readonly regional: RegionalService,
   ) {}
 
   /**
@@ -124,13 +130,16 @@ export class MaintenanceService {
    * tens of schedules, move the paging into SQL if a vehicle ever has hundreds.
    */
   private async computed(vehicle: Vehicle): Promise<MaintenanceSchedule[]> {
-    const today = istToday(new Date());
+    const { timeZone } = await this.regional.of(vehicle.userId);
+    const today = todayIn(timeZone);
     const rows = await this.prisma.maintenanceSchedule.findMany({
       where: { vehicleId: vehicle.id, userId: vehicle.userId },
       include: SCHEDULE_INCLUDE,
     });
     const lead = await this.userLead(vehicle.userId);
-    return rows.map((row) => toSchedule(row, vehicle.odometerKm, today, lead)).sort(byUrgency);
+    return rows
+      .map((row) => toSchedule(row, vehicle.odometerKm, today, timeZone, lead))
+      .sort(byUrgency);
   }
 
   async list(
@@ -176,10 +185,12 @@ export class MaintenanceService {
       include: SCHEDULE_INCLUDE,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
+    const { timeZone } = await this.regional.of(userId);
     return toSchedule(
       row,
       vehicle.odometerKm,
-      istToday(new Date()),
+      todayIn(timeZone),
+      timeZone,
       await this.userLead(vehicle.userId),
     );
   }
@@ -200,7 +211,7 @@ export class MaintenanceService {
         });
         if (existing) return existing.id;
       }
-      assertLastDoneKm(input.lastDoneKm, vehicle);
+      await assertLastDoneKm(input.lastDoneKm, vehicle, this.regional);
       await assertComponent(tx, vehicle, input.componentId);
       const finding = input.inspectionItemId
         ? await tx.inspectionItem.findFirst({
@@ -247,7 +258,7 @@ export class MaintenanceService {
       assertActive(vehicle);
       const made: string[] = [];
       for (const input of schedules) {
-        assertLastDoneKm(input.lastDoneKm, vehicle);
+        await assertLastDoneKm(input.lastDoneKm, vehicle, this.regional);
         await assertComponent(tx, vehicle, input.componentId);
         const row = await tx.maintenanceSchedule.create({
           data: { ...rowData(input), userId, vehicleId, addedOdometerKm: vehicle.odometerKm },
@@ -275,7 +286,9 @@ export class MaintenanceService {
       );
       const parsed = createScheduleSchema.safeParse({ ...toScheduleInput(row), ...changes });
       if (!parsed.success) throw new ZodValidationException(parsed.error);
-      if (input.lastDoneKm !== undefined) assertLastDoneKm(parsed.data.lastDoneKm, vehicle);
+      if (input.lastDoneKm !== undefined) {
+        await assertLastDoneKm(parsed.data.lastDoneKm, vehicle, this.regional);
+      }
       if (input.componentId !== undefined) {
         await assertComponent(tx, vehicle, parsed.data.componentId);
       }
@@ -326,7 +339,7 @@ export class MaintenanceService {
     const vehicle = await this.vehicles.findOwned(userId, vehicleId);
     const custom =
       query.period === ReportingPeriod.CUSTOM ? { from: query.from!, to: query.to! } : undefined;
-    const period = resolvePeriod(query.period, new Date(), custom);
+    const period = resolvePeriod(query.period, await this.regional.today(userId), custom);
     const [schedules, current, previous, records] = await Promise.all([
       this.computed(vehicle),
       this.expenses.spendByMonth(userId, vehicleId, period, SPEND_CATEGORY_KEYS),
@@ -349,12 +362,13 @@ export class MaintenanceService {
    */
   async snapshot(userId: string, vehicleId: string) {
     const vehicle = await this.vehicles.findOwned(userId, vehicleId);
-    const [schedules, records] = await Promise.all([
+    const [schedules, records, text] = await Promise.all([
       this.computed(vehicle),
       this.records.recent(userId, vehicleId, 1),
+      this.regional.text(userId),
     ]);
     return {
-      status: maintenanceStatus(schedules),
+      status: maintenanceStatus(schedules, text),
       ...summarize(schedules),
       recordCount: records.count,
       lastService: records.recent[0] ?? null,

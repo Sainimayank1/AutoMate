@@ -1,4 +1,4 @@
-import { ReportingPeriod } from "@automate/shared";
+import { DEFAULT_REGIONAL, ReportingPeriod } from "@automate/shared";
 import { Logger } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +30,7 @@ function sources() {
     trips: { dashboardTrips: vi.fn().mockResolvedValue(null) },
     reminders: { open: vi.fn().mockResolvedValue([]) },
     layouts: { dismissed: vi.fn().mockResolvedValue([]) },
+    regional: { of: vi.fn().mockResolvedValue(DEFAULT_REGIONAL) },
   };
 }
 const service = (deps: ReturnType<typeof sources>) =>
@@ -44,6 +45,7 @@ const service = (deps: ReturnType<typeof sources>) =>
     deps.trips as never,
     deps.reminders as never,
     deps.layouts as never,
+    deps.regional as never,
   );
 const QUERY = { vehicleId: "v1", period: ReportingPeriod.THIS_MONTH };
 

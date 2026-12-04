@@ -1,6 +1,5 @@
 import { ReportingPeriod, type TripAnalytics } from "@automate/shared";
 import { cn } from "cn";
-import { format } from "date-fns";
 import { ArrowLeft, Printer } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -23,6 +22,7 @@ import { lengthBandLabel, TRIP_PERIODS, type TripPeriod } from "@/features/trips
 import { useAllTrips, useTripAnalytics } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useLightPage } from "@/hooks/use-light-page";
+import { accountToday } from "@/utils/account-time";
 import {
   distanceName,
   formatCostPerDistance,
@@ -161,7 +161,7 @@ function Report({
           </div>
           <p className="text-sm text-muted-foreground tabular-nums">
             {formatDate(data.period.from)} to {formatDate(data.period.to)} · generated{" "}
-            {formatDate(format(new Date(), "yyyy-MM-dd"))}
+            {formatDate(accountToday())}
           </p>
         </div>
       </header>

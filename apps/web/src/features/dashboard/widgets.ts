@@ -6,10 +6,11 @@ import {
   History,
   Lightbulb,
   type LucideIcon,
-  ReceiptIndianRupee,
   Route,
   Wrench,
 } from "lucide-react";
+
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 
 /** How a section sits in the dashboard grid: small cards share a row (up to three). */
 export type WidgetSize = "full" | "small";
@@ -47,7 +48,7 @@ export const WIDGETS: Record<DashboardWidget, WidgetDefinition> = {
     id: DashboardWidget.SPENDING,
     label: "Spending",
     description: "Monthly spending and where it went",
-    icon: ReceiptIndianRupee,
+    icon: ReceiptCurrencyIcon,
     size: "full",
   },
   [DashboardWidget.FUEL]: {

@@ -180,7 +180,7 @@ export function checkExpense(values: ExpenseRuleInput, ctx: z.RefinementCtx) {
         ctx.addIssue({
           code: "custom",
           path: ["allocation", "vehicles"],
-          message: "Every share must be more than ₹0; leave out a vehicle that pays nothing",
+          message: "Every share must be more than 0; leave out a vehicle that pays nothing",
         });
       } else if (shares.reduce((sum, share) => sum + paise(share), 0) !== toPaise(total)) {
         ctx.addIssue({

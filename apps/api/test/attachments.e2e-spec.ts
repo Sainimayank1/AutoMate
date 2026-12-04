@@ -14,8 +14,8 @@ import {
   type Attachment,
   type Expense,
   type FileLink,
-  istToday,
   type PageMeta,
+  todayIn,
   type UploadSlot,
   type Vehicle,
 } from "@automate/shared";
@@ -49,7 +49,7 @@ describe("Attachments (e2e)", () => {
   let prisma: PrismaService;
   let sweep: StorageSweepService;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

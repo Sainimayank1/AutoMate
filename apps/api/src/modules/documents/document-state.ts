@@ -2,7 +2,7 @@ import { addDays, DocumentState, EXPIRING_DAYS } from "@automate/shared";
 
 const DAY_MS = 86_400_000;
 
-/** Whole days from `today` to `date` (both IST calendar dates). */
+/** Whole days from `today` to `date` (both calendar dates in the account's zone). */
 export const daysBetween = (today: string, date: string) =>
   Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 

@@ -1,6 +1,6 @@
 import { type DateWindow, daysBetween, type MaintenanceAnalytics } from "@automate/shared";
 
-import { km, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Prisma, ServiceRecordType } from "@/generated/prisma/client";
 
 import { summarizeSpend } from "./maintenance-spend";
@@ -66,7 +66,8 @@ export function serviceFrequency(records: AnalyticsInput["records"]) {
  * from Expenses, visits from service records, replacements from tracked parts. Insights are fixed
  * rules over these numbers, so they only say what the records show.
  */
-export function buildAnalytics(input: AnalyticsInput): MaintenanceAnalytics {
+export function buildAnalytics(input: AnalyticsInput, text: TextFormat): MaintenanceAnalytics {
+  const { distance, money } = text;
   const spend = summarizeSpend(input.current, input.previous, input.window);
   const total = new Prisma.Decimal(spend.total);
   const repairs = new Prisma.Decimal(spend.repairs);
@@ -108,7 +109,7 @@ export function buildAnalytics(input: AnalyticsInput): MaintenanceAnalytics {
     const change = percentOf(total.minus(previousTotal).abs(), previousTotal);
     if (change > 0) {
       insights.push(
-        `Maintenance spend is ${change}% ${total.gt(previousTotal) ? "higher" : "lower"} than the period before (${rupees(total)} against ${rupees(previousTotal)}).`,
+        `Maintenance spend is ${change}% ${total.gt(previousTotal) ? "higher" : "lower"} than the period before (${money(total)} against ${money(previousTotal)}).`,
       );
     }
   } else if (total.gt(0)) {
@@ -117,12 +118,12 @@ export function buildAnalytics(input: AnalyticsInput): MaintenanceAnalytics {
   const measured = replacements.find((part) => part.percentOfLife !== null);
   if (measured) {
     insights.push(
-      `${measured.name} was replaced at ${measured.percentOfLife}% of its estimated life (${km(measured.lifeKm!)} of ${km(measured.expectedLifeKm!)}).`,
+      `${measured.name} was replaced at ${measured.percentOfLife}% of its estimated life (${distance(measured.lifeKm!)} of ${distance(measured.expectedLifeKm!)}).`,
     );
   }
   if (frequency.averageDays !== null) {
     insights.push(
-      `On average, ${frequency.averageDays} days${frequency.averageKm !== null ? ` and ${km(frequency.averageKm)}` : ""} passed between services.`,
+      `On average, ${frequency.averageDays} days${frequency.averageKm !== null ? ` and ${distance(frequency.averageKm)}` : ""} passed between services.`,
     );
   }
 

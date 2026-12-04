@@ -1,4 +1,4 @@
-import { istToday, tripDistance, type TripPlan } from "@automate/shared";
+import { tripDistance, type TripPlan } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
 import { FormProvider, type Resolver, useForm, useFormContext, useWatch } from "react-hook-form";
@@ -29,6 +29,7 @@ import {
 } from "@/features/trips/components/complete-plan-form-model";
 import { useCompleteTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { applyServerErrors } from "@/lib/forms";
+import { accountToday } from "@/utils/account-time";
 import { formatDistance } from "@/utils/format";
 
 const iso = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : "");
@@ -67,7 +68,7 @@ function CompleteForm({ plan, onClose }: { plan: TripPlan; onClose: () => void }
       unknown,
       CompletePlanOutput
     >,
-    defaultValues: completePlanForm(plan, istToday(new Date()), vehicle?.odometerKm),
+    defaultValues: completePlanForm(plan, accountToday(), vehicle?.odometerKm),
   });
 
   const submit = form.handleSubmit(async (values) => {

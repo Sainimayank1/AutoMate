@@ -13,7 +13,6 @@ import {
   EXPIRING_DAYS,
   type FileLink,
   type FileLinkQuery,
-  istToday,
   MAX_DOCUMENT_FILE_BYTES,
   pageMeta,
   type UpdateDocumentValues,
@@ -27,6 +26,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 import { StorageSweepService } from "@/storage/storage-sweep.service";
@@ -64,11 +64,12 @@ export class DocumentsService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
     private readonly thumbs: ThumbnailService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, query: DocumentListQuery): Promise<Paginated<VehicleDocument>> {
     if (query.vehicleId) await this.vehicles.findOwned(userId, query.vehicleId);
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const where = this.where(userId, query, today);
     const [rows, total] = await Promise.all([
       this.prisma.document.findMany({
@@ -88,7 +89,7 @@ export class DocumentsService {
 
   async summary(userId: string, { vehicleId }: DocumentSummaryQuery): Promise<DocumentSummary> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const base = { userId, ...(vehicleId ? { vehicleId } : {}) };
     const count = (state: DocumentState) =>
       this.prisma.document.count({ where: this.where(userId, { vehicleId, state }, today) });
@@ -115,7 +116,7 @@ export class DocumentsService {
     userId: string,
     { vehicleId, horizonDays = EXPIRING_DAYS }: { vehicleId?: string; horizonDays?: number },
   ): Promise<VehicleDocument[]> {
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const rows = await this.prisma.document.findMany({
       where: {
         userId,
@@ -133,7 +134,7 @@ export class DocumentsService {
    * lead (365 days) or already expired, or with a remind-on date that has come.
    */
   async toRemind(userId: string): Promise<VehicleDocument[]> {
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const rows = await this.prisma.document.findMany({
       where: {
         userId,
@@ -150,7 +151,7 @@ export class DocumentsService {
 
   /** Every document of one vehicle, soonest to expire first (the dashboard needs a handful). */
   async forVehicle(userId: string, vehicleId: string): Promise<VehicleDocument[]> {
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const rows = await this.prisma.document.findMany({
       where: { userId, vehicleId },
       include: DOCUMENT_WITH,
@@ -162,7 +163,7 @@ export class DocumentsService {
   /** The vehicle's newest documents, for the dashboard's activity feed. */
   async recent(userId: string, vehicleId: string, take: number) {
     const where = { userId, vehicleId };
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const [rows, count] = await this.prisma.$transaction([
       this.prisma.document.findMany({
         where,
@@ -176,7 +177,7 @@ export class DocumentsService {
   }
 
   async get(userId: string, id: string): Promise<VehicleDocument> {
-    return toDocument(await this.owned(userId, id), istToday(new Date()));
+    return toDocument(await this.owned(userId, id), await this.regional.today(userId));
   }
 
   async create(userId: string, values: CreateDocumentValues): Promise<VehicleDocument> {

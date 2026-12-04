@@ -17,10 +17,10 @@ Keeps each vehicle's servicing on time: schedules, service and repair records, c
 
 A schedule either **repeats** (every `intervalKm` and/or `intervalMonths`) or happens **once** (at `dueDate` and/or `dueKm`). Each of its two tracks (date, distance) is computed on its own:
 
-| Track    | Counted from (first that exists)                                                                                                 | Next due                                       |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Date     | the latest of: completions (service record items) and the "last done" date the user entered; else the day the schedule was added | + `intervalMonths` (IST, clamped to month end) |
-| Distance | the highest of: completions' readings and the "last done" km; else the vehicle's odometer when the schedule was added            | + `intervalKm`                                 |
+| Track    | Counted from (first that exists)                                                                                                 | Next due                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Date     | the latest of: completions (service record items) and the "last done" date the user entered; else the day the schedule was added | + `intervalMonths` (account time zone, clamped to month end) |
+| Distance | the highest of: completions' readings and the "last done" km; else the vehicle's odometer when the schedule was added            | + `intervalKm`                                               |
 
 The response says which basis each track used, so the web can show how the next due was calculated ("Last done 18/05/2026 at 5,120 km + 10,000 km or 12 months").
 

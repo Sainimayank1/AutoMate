@@ -1,4 +1,3 @@
-import { istToday } from "@automate/shared";
 import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -12,6 +11,7 @@ import { PlanForm } from "@/features/trips/components/plan-form";
 import { newPlanForm } from "@/features/trips/components/plan-form-model";
 import { useCreateTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 
 /** `/trips/plan[?vehicle=<id>]`: plan a trip; the budget starts from the vehicle's fuel figures. */
 export function Component() {
@@ -49,7 +49,7 @@ export function Component() {
   return (
     <PlanForm
       vehicles={list}
-      defaultValues={newPlanForm(istToday(new Date()), vehicle.id, fuel.data)}
+      defaultValues={newPlanForm(accountToday(), vehicle.id, fuel.data)}
       backTo="/trips/planner"
       onSave={(values) => create.mutateAsync({ ...values, id })}
     />

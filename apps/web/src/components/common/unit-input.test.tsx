@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { CurrencyIcon } from "@/components/common/currency-icon";
+import { MoneyInput } from "@/components/common/money-input";
 import { DistanceInput, FuelPriceInput, VolumeInput } from "@/components/common/unit-input";
 import { useRegionalStore } from "@/stores/regional-store";
 import { asTyped, efficiencyConversion, priceConversion } from "@/utils/unit-conversion";
@@ -38,7 +40,7 @@ function Field({
     },
   };
   if (input === "volume") return <VolumeInput {...props} fuelUnit="L" />;
-  if (input === "price") return <FuelPriceInput {...props} fuelUnit="L" prefix="$" />;
+  if (input === "price") return <FuelPriceInput {...props} fuelUnit="L" />;
   return <DistanceInput {...props} />;
 }
 
@@ -93,5 +95,28 @@ describe("unit inputs", () => {
     // $3.46 a gallon, kept per litre so the plan shows exactly $3.46.
     expect(asTyped("0.9138", priceConversion(US, "L", 2, 6), 2)).toBe("0.914035");
     expect(asTyped("12.1", efficiencyConversion(US, "L", 2, 4), 2)).toBe("12.0996");
+  });
+
+  it("money shows the account's currency: ₹ before in India, € after in Germany", () => {
+    const { unmount } = render(<MoneyInput aria-label="amount" value="1500" onChange={() => {}} />);
+    expect(screen.getByText("₹")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toHaveValue("1,500");
+    unmount();
+    useRegionalStore.setState({
+      regional: { ...DEFAULT_REGIONAL, locale: "de-DE", currency: "EUR" },
+    });
+    const { container } = render(
+      <>
+        <MoneyInput aria-label="amount" value="1500.5" onChange={() => {}} />
+        <CurrencyIcon />
+      </>,
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("1.500,5");
+    // After the number.
+    expect(
+      screen.getByRole("textbox").compareDocumentPosition(screen.getByText("€")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(container.querySelector(".lucide-euro")).not.toBeNull();
   });
 });

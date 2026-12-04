@@ -13,7 +13,7 @@ import { type Control, type Resolver, useForm } from "react-hook-form";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePayRecurring, usePostponePayment } from "@/features/expenses/hooks/use-recurring";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { applyServerErrors } from "@/lib/forms";
+import { accountToday } from "@/utils/account-time";
 import { formatCurrency, formatDate } from "@/utils/format";
 
 type PayForm = {
@@ -66,7 +67,7 @@ export function RecordPaymentDialog({
       PayRecurringValues
     >,
     values: {
-      date: iso(new Date()),
+      date: accountToday(),
       amount: payment && !payment.loan ? payment.amount.replace(/\.00$/, "") : "",
       chargesAmount: "",
       paymentMethod: "",
@@ -111,14 +112,14 @@ export function RecordPaymentDialog({
               label="Late fee or charges"
               optional
               description={`Added to the EMI of ${formatCurrency(payment.amount)}; a cost, not principal`}
-              render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+              render={(field) => <MoneyInput {...field} placeholder="0" />}
             />
           ) : (
             <FormField
               control={control}
               name="amount"
               label="Amount paid"
-              render={(field) => <NumberInput {...field} prefix="₹" decimals={2} />}
+              render={(field) => <MoneyInput {...field} />}
             />
           )}
           <FormField

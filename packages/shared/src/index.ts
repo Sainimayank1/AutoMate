@@ -25,6 +25,7 @@ export * from "./maintenance/provider.schema.js";
 export * from "./search/search.schema.js";
 export * from "./settings/regional.schema.js";
 export * from "./settings/regional-format.js";
+export * from "./settings/regional-time.js";
 export * from "./settings/regional-units.js";
 export * from "./settings/settings.schema.js";
 export * from "./maps/maps.schema.js";

@@ -13,7 +13,7 @@ import {
   type TripPeriodFigures,
 } from "@automate/shared";
 
-import { km, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 
 /** One done trip, as the analytics read it (distance and cost as decimal strings). */
 export type AnalyticsTrip = {
@@ -42,8 +42,6 @@ const tenths = (value: string) => Math.round(Number(value) * 10);
 const paise = (value: string) => Math.round(Number(value) * 100);
 const kmText = (value: number) => (value / 10).toFixed(1);
 const moneyText = (value: number) => (value / 100).toFixed(2);
-const rupeesText = (value: number) => rupees(moneyText(value));
-const kmLabel = (value: number) => km(Math.round(value / 10));
 
 /** Percent change, rounded; null when there's nothing to compare with. */
 export function percentChange(current: number, previous: number): number | null {
@@ -70,17 +68,20 @@ export function timeOfDay(startTime: string): TimeOfDay {
 /** Monday 1 … Sunday 7, for an ISO date. */
 export const weekdayOf = (date: string) => ((new Date(Date.parse(date)).getUTCDay() + 6) % 7) + 1;
 
-export function computeTripAnalytics(input: {
-  period: PeriodWindow;
-  /** The days the figures span (all time starts at the first trip). */
-  shown: { from: string; to: string };
-  vehicleId: string | null;
-  trips: AnalyticsTrip[];
-  previous: TripPeriodFigures;
-  fuelEstimate: string | null;
-  /** The last 3 complete months' km, oldest first (for the trend insight). */
-  lastMonthsKm: string[];
-}): TripAnalytics {
+export function computeTripAnalytics(
+  input: {
+    period: PeriodWindow;
+    /** The days the figures span (all time starts at the first trip). */
+    shown: { from: string; to: string };
+    vehicleId: string | null;
+    trips: AnalyticsTrip[];
+    previous: TripPeriodFigures;
+    fuelEstimate: string | null;
+    /** The last 3 complete months' km, oldest first (for the trend insight). */
+    lastMonthsKm: string[];
+  },
+  text: TextFormat,
+): TripAnalytics {
   const { trips } = input;
   const total = trips.reduce((sum, trip) => sum + tenths(trip.distanceKm), 0);
   const costed = trips.filter((trip) => trip.cost !== null);
@@ -165,7 +166,7 @@ export function computeTripAnalytics(input: {
     topDestinations: topDestinations(trips),
     insights: [],
   };
-  analytics.insights = tripInsights(analytics, trips, input.lastMonthsKm);
+  analytics.insights = tripInsights(analytics, trips, input.lastMonthsKm, text);
   return analytics;
 }
 
@@ -214,8 +215,10 @@ export function tripInsights(
   analytics: TripAnalytics,
   trips: AnalyticsTrip[],
   lastMonthsKm: string[],
+  { distance, perDistance, distanceName }: TextFormat,
 ): TripInsight[] {
   if (trips.length < INSIGHT_MIN_TRIPS) return [];
+  const kmLabel = (value: number) => distance(Math.round(value / 10));
   const insights: TripInsight[] = [];
   const total = tenths(analytics.current.distanceKm);
   const { from, to } = analytics.period;
@@ -237,7 +240,7 @@ export function tripInsights(
     const longKm = long.reduce((sum, trip) => sum + tenths(trip.distanceKm), 0);
     insights.push({
       key: "long_trips",
-      title: `${long.length} ${long.length === 1 ? "trip" : "trips"} of ${LONG_TRIP_KM} km or more`,
+      title: `${long.length} ${long.length === 1 ? "trip" : "trips"} of ${distance(LONG_TRIP_KM)} or more`,
       detail: `They covered ${kmLabel(longKm)}, ${Math.round((longKm / total) * 100)}% of your distance.`,
       link: `/trips/history?minKm=${LONG_TRIP_KM}&${scope}`,
     });
@@ -264,7 +267,7 @@ export function tripInsights(
   if (analytics.cost.perKm) {
     insights.push({
       key: "cost_per_km",
-      title: `Trip costs averaged ${rupeesText(paise(analytics.cost.perKm))} per km`,
+      title: `Trip costs averaged ${perDistance(analytics.cost.perKm)} per ${distanceName}`,
       detail: `Over ${analytics.cost.tripsWithCost} ${analytics.cost.tripsWithCost === 1 ? "trip" : "trips"} with recorded costs; fuel estimates aren't included.`,
       link: "/trips/costs",
     });

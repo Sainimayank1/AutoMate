@@ -10,18 +10,19 @@ import {
   type DismissDashboardItemValues,
   type DrivingOverview,
   type FuelOverview,
-  istToday,
   pageMeta,
   type PeriodWindow,
   type RecurringPayment,
   ReportingPeriod,
   resolvePeriod,
+  todayIn,
   type Vehicle,
   type VehicleDocument,
   type VehicleStatus,
 } from "@automate/shared";
 import { Injectable, Logger } from "@nestjs/common";
 
+import { type TextFormat, textFormat } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { DocumentsService } from "@/modules/documents/documents.service";
 import { ExpenseFiguresService } from "@/modules/expenses/expense-figures.service";
@@ -32,6 +33,7 @@ import { ServiceRecordsService } from "@/modules/maintenance/service-records.ser
 import { RemindersService } from "@/modules/notifications/reminders.service";
 import { TripsService } from "@/modules/trips/trips.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   documentActivity,
@@ -78,6 +80,7 @@ export class DashboardService {
     private readonly trips: TripsService,
     private readonly reminders: RemindersService,
     private readonly layouts: DashboardLayoutService,
+    private readonly regional: RegionalService,
   ) {}
 
   async overview(
@@ -87,8 +90,10 @@ export class DashboardService {
     const vehicle = await this.vehicles.get(userId, vehicleId);
     const now = new Date();
     const custom = period === ReportingPeriod.CUSTOM ? { from: from!, to: to! } : undefined;
-    const window = resolvePeriod(period, now, custom);
-    const today = istToday(now);
+    const regional = await this.regional.of(userId);
+    const today = todayIn(regional.timeZone, now);
+    const text = textFormat(regional);
+    const window = resolvePeriod(period, today, custom);
     // Loaded once and shared, since several sections read each: when records start, the insurance
     // policy, both windows' figures (the fuel engine runs once) and spending by category.
     const since = this.figures.firstDate(userId, vehicle.id);
@@ -109,7 +114,7 @@ export class DashboardService {
     const [status, metrics, spending, fuel, maintenance, expiries, driving, insights] =
       await Promise.all([
         this.section("status", () =>
-          this.status(userId, vehicle, insurance, upkeep, payments, papers, today),
+          this.status(userId, vehicle, insurance, upkeep, payments, papers, today, text),
         ),
         this.section("metrics", async () => {
           const [both, upcoming] = await Promise.all([figures, payments]);
@@ -128,16 +133,17 @@ export class DashboardService {
         this.section("fuel", () => this.fuelSection(userId, vehicle, figures)),
         this.section("maintenance", () => this.maintenanceSection(upkeep)),
         this.section("expiries", async () =>
-          expiryDates({ vehicle, insurance: await insurance, documents: await papers, today }),
+          expiryDates(
+            { vehicle, insurance: await insurance, documents: await papers, today },
+            text,
+          ),
         ),
         this.section("driving", () => this.driving(userId, vehicle, window, today, figures)),
         this.section("insights", async (): Promise<DashboardInsights> =>
-          buildInsights({
-            vehicleId: vehicle.id,
-            window,
-            figures: await figures,
-            spending: await spent,
-          }),
+          buildInsights(
+            { vehicleId: vehicle.id, window, figures: await figures, spending: await spent },
+            text,
+          ),
         ),
       ]);
     return {
@@ -167,17 +173,18 @@ export class DashboardService {
     // shortcut: merges the newest page×size of each source in memory; fine within ACTIVITY_DEPTH,
     // use a UNION query if the feed ever needs to go deeper.
     const take = Math.min(page * pageSize, ACTIVITY_DEPTH);
-    const [events, records, trips, papers] = await Promise.all([
+    const [events, records, trips, papers, text] = await Promise.all([
       this.figures.events(userId, vehicleId, take),
       this.records.recent(userId, vehicleId, take),
       this.trips.recent(userId, vehicleId, take),
       this.documents.recent(userId, vehicleId, take),
+      this.regional.text(userId),
     ]);
     const merged = mergeNewest(
       events.rows.map(expenseActivity),
       records.recent.map(serviceActivity),
-      trips.recent.map(tripActivity),
-      papers.recent.map(documentActivity),
+      trips.recent.map((trip) => tripActivity(trip, text)),
+      papers.recent.map((paper) => documentActivity(paper, text)),
     );
     const total = Math.min(
       events.count + records.count + trips.count + papers.count,
@@ -221,6 +228,7 @@ export class DashboardService {
     payments: Promise<Paginated<RecurringPayment>>,
     papers: Promise<VehicleDocument[]>,
     today: string,
+    text: TextFormat,
   ): Promise<VehicleStatus> {
     const [policy, maintenance, upcoming, documents, reminders, dismissed] = await Promise.all([
       insurance,
@@ -230,16 +238,19 @@ export class DashboardService {
       this.reminders.open(userId, vehicle.id),
       this.layouts.dismissed(userId, vehicle.id),
     ]);
-    return vehicleStatus({
-      vehicle,
-      insurance: policy,
-      maintenance: maintenance.status,
-      payments: upcoming.items,
-      documents,
-      reminders,
-      dismissed,
-      today,
-    });
+    return vehicleStatus(
+      {
+        vehicle,
+        insurance: policy,
+        maintenance: maintenance.status,
+        payments: upcoming.items,
+        documents,
+        reminders,
+        dismissed,
+        today,
+      },
+      text,
+    );
   }
 
   /** From the Maintenance module; empty until the vehicle has a schedule or a service record. */

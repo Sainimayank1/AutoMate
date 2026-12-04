@@ -10,6 +10,7 @@ import { RecurringExpensesService } from "@/modules/expenses/recurring-expenses.
 import { MaintenanceService } from "@/modules/maintenance/maintenance.service";
 import { RemindersService } from "@/modules/notifications/reminders.service";
 import { TripPlansService } from "@/modules/trips/trip-plans.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { calendarEvents } from "./calendar-events";
 import { toIcs } from "./ics";
@@ -37,6 +38,7 @@ export class CalendarService {
     private readonly payments: RecurringExpensesService,
     private readonly reminders: RemindersService,
     private readonly tripPlans: TripPlansService,
+    private readonly regional: RegionalService,
     config: ConfigService<Env, true>,
   ) {
     this.webUrl = config.get("APP_WEB_URL", { infer: true }).replace(/\/$/, "");
@@ -89,7 +91,7 @@ export class CalendarService {
       where: { userId, archivedAt: null },
       select: { id: true, make: true, model: true },
     });
-    const [documents, schedules, payments, reminders, trips] = await Promise.all([
+    const [documents, schedules, payments, reminders, trips, text] = await Promise.all([
       this.documents.toRemind(userId),
       Promise.all(
         vehicles.map(
@@ -99,6 +101,7 @@ export class CalendarService {
       this.payments.payments(userId, { view: "upcoming", ...PAGE }).then((page) => page.items),
       this.reminders.open(userId),
       this.tripPlans.list(userId, { view: "upcoming", ...PAGE }).then((page) => page.items),
+      this.regional.text(userId),
     ]);
     const ics = toIcs(
       calendarEvents(
@@ -109,6 +112,7 @@ export class CalendarService {
           ),
           link: (path) => `${this.webUrl}${path}`,
           now,
+          text,
         },
       ),
       "AutoMate",

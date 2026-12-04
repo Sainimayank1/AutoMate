@@ -6,7 +6,6 @@ import {
   createTripPlanSchema,
   type CreateTripPlanValues,
   createTripSchema,
-  istToday,
   pageMeta,
   planBudget,
   type SystemTripCategoryKey,
@@ -25,6 +24,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   asTripInput,
@@ -63,6 +63,7 @@ export class TripPlansService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly trips: TripsService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, { vehicleId, view, page, pageSize }: TripPlanListQuery) {
@@ -213,7 +214,7 @@ export class TripPlansService {
     { vehicleId, horizonDays = 7 }: { vehicleId?: string; horizonDays?: number },
     now = new Date(),
   ): Promise<TripReminder[]> {
-    const today = istToday(now);
+    const today = await this.regional.today(userId, now);
     const day = (date: string) => toDbDate(date)!;
     const scope: Prisma.TripWhereInput = {
       userId,

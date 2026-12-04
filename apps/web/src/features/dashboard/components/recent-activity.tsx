@@ -1,17 +1,10 @@
 import type { ActivityItem } from "@automate/shared";
 import { cn } from "cn";
-import {
-  FileText,
-  Fuel,
-  type LucideIcon,
-  ReceiptIndianRupee,
-  Route,
-  Undo2,
-  Wrench,
-} from "lucide-react";
+import { FileText, Fuel, type LucideIcon, Route, Undo2, Wrench } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { Pager } from "@/components/common/pager";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +24,7 @@ const PAGE_SIZE = 8;
 
 const KIND: Record<ActivityItem["kind"], { label: string; icon: LucideIcon; tone: string }> = {
   fuel: { label: "Fuel", icon: Fuel, tone: "text-chart-1" },
-  expense: { label: "Expense", icon: ReceiptIndianRupee, tone: "text-muted-foreground" },
+  expense: { label: "Expense", icon: ReceiptCurrencyIcon, tone: "text-muted-foreground" },
   refund: { label: "Refund", icon: Undo2, tone: "text-success" },
   service: { label: "Service", icon: Wrench, tone: "text-chart-2" },
   trip: { label: "Trip", icon: Route, tone: "text-chart-3" },

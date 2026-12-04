@@ -2,7 +2,6 @@ import {
   ComponentCondition,
   inspectComponentSchema,
   type InspectComponentValues,
-  istToday,
   removeComponentSchema,
   type RemoveComponentValues,
   type VehicleComponent,
@@ -42,6 +41,7 @@ import {
   useRetireComponent,
 } from "@/features/maintenance/hooks/use-maintenance";
 import { applyServerErrors } from "@/lib/forms";
+import { accountToday } from "@/utils/account-time";
 
 type DialogProps = { part: VehicleComponent; open: boolean; onOpenChange: (open: boolean) => void };
 
@@ -131,7 +131,7 @@ export function InspectDialog({ part, open, onOpenChange }: DialogProps) {
       InspectComponentValues
     >,
     defaultValues: {
-      date: istToday(new Date()),
+      date: accountToday(),
       odometerKm: "",
       condition: part.condition,
       notes: "",
@@ -186,7 +186,7 @@ export function RemoveDialog({ part, open, onOpenChange }: DialogProps) {
       unknown,
       RemoveComponentValues
     >,
-    defaultValues: { date: istToday(new Date()), odometerKm: "", failed: false, notes: "" },
+    defaultValues: { date: accountToday(), odometerKm: "", failed: false, notes: "" },
   });
   const failed = useWatch({ control: form.control, name: "failed" });
   const submit = form.handleSubmit(async (values) => {

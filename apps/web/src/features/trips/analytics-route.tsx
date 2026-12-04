@@ -10,7 +10,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
-  IndianRupee,
   type LucideIcon,
   MapPin,
   PieChart,
@@ -21,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { CurrencyIcon } from "@/components/common/currency-icon";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -56,7 +56,7 @@ const INSIGHT_ICONS: Record<TripInsight["key"], LucideIcon> = {
   distance_change: TrendingUp,
   long_trips: Route,
   category_share: PieChart,
-  cost_per_km: IndianRupee,
+  cost_per_km: CurrencyIcon,
   weekdays: CalendarDays,
   trend: ChartNoAxesCombined,
 };

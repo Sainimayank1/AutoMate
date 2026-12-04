@@ -7,9 +7,10 @@ import {
 } from "@automate/shared";
 import { Injectable } from "@nestjs/common";
 
-import { day, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
+import { RegionalService } from "@/regional/regional.service";
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 const plain = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ") || null;
@@ -22,13 +23,19 @@ type Found = { results: SearchResult[]; total: number };
  */
 @Injectable()
 export class SearchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly regional: RegionalService,
+  ) {}
 
   async search(userId: string, { q, page, pageSize }: SearchQuery) {
     const has = { contains: q, mode: "insensitive" as const };
     // Enough of each kind to fill this page whichever kinds it lands in.
     const take = page * pageSize;
-    const found = await Promise.all(SEARCH_KINDS.map((kind) => this.find(kind, userId, has, take)));
+    const text = await this.regional.text(userId);
+    const found = await Promise.all(
+      SEARCH_KINDS.map((kind) => this.find(kind, userId, has, take, text)),
+    );
     const all = found.flatMap((group) => group.results);
     const total = found.reduce((sum, group) => sum + group.total, 0);
     const start = (page - 1) * pageSize;
@@ -40,6 +47,7 @@ export class SearchService {
     userId: string,
     has: { contains: string; mode: "insensitive" },
     take: number,
+    { day, money, dayOf }: TextFormat,
   ): Promise<Found> {
     const db = this.prisma;
     switch (kind) {
@@ -85,7 +93,7 @@ export class SearchService {
             id: row.id,
             title: row.title,
             subtitle: plain([
-              `${row.kind === "REFUND" ? "−" : ""}${rupees(row.amount)}`,
+              `${row.kind === "REFUND" ? "−" : ""}${money(row.amount)}`,
               day(iso(row.date)),
               row.vendor,
             ]),
@@ -105,7 +113,7 @@ export class SearchService {
             kind,
             id: row.id,
             title: row.stationName ?? row.location ?? "Fill-up",
-            subtitle: plain([rupees(row.totalAmount), day(iso(row.filledAt))]),
+            subtitle: plain([money(row.totalAmount), dayOf(row.filledAt)]),
             href: `/fuel/${row.vehicleId}/${row.id}/edit`,
           })),
         };

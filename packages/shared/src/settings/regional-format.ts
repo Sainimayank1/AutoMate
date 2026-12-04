@@ -61,6 +61,10 @@ export interface NumberSeparators {
 export interface RegionalFormatter {
   readonly regional: RegionalPreferences;
   readonly separators: NumberSeparators;
+  /** "₹", "$", "€": the account's currency as amounts show it. */
+  readonly currencySymbol: string;
+  /** The symbol follows the number (1.234,50 €), so money inputs put it after. */
+  readonly currencyAfter: boolean;
   /** ₹1,25,000.00 */
   currency(value: NumericValue | null | undefined): string;
   /** ₹45K, ₹1.2L: chart axes and tight chips only. */
@@ -208,9 +212,14 @@ export function createRegionalFormatter(regional: RegionalPreferences): Regional
       : perUnitFromKm(kmPerUnit, distanceUnit, consumption, places);
   };
 
+  const moneyParts = money.formatToParts(1);
+  const symbolAt = moneyParts.findIndex((part) => part.type === "currency");
+
   return {
     regional,
     separators: separatorsOf(locale),
+    currencySymbol: moneyParts[symbolAt]?.value ?? currency,
+    currencyAfter: symbolAt > moneyParts.findIndex((part) => part.type === "integer"),
     currency: (value) => formatWith(money, value) ?? EMPTY_VALUE,
     currencyCompact: (value) => formatWith(compactMoney, value) ?? EMPTY_VALUE,
     number: (value, { minFractionDigits = 0, maxFractionDigits = 2 } = {}) =>

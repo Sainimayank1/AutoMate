@@ -15,6 +15,7 @@ import { useNavigate, useParams } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
@@ -41,7 +42,7 @@ import { vehicleName } from "@/features/garage/constants";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatNumber } from "@/utils/format";
+import { currencySymbol, formatCurrency, formatNumber } from "@/utils/format";
 
 type LoanForm = {
   vehicleId: string;
@@ -173,7 +174,7 @@ function LoanFormPage({
       summary={
         <>
           <p className="font-medium tabular-nums">
-            {values.principal ? formatCurrency(values.principal) : "₹—"}
+            {values.principal ? formatCurrency(values.principal) : `${currencySymbol()}—`}
             {values.annualRate &&
               ` at ${formatNumber(values.annualRate, { minFractionDigits: 2 })}%`}
             {values.tenureMonths && ` for ${values.tenureMonths} months`}
@@ -226,9 +227,7 @@ function LoanFormPage({
             control={control}
             name="principal"
             label="Loan amount"
-            render={(field) => (
-              <NumberInput {...field} prefix="₹" decimals={2} placeholder="800000" />
-            )}
+            render={(field) => <MoneyInput {...field} placeholder="800000" />}
           />
           {rateLocked ? (
             <p className="self-end text-sm text-muted-foreground">
@@ -291,7 +290,7 @@ function LoanFormPage({
             label="Processing fee"
             optional
             description="For reference; log it as an expense (Finance → Loan processing fee)."
-            render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+            render={(field) => <MoneyInput {...field} placeholder="0" />}
           />
         </div>
       </FormSection>

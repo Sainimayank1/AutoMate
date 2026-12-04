@@ -1,7 +1,14 @@
-import { customWindow, ReportingPeriod, resolvePeriod, windowLength } from "@automate/shared";
+import {
+  customWindow,
+  ReportingPeriod,
+  resolvePeriod,
+  todayIn,
+  windowLength,
+} from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
-const at = (iso: string) => new Date(iso);
+/** The day an instant falls on in India: what RegionalService.today gives an Indian account. */
+const at = (iso: string) => todayIn("Asia/Kolkata", new Date(iso));
 const NOW = at("2026-11-27T06:00:00.000Z"); // 27 Nov 2026, 11:30 IST
 
 describe("resolvePeriod (shared, IST)", () => {

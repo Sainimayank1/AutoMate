@@ -16,6 +16,7 @@ import { MileageChart } from "@/features/fuel/components/mileage-chart";
 import { useFuelSummary } from "@/features/fuel/hooks/use-fuel";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useRegionalStore } from "@/stores/regional-store";
 import {
   distanceLabel,
   efficiencyLabel,
@@ -142,13 +143,6 @@ function FuelEmptyState() {
   );
 }
 
-/** The API counts "this month" in IST; label it the same way whatever the browser's zone. */
-const IST_MONTH = new Intl.DateTimeFormat("en-IN", {
-  month: "short",
-  year: "numeric",
-  timeZone: "Asia/Kolkata",
-});
-
 /** Stitch's six instruments; phones keep four (2 × 2), as in "Fuel — Mobile". */
 function FuelStats({ summary, loading }: { summary?: FuelSummary; loading?: boolean }) {
   const unit = summary ? FUEL_UNIT[summary.fuelType] : "L";
@@ -176,7 +170,12 @@ function FuelStats({ summary, loading }: { summary?: FuelSummary; loading?: bool
     {
       label: "Fuel this month",
       value: formatVolume(summary?.thisMonth.quantity, unit),
-      hint: IST_MONTH.format(new Date()),
+      // The API counts "this month" in the account's time zone; labelled in its locale.
+      hint: new Intl.DateTimeFormat(useRegionalStore.getState().regional.locale, {
+        month: "short",
+        year: "numeric",
+        timeZone: useRegionalStore.getState().regional.timeZone,
+      }).format(new Date()),
       phone: false,
     },
     {

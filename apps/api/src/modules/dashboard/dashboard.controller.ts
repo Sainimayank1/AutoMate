@@ -34,7 +34,9 @@ export class DashboardController {
   ) {}
 
   @Get("overview")
-  @ApiOperation({ summary: "The dashboard for one vehicle and period (IST calendar)" })
+  @ApiOperation({
+    summary: "The dashboard for one vehicle and period (calendar days in the account's time zone)",
+  })
   @ApiEnvelopeResponse(DASHBOARD_OVERVIEW_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   overview(

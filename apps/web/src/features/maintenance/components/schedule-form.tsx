@@ -14,6 +14,7 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
 import { DistanceInput } from "@/components/common/unit-input";
@@ -375,9 +376,7 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
                   name="estimatedCost"
                   label="Estimated cost"
                   optional
-                  render={(field) => (
-                    <NumberInput {...field} prefix="₹" decimals={2} placeholder="24,000" />
-                  )}
+                  render={(field) => <MoneyInput {...field} placeholder="24,000" />}
                 />
               </div>
               <p className="text-sm text-muted-foreground">

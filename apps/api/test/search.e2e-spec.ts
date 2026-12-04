@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import {
   addDays,
   type ApiSuccessResponse,
-  istToday,
   type PageMeta,
   type SearchResult,
+  todayIn,
   type Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -90,7 +90,7 @@ describe("Search (e2e)", () => {
         categoryId: daily,
         title: "Victoris ceramic coating",
         amount: "18000",
-        date: addDays(istToday(new Date()), -1),
+        date: addDays(todayIn("Asia/Kolkata", new Date()), -1),
       })
       .expect(201);
     await as(token)
@@ -99,7 +99,7 @@ describe("Search (e2e)", () => {
         type: "PUC",
         name: "PUC certificate",
         number: "HR026-PUC-9921",
-        expiryDate: addDays(istToday(new Date()), 60),
+        expiryDate: addDays(todayIn("Asia/Kolkata", new Date()), 60),
       })
       .expect(201);
 

@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
@@ -196,9 +197,7 @@ export function BudgetDialog({
               control={control}
               name="amount"
               label="Limit"
-              render={(field) => (
-                <NumberInput {...field} prefix="₹" decimals={2} placeholder="8000" />
-              )}
+              render={(field) => <MoneyInput {...field} placeholder="8000" />}
             />
             <FormField
               control={control}

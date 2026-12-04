@@ -33,6 +33,7 @@ import { TransfersModule } from "./modules/transfers/transfers.module";
 import { TripsModule } from "./modules/trips/trips.module";
 import { UsersModule } from "./modules/users/users.module";
 import { VehiclesModule } from "./modules/vehicles/vehicles.module";
+import { RegionalModule } from "./regional/regional.module";
 import { StorageModule } from "./storage/storage.module";
 
 @Module({
@@ -49,6 +50,7 @@ import { StorageModule } from "./storage/storage.module";
     // shortcut: in-memory rate-limit counters are per instance; move to Redis storage when running >1 instance.
     ThrottlerModule.forRoot([DEFAULT_RATE_LIMIT, ROUTING_THROTTLER]),
     DatabaseModule,
+    RegionalModule,
     AuthModule,
     UsersModule,
     VehiclesModule,

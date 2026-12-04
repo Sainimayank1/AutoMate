@@ -1,8 +1,10 @@
+import { DEFAULT_REGIONAL } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT, textFormat } from "@/common/format";
 import { type FuelEntry, Prisma } from "@/generated/prisma/client";
 
-import { istDate, toFuelExpense } from "./fuel-expense";
+import { toFuelExpense } from "./fuel-expense";
 
 const row = (overrides: Partial<FuelEntry> = {}): FuelEntry => ({
   id: "0190d4a2-0000-7000-8000-00000000f001",
@@ -30,7 +32,7 @@ const row = (overrides: Partial<FuelEntry> = {}): FuelEntry => ({
 
 describe("toFuelExpense", () => {
   it("files a fill-up under Fuel with its amount, station and odometer", () => {
-    expect(toFuelExpense(row())).toEqual({
+    expect(toFuelExpense(row(), INDIA_TEXT)).toEqual({
       userId: row().userId,
       vehicleId: row().vehicleId,
       source: "FUEL",
@@ -57,6 +59,7 @@ describe("toFuelExpense", () => {
           pricePerUnit: new Prisma.Decimal("90.000"),
           stationName: null,
         }),
+        INDIA_TEXT,
       ),
     ).toMatchObject({
       subcategoryKey: "FUEL.CNG",
@@ -64,16 +67,28 @@ describe("toFuelExpense", () => {
       vendor: null,
       description: "8 kg at ₹90/kg",
     });
-    expect(toFuelExpense(row({ fuelType: "ELECTRIC" }))).toMatchObject({
+    expect(toFuelExpense(row({ fuelType: "ELECTRIC" }), INDIA_TEXT)).toMatchObject({
       subcategoryKey: "FUEL.EV_CHARGING",
     });
-    expect(toFuelExpense(row({ fuelType: "HYBRID" }))).toMatchObject({
+    expect(toFuelExpense(row({ fuelType: "HYBRID" }), INDIA_TEXT)).toMatchObject({
       subcategoryKey: "FUEL.PETROL",
     });
   });
 
-  it("dates it by the day in India", () => {
-    expect(istDate(new Date("2026-10-31T18:29:00.000Z"))).toBe("2026-10-31"); // 23:59 IST
-    expect(istDate(new Date("2026-10-31T18:30:00.000Z"))).toBe("2026-11-01"); // 00:00 IST
+  it("dates it by the day in the account's time zone", () => {
+    const at = (iso: string) => toFuelExpense(row({ filledAt: new Date(iso) }), INDIA_TEXT).date;
+    expect(at("2026-10-31T18:29:00.000Z")).toBe("2026-10-31"); // 23:59 IST
+    expect(at("2026-10-31T18:30:00.000Z")).toBe("2026-11-01"); // 00:00 IST
+    const newYork = textFormat({ ...DEFAULT_REGIONAL, timeZone: "America/New_York" });
+    expect(
+      toFuelExpense(row({ filledAt: new Date("2026-11-01T02:00:00.000Z") }), newYork).date,
+    ).toBe("2026-10-31");
+  });
+
+  it("writes the price in the account's currency, exactly as stored", () => {
+    const euro = textFormat({ ...DEFAULT_REGIONAL, locale: "de-DE", currency: "EUR" });
+    expect(toFuelExpense(row(), euro).description).toBe("32.4 L at 104.32 €/L");
+    const dollar = textFormat({ ...DEFAULT_REGIONAL, locale: "en-US", currency: "USD" });
+    expect(toFuelExpense(row(), dollar).description).toBe("32.4 L at $104.32/L");
   });
 });
