@@ -1,4 +1,4 @@
-import type { SessionInfo, UserPreferences } from "@automate/shared";
+import { DEFAULT_REGIONAL, type SessionInfo, type UserPreferences } from "@automate/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
@@ -30,13 +30,7 @@ const preferences: UserPreferences = {
     serviceLeadKm: 1000,
     paymentDays: 3,
   },
-  regional: {
-    currency: "INR",
-    distanceUnit: "km",
-    dateFormat: "DD/MM/YYYY",
-    timeZone: "Asia/Kolkata",
-    language: "en-IN",
-  },
+  regional: DEFAULT_REGIONAL,
   calendarFeed: { enabled: false, createdAt: null, lastAccessedAt: null },
   emailLastSentAt: null,
 };

@@ -1,4 +1,4 @@
-import { PaymentState, type RecurringPayment } from "@automate/shared";
+import { istToday, PaymentState, type RecurringPayment } from "@automate/shared";
 import { EllipsisVertical } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -31,7 +31,6 @@ import {
 import { formatCurrency, formatDate } from "@/utils/format";
 
 const PAGE_SIZE = 8;
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Stitch "Expenses — Recurring" upcoming payments: every unpaid due date (overdue first, then the
@@ -201,7 +200,7 @@ export function PaymentsCard({
 
 function PaymentRow({ payment }: { payment: RecurringPayment }) {
   const state = PAYMENT_STATE[payment.state];
-  const dueToday = payment.state === PaymentState.DUE && payment.date === today();
+  const dueToday = payment.state === PaymentState.DUE && payment.date === istToday(new Date());
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <StatusBadge

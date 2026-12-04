@@ -38,6 +38,7 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
+import { count, km as kmText, numericDay } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
@@ -58,8 +59,6 @@ import {
 import { bucketStart, bucketStarts, chooseGranularity, tripsPerWeek } from "./trip-overview";
 
 const NOT_FOUND = "Trip not found";
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 const ORDER: Prisma.TripOrderByWithRelationInput[] = [
   { date: "desc" },
@@ -666,7 +665,7 @@ export class TripsService {
       throw new ConflictException(
         fieldError(
           "startKm",
-          `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`,
+          `Lower than ${kmText(before.km)}, recorded on ${numericDay(before.date)}. Check the reading or the date.`,
         ),
       );
     }
@@ -674,7 +673,7 @@ export class TripsService {
       throw new ConflictException(
         fieldError(
           "endKm",
-          `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`,
+          `Higher than ${kmText(after.km)}, recorded later on ${numericDay(after.date)}. Check the reading or the date.`,
         ),
       );
     }
@@ -691,7 +690,7 @@ export class TripsService {
       throw new ConflictException(
         fieldError(
           "startKm",
-          `Overlaps your trip on ${day.format(overlap.date)} (${km.format(overlap.startKm!)} → ${km.format(overlap.endKm!)} km).`,
+          `Overlaps your trip on ${numericDay(overlap.date)} (${count(overlap.startKm!)} → ${kmText(overlap.endKm!)}).`,
         ),
       );
     }

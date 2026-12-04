@@ -7,6 +7,7 @@ import {
   otpSchema,
   PASSWORD_MAX_LENGTH,
 } from "../auth/auth.schema.js";
+import { type RegionalPreferences, regionalPreferencesSchema } from "./regional.schema.js";
 
 /**
  * Settings & personalisation (M11, docs/architecture/settings.md): the profile, preferences that
@@ -138,6 +139,8 @@ export const updatePreferencesSchema = z.object({
     .nullable()
     .optional(),
   defaultVehicleId: z.uuid("Choose a vehicle").nullable().optional(),
+  /** Only the fields sent change. */
+  regional: regionalPreferencesSchema.partial().optional(),
   notifications: z
     .object({
       enabled: z.boolean(),
@@ -154,21 +157,12 @@ export const updatePreferencesSchema = z.object({
 });
 export type UpdatePreferencesValues = z.output<typeof updatePreferencesSchema>;
 
-/** Fixed for India today; shown so users know what the app assumes. */
-export const REGIONAL_FORMAT = {
-  currency: "INR",
-  distanceUnit: "km",
-  dateFormat: "DD/MM/YYYY",
-  timeZone: "Asia/Kolkata",
-  language: "en-IN",
-} as const;
-
 export interface UserPreferences {
   theme: ThemePreference;
   /** Opened first on sign-in; null: the first vehicle. */
   defaultVehicleId: string | null;
   notifications: NotificationPreferences;
-  regional: typeof REGIONAL_FORMAT;
+  regional: RegionalPreferences;
   quietHours: QuietHours | null;
   reminderTiming: ReminderTiming;
   calendarFeed: CalendarFeedStatus;

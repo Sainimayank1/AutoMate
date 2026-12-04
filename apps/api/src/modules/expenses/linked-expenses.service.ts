@@ -1,6 +1,7 @@
 import { ExpenseKind, type ExpenseSource, type PaymentMethod } from "@automate/shared";
 import { ConflictException, Injectable, Logger } from "@nestjs/common";
 
+import { rupees } from "@/common/format";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** A record in another module, as the money it represents. */
@@ -34,8 +35,6 @@ export type LinkedExpense = {
     provider: string | null;
   };
 };
-
-const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
 /**
  * How other modules keep their money in Expenses (docs/architecture/expenses.md): the owning
@@ -97,7 +96,7 @@ export class LinkedExpensesService {
     });
     if (_sum.amount?.greaterThan(linked.amount)) {
       throw new ConflictException(
-        `${rupees.format(_sum.amount.toNumber())} of its expense was refunded; the amount can't go below it.`,
+        `${rupees(_sum.amount)} of its expense was refunded; the amount can't go below it.`,
       );
     }
     if (_min.date && data.date > _min.date) {

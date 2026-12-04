@@ -13,7 +13,7 @@ import {
   type TripPeriodFigures,
 } from "@automate/shared";
 
-import { km } from "@/common/format";
+import { km, rupees } from "@/common/format";
 
 /** One done trip, as the analytics read it (distance and cost as decimal strings). */
 export type AnalyticsTrip = {
@@ -42,8 +42,7 @@ const tenths = (value: string) => Math.round(Number(value) * 10);
 const paise = (value: string) => Math.round(Number(value) * 100);
 const kmText = (value: number) => (value / 10).toFixed(1);
 const moneyText = (value: number) => (value / 100).toFixed(2);
-const rupeesText = (value: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(value / 100);
+const rupeesText = (value: number) => rupees(moneyText(value));
 const kmLabel = (value: number) => km(Math.round(value / 10));
 
 /** Percent change, rounded; null when there's nothing to compare with. */

@@ -8,6 +8,7 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@/components/ui/input-group";
+import { numberSeparators } from "@/utils/format";
 
 type NumberInputProps = {
   /** The raw value without grouping ("100000"); a form keeps it as a string. */
@@ -29,8 +30,9 @@ type NumberInputProps = {
 };
 
 /**
- * A number typed with Indian grouping (1,00,000) and an optional unit on either side.
- * Spread a `FormField` render's props onto it; the shared schemas strip the commas.
+ * A number typed with the account's grouping and decimal mark (1,00,000.50 in India) and an
+ * optional unit on either side. The form only ever gets the plain value ("100000.5").
+ * Spread a `FormField` render's props onto it.
  */
 export function NumberInput({
   value,
@@ -43,6 +45,7 @@ export function NumberInput({
   warning,
   ...props
 }: NumberInputProps) {
+  const { group, decimal, groupStyle } = numberSeparators();
   return (
     <InputGroup className={cn("h-10", warning && "border-warning")}>
       {prefix && (
@@ -55,14 +58,16 @@ export function NumberInput({
         customInput={InputGroupInput}
         getInputRef={ref}
         value={value}
+        valueIsNumericString
         onValueChange={(values, { source }) => {
           // Only typing changes the form; a value set by code (e.g. a computed total) doesn't echo back.
           if (source === "event") onChange(values.value);
         }}
         onBlur={onBlur}
         inputMode={decimals ? "decimal" : "numeric"}
-        thousandSeparator=","
-        thousandsGroupStyle="lakh"
+        thousandSeparator={group}
+        decimalSeparator={decimal}
+        thousandsGroupStyle={groupStyle}
         decimalScale={decimals}
         allowNegative={false}
         className="font-mono tabular-nums"

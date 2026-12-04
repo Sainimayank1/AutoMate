@@ -34,6 +34,7 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
+import { day as dayText, km, rupees } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { type Expense as ExpenseRow, Prisma } from "@/generated/prisma/client";
@@ -65,7 +66,6 @@ const ORDER: Record<ExpenseSort, Prisma.ExpenseOrderByWithRelationInput[]> = {
   [ExpenseSort.AMOUNT_ASC]: [{ amount: "asc" }, { date: "desc" }, { id: "asc" }],
 };
 
-const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 
 type Share = { vehicleId: string; amount: string };
@@ -382,10 +382,7 @@ export class ExpensesService {
       const remaining = original.amount.minus(refunded);
       if (remaining.lessThan(input.amount)) {
         throw new BadRequestException(
-          fieldError(
-            "amount",
-            `Up to ${rupees.format(remaining.toNumber())} can still be refunded`,
-          ),
+          fieldError("amount", `Up to ${rupees(remaining)} can still be refunded`),
         );
       }
       await tx.expense.create({
@@ -568,10 +565,7 @@ export class ExpensesService {
         const already = refunded.get(row.id)?.amount;
         if (already?.greaterThan(share.amount)) {
           throw new ConflictException(
-            fieldError(
-              "amount",
-              `${rupees.format(already.toNumber())} was refunded; the amount can't go below it`,
-            ),
+            fieldError("amount", `${rupees(already)} was refunded; the amount can't go below it`),
           );
         }
         await tx.expense.update({ where: { id: row.id }, data: fields });
@@ -751,9 +745,6 @@ export class ExpensesService {
 
 // ---------------------------------------------------------------- rules
 
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
-
 /**
  * One odometer history per vehicle (fill-ups included, through their expenses): a reading can't be
  * below one from an earlier day or above one from a later day. Same-day readings aren't ordered.
@@ -778,9 +769,9 @@ async function assertOdometerInOrder(
   );
   const clash =
     before && odometerKm < before.km
-      ? `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`
+      ? `Lower than ${km(before.km)}, recorded on ${dayText(before.date)}. Check the reading or the date.`
       : after && odometerKm > after.km
-        ? `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`
+        ? `Higher than ${km(after.km)}, recorded later on ${dayText(after.date)}. Check the reading or the date.`
         : null;
   if (clash) {
     throw new ConflictException({

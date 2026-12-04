@@ -257,6 +257,46 @@ describe("Settings (e2e)", () => {
       .expect(404);
   });
 
+  it("keeps regional preferences: India until changed, only the fields sent, nothing unsupported", async () => {
+    const { token } = await account();
+    const regional = async () =>
+      dataOf<UserPreferences>(await as(token).get("/api/v1/users/me/preferences").expect(200))
+        .regional;
+    const india = {
+      locale: "en-IN",
+      currency: "INR",
+      distanceUnit: "KM",
+      volumeUnit: "L",
+      efficiencyUnit: "KM_PER_L",
+      dateFormat: "DMY",
+      timeZone: "Asia/Kolkata",
+    };
+    expect(await regional()).toEqual(india);
+    const changed = dataOf<UserPreferences>(
+      await as(token)
+        .patch("/api/v1/users/me/preferences", {
+          regional: { currency: "USD", distanceUnit: "MI", timeZone: "America/New_York" },
+        })
+        .expect(200),
+    );
+    expect(changed.regional).toEqual({
+      ...india,
+      currency: "USD",
+      distanceUnit: "MI",
+      timeZone: "America/New_York",
+    });
+    for (const body of [
+      { currency: "JPY" },
+      { locale: "xx-XX" },
+      { volumeUnit: "GAL" },
+      { timeZone: "Mars/Olympus" },
+      { timeZone: "+05:30" },
+    ]) {
+      await as(token).patch("/api/v1/users/me/preferences", { regional: body }).expect(400);
+    }
+    expect((await regional()).currency).toBe("USD");
+  });
+
   it("keeps reminder timing per category and uses it where a schedule has no lead of its own", async () => {
     const { token } = await account();
     const defaults = dataOf<UserPreferences>(

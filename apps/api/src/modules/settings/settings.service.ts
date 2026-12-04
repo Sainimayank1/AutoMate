@@ -5,13 +5,14 @@ import {
   type ChangePasswordValues,
   type ConfirmEmailChangeValues,
   type CreateAvatarUploadValues,
+  DEFAULT_REGIONAL,
   DEFAULT_REMINDER_TIMING,
   type DeleteAccountValues,
   MAX_AVATAR_BYTES,
   type NotificationPreferences,
   pageMeta,
   type PaginationQuery,
-  REGIONAL_FORMAT,
+  type RegionalPreferences,
   type SessionInfo,
   ThemePreference,
   type UpdatePreferencesValues,
@@ -260,6 +261,7 @@ export class SettingsService {
     const data = {
       theme: values.theme,
       defaultVehicleId: values.defaultVehicleId,
+      ...values.regional,
       notifyEnabled: notifications.enabled,
       notifyDocuments: notifications.documents,
       notifyMaintenance: notifications.maintenance,
@@ -433,7 +435,17 @@ function toPreferences(row: UserPreference | null, lastEmail: Date | null): User
           email: row.notifyEmail,
         }
       : DEFAULT_NOTIFICATIONS,
-    regional: REGIONAL_FORMAT,
+    regional: row
+      ? {
+          locale: row.locale as RegionalPreferences["locale"],
+          currency: row.currency as RegionalPreferences["currency"],
+          distanceUnit: row.distanceUnit,
+          volumeUnit: row.volumeUnit,
+          efficiencyUnit: row.efficiencyUnit,
+          dateFormat: row.dateFormat,
+          timeZone: row.timeZone,
+        }
+      : DEFAULT_REGIONAL,
     quietHours:
       row?.quietStart && row.quietEnd ? { start: row.quietStart, end: row.quietEnd } : null,
     reminderTiming: row

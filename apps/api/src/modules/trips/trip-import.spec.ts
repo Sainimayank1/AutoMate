@@ -51,11 +51,12 @@ describe("trip CSV import", () => {
   });
 
   it("reads km, times and dates the way people write them", () => {
-    expect(["1,268.5", "268 km", " 12 ", "12.5KM", "-3", "abc"].map(parseKm)).toEqual([
+    expect(["1,268.5", "268 km", " 12 ", "12.5KM", "-3", "abc", "12,5"].map(parseKm)).toEqual([
       "1268.5",
       "268",
       "12",
       "12.5",
+      null,
       null,
       null,
     ]);

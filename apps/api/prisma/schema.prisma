@@ -89,6 +89,17 @@ model UserPreference {
   serviceLeadDays        Int             @default(30) @map("service_lead_days")
   serviceLeadKm          Int             @default(1000) @map("service_lead_km")
   paymentReminderDays    Int             @default(3) @map("payment_reminder_days")
+  /// Regional preferences (`RegionalPreferences`, @automate/shared): how values are shown and typed,
+  /// never how they're stored (km, litres, the account's currency, UTC). India until changed.
+  locale                 String          @default("en-IN") @db.VarChar(35)
+  /// What every amount on the account is in. Changing it relabels amounts; nothing is converted.
+  currency               String          @default("INR") @db.Char(3)
+  distanceUnit           DistanceUnit    @default(KM) @map("distance_unit")
+  volumeUnit             VolumeUnit      @default(L) @map("volume_unit")
+  efficiencyUnit         EfficiencyUnit  @default(KM_PER_L) @map("efficiency_unit")
+  dateFormat             DateFormat      @default(DMY) @map("date_format")
+  /// IANA zone, e.g. "Asia/Kolkata".
+  timeZone               String          @default("Asia/Kolkata") @map("time_zone") @db.VarChar(64)
   /// Dashboard action-centre items the user dismissed ("<vehicleId>:<itemId>"); information only.
   dashboardDismissed     String[]        @default([]) @map("dashboard_dismissed")
   /// The private calendar feed (.ics): SHA-256 of its link's token, never the token. Null: off.
@@ -109,6 +120,30 @@ enum ThemePreference {
   DARK
   LIGHT
   SYSTEM
+}
+
+enum DistanceUnit {
+  KM
+  MI
+}
+
+enum VolumeUnit {
+  L
+  US_GAL
+  IMP_GAL
+}
+
+enum EfficiencyUnit {
+  KM_PER_L
+  MPG_US
+  MPG_UK
+  L_PER_100KM
+}
+
+enum DateFormat {
+  DMY
+  MDY
+  YMD
 }
 
 /// One signed-in device. Holds only the SHA-256 hash of its refresh token, which rotates on every refresh.

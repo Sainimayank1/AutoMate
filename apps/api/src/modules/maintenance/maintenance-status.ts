@@ -1,17 +1,10 @@
 import { type MaintenanceSchedule, ScheduleStatus, type StatusItem } from "@automate/shared";
 
-const dayFormat = new Intl.DateTimeFormat("en-IN", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-const kmFormat = new Intl.NumberFormat("en-IN");
-const day = (iso: string) => dayFormat.format(new Date(`${iso}T00:00:00.000Z`));
-const km = (value: number) => `${kmFormat.format(value)} km`;
+import { count, day, km } from "@/common/format";
+
 const inDays = (days: number) =>
-  days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${kmFormat.format(days)} days`;
-const daysOverdue = (days: number) => (days === 1 ? "1 day" : `${kmFormat.format(days)} days`);
+  days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${count(days)} days`;
+const daysOverdue = (days: number) => (days === 1 ? "1 day" : `${count(days)} days`);
 
 /** Not tracked: paused, done (one-time) or unconfigured schedules don't watch anything. */
 const WATCHING: ScheduleStatus[] = [

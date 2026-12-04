@@ -245,23 +245,25 @@ if (!data.length) return <EmptyState icon={Car} title="No vehicles yet" action={
 
 `components/common/form-field.test.tsx` is the working reference for this pattern.
 
-## 8. Formatting (Indian locale)
+## 8. Formatting (regional preferences)
 
-`utils/format.ts` is the only place that formats values for display. It uses the `en-IN` locale and INR.
+`utils/format.ts` is the only place that formats values for display. It wraps the shared formatter (`createRegionalFormatter` in `@automate/shared`, the one the API also writes its text with) built from the account's regional preferences ([settings.md](settings.md)): `PreferenceSync` stores them in `useRegionalStore` (persisted, so the next start formats right away), and the app shell re-renders the page when they change. Every account is India until it changes them:
 
-| Function           | Example               |
-| ------------------ | --------------------- |
-| `formatCurrency`   | `₹1,25,000.00`        |
-| `formatNumber`     | `12,50,000`           |
-| `formatDistance`   | `12,500 km`           |
-| `formatVolume`     | `35.42 L`             |
-| `formatEfficiency` | `15.5 km/L`           |
-| `formatDate`       | `27/11/2026`          |
-| `formatDateTime`   | `27/11/2026, 9:30 AM` |
+| Function           | India                 | Other accounts (examples)       |
+| ------------------ | --------------------- | ------------------------------- |
+| `formatCurrency`   | `₹1,25,000.00`        | `$1,234.56`, `1.234,50 €`       |
+| `formatNumber`     | `12,50,000`           | `1,250,000`                     |
+| `formatDistance`   | `12,500 km`           | `7,767.1 mi`                    |
+| `formatVolume`     | `35.42 L`             | `9.36 US gal`, `7.79 imp gal`   |
+| `formatEfficiency` | `15.5 km/L`           | `36.5 MPG (US)`, `6.5 L/100 km` |
+| `formatDate`       | `27/11/2026`          | `11/27/2026`, `2026-11-27`      |
+| `formatDateTime`   | `27/11/2026, 9:30 AM` | in the account's time zone      |
 
-- All of them accept numbers or **decimal strings**. `Intl` formats strings exactly, so money from the API never passes through floating point.
+- Pass **stored values** (km, litres, km per litre): the formatter converts them to the account's units. Never convert in a component, and never pass a formatted string back into a calculation.
+- All of them accept numbers or **decimal strings**. `Intl` formats strings exactly and unit conversions use exact decimal maths (`regional-units.ts`), so money and fuel never pass through floating point.
 - Missing or invalid input renders `—` instead of throwing.
-- Dates are shown in the browser's timezone.
+- A `"YYYY-MM-DD"` value is a calendar day and shows as that day everywhere; an instant shows as its day and time in the **account's** time zone, not the browser's.
+- `NumberInput` groups digits and takes the decimal mark the account's locale uses; the form only ever holds the plain value (`"100000.5"`).
 
 ## 9. Errors and feedback
 

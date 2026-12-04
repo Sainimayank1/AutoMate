@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -45,7 +46,7 @@ export function DatePicker({
           data-empty={!value}
         >
           <CalendarIcon data-icon="inline-start" />
-          {value ? formatDate(value) : placeholder}
+          {value ? formatDate(format(value, "yyyy-MM-dd")) : placeholder}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">

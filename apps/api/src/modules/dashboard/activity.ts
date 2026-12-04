@@ -9,7 +9,7 @@ import {
   type VehicleDocument,
 } from "@automate/shared";
 
-import { day as formatDay } from "@/common/format";
+import { day as formatDay, km } from "@/common/format";
 import type { ExpenseWithCategories } from "@/modules/expenses/expenses.mapper";
 
 /** An activity item with what it sorts by. */
@@ -77,7 +77,7 @@ export function tripActivity(trip: Trip): Dated {
     kind: "trip",
     date: trip.date,
     title: tripLabel(trip),
-    detail: `${trip.category.name} · ${Number(trip.distanceKm).toLocaleString("en-IN")} km`,
+    detail: `${trip.category.name} · ${km(Number(trip.distanceKm))}`,
     amount: null,
     odometerKm: trip.endKm,
     href: `/trips/${trip.id}`,

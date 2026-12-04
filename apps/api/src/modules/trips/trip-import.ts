@@ -1,6 +1,6 @@
 import type { TripImportField } from "@automate/shared";
 
-import { parseDate } from "@/modules/expenses/expense-import";
+import { parseDate, ungroup } from "@/modules/expenses/expense-import";
 
 /** One file row's cells by trip field ("" when unmapped or empty). */
 export type MappedRow = { line: number } & Record<TripImportField, string>;
@@ -48,10 +48,10 @@ export function mapRows(
   });
 }
 
-/** "1,234 km" → "1234"; null when it isn't a plain number. */
+/** "1,234 km" → "1234"; null when it isn't a plain number ("12,5" is a decimal comma, not 125). */
 export function parseKm(value: string): string | null {
-  const clean = value.replace(/[,\s]/g, "").replace(/km$/i, "");
-  return /^\d+(\.\d+)?$/.test(clean) ? clean : null;
+  const clean = ungroup(value.replace(/\s/g, "").replace(/km$/i, ""));
+  return clean !== null && /^\d+(\.\d+)?$/.test(clean) ? clean : null;
 }
 
 /** "6:05" → "06:05"; anything else as written (the trip schema says what's wrong). */

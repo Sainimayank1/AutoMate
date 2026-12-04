@@ -75,10 +75,21 @@ export function parseDate(value: string): string | null {
     : null;
 }
 
+/**
+ * Drops thousands separators ("1,25,000.50", "1,000,000"); null when the commas aren't digit
+ * groups, so a decimal comma ("1500,50") is refused instead of read as 150050.
+ */
+export function ungroup(value: string): string | null {
+  if (!value.includes(",")) return value;
+  return /^-?\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:,\d{3})+)(?:\.\d+)?$/.test(value)
+    ? value.replace(/,/g, "")
+    : null;
+}
+
 /** "₹1,500.00" to "1500.00"; a negative amount is a refund (exported refunds are negative). */
 export function parseAmount(value: string): { amount: string } | "refund" | null {
-  const clean = value.replace(/[₹,\s]/g, "").replace(/^INR/i, "");
-  if (!/^-?\d+(\.\d{1,2})?$/.test(clean)) return null;
+  const clean = ungroup(value.replace(/[₹\s]/g, "").replace(/^INR/i, ""));
+  if (clean === null || !/^-?\d+(\.\d{1,2})?$/.test(clean)) return null;
   return clean.startsWith("-") ? "refund" : { amount: clean };
 }
 

@@ -16,6 +16,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 
+import { km } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
@@ -28,7 +29,6 @@ import { toFuelExpense } from "./fuel-expense";
 
 const NOT_FOUND = "Fuel entry not found";
 
-const km = new Intl.NumberFormat("en-IN");
 const istDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   day: "2-digit",
@@ -237,9 +237,9 @@ async function assertOdometerInOrder(
   ]);
   const clash =
     before && odometerKm < before.odometerKm
-      ? `Lower than ${km.format(before.odometerKm)} km, recorded on ${istDate.format(before.filledAt)}. Check the reading or the date.`
+      ? `Lower than ${km(before.odometerKm)}, recorded on ${istDate.format(before.filledAt)}. Check the reading or the date.`
       : after && odometerKm > after.odometerKm
-        ? `Higher than ${km.format(after.odometerKm)} km, recorded later on ${istDate.format(after.filledAt)}. Check the reading or the date.`
+        ? `Higher than ${km(after.odometerKm)}, recorded later on ${istDate.format(after.filledAt)}. Check the reading or the date.`
         : null;
   if (clash) {
     throw new ConflictException({

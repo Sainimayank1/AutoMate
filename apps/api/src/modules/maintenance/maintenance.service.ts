@@ -23,6 +23,7 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
+import { km } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
@@ -36,7 +37,6 @@ import { byUrgency, overviewState } from "./schedule-engine";
 import { ServiceRecordsService } from "./service-records.service";
 
 const NOT_FOUND = "Maintenance schedule not found";
-const km = new Intl.NumberFormat("en-IN");
 const ACTIVE_DUE: ScheduleStatus[] = [
   ScheduleStatus.DUE,
   ScheduleStatus.DUE_SOON,
@@ -99,7 +99,7 @@ function assertActive(vehicle: Vehicle) {
 /** "Last done" can't be ahead of the vehicle's reading (the reading would be wrong, not the past). */
 function assertLastDoneKm(lastDoneKm: number | null | undefined, vehicle: Vehicle) {
   if (lastDoneKm == null || lastDoneKm <= vehicle.odometerKm) return;
-  const message = `Higher than the current odometer (${km.format(vehicle.odometerKm)} km). Check the reading or update the odometer first.`;
+  const message = `Higher than the current odometer (${km(vehicle.odometerKm)}). Check the reading or update the odometer first.`;
   throw new ConflictException({ message, details: [{ field: "lastDoneKm", message }] });
 }
 

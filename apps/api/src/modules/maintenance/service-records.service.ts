@@ -23,6 +23,7 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
+import { day, km } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
@@ -40,8 +41,6 @@ import {
 } from "./service-record.mapper";
 
 const NOT_FOUND = "Service record not found";
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 /** Newest first; undated readings last within a day; stable for paging. */
 const ORDER: Prisma.ServiceRecordOrderByWithRelationInput[] = [
@@ -453,9 +452,9 @@ export class ServiceRecordsService {
     );
     const clash =
       before && odometerKm < before.km
-        ? `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`
+        ? `Lower than ${km(before.km)}, recorded on ${day(before.date)}. Check the reading or the date.`
         : after && odometerKm > after.km
-          ? `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`
+          ? `Higher than ${km(after.km)}, recorded later on ${day(after.date)}. Check the reading or the date.`
           : null;
     if (clash) {
       throw new ConflictException({

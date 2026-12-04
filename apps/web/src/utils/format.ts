@@ -1,120 +1,76 @@
-import { format, isValid } from "date-fns";
+import {
+  createRegionalFormatter,
+  type DateValue,
+  EMPTY_VALUE,
+  type NumericValue,
+  type RegionalFormatter,
+} from "@automate/shared";
+import { format } from "date-fns";
 
-/** Indian locale defaults. Change here, not in components. */
-export const LOCALE = "en-IN";
-export const CURRENCY = "INR";
-export const DATE_FORMAT = "dd/MM/yyyy";
-export const DATE_TIME_FORMAT = "dd/MM/yyyy, h:mm a";
-export const EMPTY_VALUE = "—";
+import { useRegionalStore } from "@/stores/regional-store";
 
-export const UNITS = {
-  distance: "km",
-  volume: "L",
-  efficiency: "km/L",
-} as const;
+export { EMPTY_VALUE };
 
-/** Numbers from the API may be decimal strings (money, fuel); Intl formats those without float rounding. */
-export type NumericValue = number | string;
-export type DateValue = Date | string | number;
-
-const currencyFormatter = new Intl.NumberFormat(LOCALE, {
-  style: "currency",
-  currency: CURRENCY,
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-const compactCurrencyFormatter = new Intl.NumberFormat(LOCALE, {
-  style: "currency",
-  currency: CURRENCY,
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-const numberFormatters = new Map<string, Intl.NumberFormat>();
-
-function getNumberFormatter(minFractionDigits: number, maxFractionDigits: number) {
-  const key = `${minFractionDigits}-${maxFractionDigits}`;
-  let formatter = numberFormatters.get(key);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(LOCALE, {
-      minimumFractionDigits: minFractionDigits,
-      maximumFractionDigits: maxFractionDigits,
-    });
-    numberFormatters.set(key, formatter);
-  }
+/**
+ * Display formatting follows the account's regional preferences (India until changed): the shared
+ * formatter, rebuilt when `PreferenceSync` stores new preferences. Change formats there, not here
+ * or in components.
+ */
+let formatter: RegionalFormatter | undefined;
+function active(): RegionalFormatter {
+  const { regional } = useRegionalStore.getState();
+  if (formatter?.regional !== regional) formatter = createRegionalFormatter(regional);
   return formatter;
 }
 
-function isFiniteValue(value: NumericValue | null | undefined): value is NumericValue {
-  if (value === null || value === undefined || value === "") return false;
-  return Number.isFinite(typeof value === "number" ? value : Number(value));
-}
-
-function formatWith(formatter: Intl.NumberFormat, value: NumericValue | null | undefined) {
-  if (!isFiniteValue(value)) return null;
-  return formatter.format(value as number | Intl.StringNumericLiteral);
-}
+/** The account's digit grouping and decimal mark, for number inputs. */
+export const numberSeparators = () => active().separators;
 
 /** ₹1,25,000.00 */
 export function formatCurrency(value: NumericValue | null | undefined): string {
-  return formatWith(currencyFormatter, value) ?? EMPTY_VALUE;
+  return active().currency(value);
 }
 
 /** ₹45K, ₹1.2L, ₹1.1Cr: chart axes and tight chips only, never tables or details. */
 export function formatCurrencyCompact(value: NumericValue | null | undefined): string {
-  return formatWith(compactCurrencyFormatter, value) ?? EMPTY_VALUE;
+  return active().currencyCompact(value);
 }
 
 /** 1,25,000 (Indian digit grouping) */
 export function formatNumber(
   value: NumericValue | null | undefined,
-  { minFractionDigits = 0, maxFractionDigits = 2 } = {},
+  digits?: { minFractionDigits?: number; maxFractionDigits?: number },
 ): string {
-  return formatWith(getNumberFormatter(minFractionDigits, maxFractionDigits), value) ?? EMPTY_VALUE;
+  return active().number(value, digits);
 }
 
-function withUnit(formatted: string | null, unit: string) {
-  return formatted === null ? EMPTY_VALUE : `${formatted} ${unit}`;
-}
-
-/** 12,500 km */
+/** A stored km value: 12,500 km (or miles). */
 export function formatDistance(km: NumericValue | null | undefined): string {
-  return withUnit(formatWith(getNumberFormatter(0, 1), km), UNITS.distance);
+  return active().distance(km);
 }
 
-/** 35.42 L (or kg for CNG, kWh for electric) */
-export function formatVolume(
-  quantity: NumericValue | null | undefined,
-  unit: string = UNITS.volume,
-): string {
-  return withUnit(formatWith(getNumberFormatter(0, 2), quantity), unit);
+/** 35.42 L (or kg for CNG, kWh for electric; litres follow the account's volume unit) */
+export function formatVolume(quantity: NumericValue | null | undefined, unit = "L"): string {
+  return active().volume(quantity, unit);
 }
 
-/** 15.5 km/L (or km/kg, km/kWh) */
-export function formatEfficiency(
-  value: NumericValue | null | undefined,
-  unit: string = UNITS.efficiency,
-): string {
-  return withUnit(formatWith(getNumberFormatter(1, 1), value), unit);
+/**
+ * 15.5 km/L (or km/kg, km/kWh), from a stored km-per-unit value in the account's economy unit.
+ * shortcut: takes the "km/<fuel unit>" label callers already have; pass the fuel unit once Fuel
+ * shows the account's units (regional preferences phase 4).
+ */
+export function formatEfficiency(value: NumericValue | null | undefined, unit = "km/L"): string {
+  return active().efficiency(value, unit.replace(/^km\//, ""));
 }
 
-function toDate(value: DateValue | null | undefined): Date | null {
-  if (value === null || value === undefined || value === "") return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return isValid(date) ? date : null;
-}
-
-/** 27/11/2026 */
+/** 27/11/2026: a "YYYY-MM-DD" day as it is, an instant as its day in the account's time zone */
 export function formatDate(value: DateValue | null | undefined): string {
-  const date = toDate(value);
-  return date ? format(date, DATE_FORMAT) : EMPTY_VALUE;
+  return active().date(value);
 }
 
-/** 27/11/2026, 9:30 AM */
+/** 27/11/2026, 9:30 AM in the account's time zone */
 export function formatDateTime(value: DateValue | null | undefined): string {
-  const date = toDate(value);
-  return date ? format(date, DATE_TIME_FORMAT) : EMPTY_VALUE;
+  return active().dateTime(value);
 }
 
 /**

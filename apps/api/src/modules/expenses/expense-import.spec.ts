@@ -53,6 +53,11 @@ describe("cells", () => {
     expect(parseAmount("640")).toEqual({ amount: "640" });
     expect(parseAmount("-140.00")).toBe("refund");
     expect(parseAmount("12.345")).toBeNull();
+    expect(parseAmount("1,25,000")).toEqual({ amount: "125000" });
+    expect(parseAmount("INR 1,000,000.50")).toEqual({ amount: "1000000.50" });
+    // A decimal comma isn't a thousands separator: refused, never read as 150050.
+    expect(parseAmount("1500,50")).toBeNull();
+    expect(parseAmount("1,50")).toBeNull();
   });
 
   it("matches payment methods by value or label", () => {

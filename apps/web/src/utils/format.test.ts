@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { DEFAULT_REGIONAL } from "@automate/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useRegionalStore } from "@/stores/regional-store";
 import {
   EMPTY_VALUE,
   formatCurrency,
@@ -13,6 +15,7 @@ import {
   formatNumber,
   formatRegistration,
   formatVolume,
+  numberSeparators,
 } from "@/utils/format";
 
 describe("Indian formatters", () => {
@@ -45,10 +48,20 @@ describe("Indian formatters", () => {
     expect(formatEfficiency("24.18", "km/kg")).toBe("24.2 km/kg");
   });
 
-  it("formats dates as DD/MM/YYYY", () => {
-    expect(formatDate(new Date(2026, 10, 27))).toBe("27/11/2026");
-    expect(formatDate("2026-01-05T10:00:00")).toBe("05/01/2026");
-    expect(formatDateTime(new Date(2026, 10, 27, 9, 30))).toBe("27/11/2026, 9:30 AM");
+  it("formats dates as DD/MM/YYYY, instants in the account's zone (India)", () => {
+    expect(formatDate("2026-11-27")).toBe("27/11/2026");
+    expect(formatDate("2026-01-05T10:00:00Z")).toBe("05/01/2026");
+    expect(formatDate(new Date("2026-11-26T19:00:00Z"))).toBe("27/11/2026");
+    expect(formatDateTime(new Date("2026-11-27T04:00:00Z"))).toBe("27/11/2026, 9:30 AM");
+  });
+
+  it("shows a date-only value on its own day west of UTC", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    try {
+      expect(formatDate("2026-08-18")).toBe("18/08/2026");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("shows a dash for missing or invalid values instead of crashing", () => {
@@ -58,6 +71,29 @@ describe("Indian formatters", () => {
     }
     expect(formatDate("not a date")).toBe(EMPTY_VALUE);
     expect(formatDate(null)).toBe(EMPTY_VALUE);
+  });
+});
+
+describe("an account's regional preferences", () => {
+  afterEach(() => useRegionalStore.setState({ regional: DEFAULT_REGIONAL }));
+
+  it("formats with them once stored, and number inputs group digits their way", () => {
+    expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "lakh" });
+    useRegionalStore.getState().setRegional({
+      locale: "en-US",
+      currency: "USD",
+      distanceUnit: "MI",
+      volumeUnit: "US_GAL",
+      efficiencyUnit: "MPG_US",
+      dateFormat: "MDY",
+      timeZone: "America/New_York",
+    });
+    expect(formatCurrency(1234.56)).toBe("$1,234.56");
+    expect(formatDistance("160.9344")).toBe("100 mi");
+    expect(formatVolume("37.854")).toBe("10 US gal");
+    expect(formatEfficiency("12.1")).toBe("28.5 MPG (US)");
+    expect(formatDate("2026-04-12")).toBe("04/12/2026");
+    expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "thousand" });
   });
 });
 
