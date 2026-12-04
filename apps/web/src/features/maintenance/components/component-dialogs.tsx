@@ -15,7 +15,7 @@ import { FormProvider, type Resolver, useForm, useFormContext, useWatch } from "
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -74,7 +74,7 @@ function CommonFields({ children }: { children?: ReactNode }) {
           name="odometerKm"
           label="Odometer"
           optional
-          render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+          render={(field) => <DistanceInput {...field} placeholder="0" />}
         />
       </div>
       {children}

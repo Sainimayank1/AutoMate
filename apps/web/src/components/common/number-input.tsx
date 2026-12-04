@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/input-group";
 import { numberSeparators } from "@/utils/format";
 
-type NumberInputProps = {
+export type NumberInputProps = {
   /** The raw value without grouping ("100000"); a form keeps it as a string. */
   value: string;
   onChange: (value: string) => void;

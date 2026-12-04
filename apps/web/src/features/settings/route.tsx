@@ -51,8 +51,10 @@ import {
   useUpdatePreferences,
   useUploadAvatar,
 } from "@/features/settings/hooks/use-settings";
+import { useRegionalStore } from "@/stores/regional-store";
 import { useSessionStore } from "@/stores/session-store";
-import { formatDate, formatDateTime } from "@/utils/format";
+import { distanceLabel, formatDate, formatDateTime } from "@/utils/format";
+import { distanceConversion } from "@/utils/unit-conversion";
 
 const FIRST_VEHICLE = "first";
 const initials = (name: string) =>
@@ -515,30 +517,41 @@ function ReminderTimingRow() {
   const { reminderTiming } = usePreferences().data!;
   const update = useUpdatePreferences();
   const save = (change: Partial<ReminderTiming>) => update.mutate({ reminderTiming: change });
+  const regional = useRegionalStore((state) => state.regional);
   const whole = (value: string) => (/^\d+$/.test(value.trim()) ? Number(value) : null);
   const field = (
     label: string,
     key: "serviceLeadDays" | "serviceLeadKm" | "paymentDays",
     unit: string,
-  ) => (
-    <Label className="flex flex-col items-start gap-1.5 text-xs font-normal text-muted-foreground">
-      {label}
-      <span className="flex w-full items-center gap-2">
-        <Input
-          key={reminderTiming[key]}
-          inputMode="numeric"
-          defaultValue={reminderTiming[key]}
-          className="h-10 tabular-nums"
-          onBlur={(event) => {
-            const value = whole(event.target.value);
-            if (value === null) event.target.value = String(reminderTiming[key]);
-            else if (value !== reminderTiming[key]) save({ [key]: value });
-          }}
-        />
-        <span className="shrink-0">{unit}</span>
-      </span>
-    </Label>
-  );
+  ) => {
+    // The lead distance is kept in km and shown in the account's unit.
+    const conversion = key === "serviceLeadKm" ? distanceConversion(regional, 0, 0) : null;
+    const shown = String(reminderTiming[key]);
+    const text = conversion ? (conversion.show(shown) ?? shown) : shown;
+    return (
+      <Label className="flex flex-col items-start gap-1.5 text-xs font-normal text-muted-foreground">
+        {label}
+        <span className="flex w-full items-center gap-2">
+          <Input
+            key={reminderTiming[key]}
+            inputMode="numeric"
+            defaultValue={text}
+            className="h-10 tabular-nums"
+            onBlur={(event) => {
+              // Untouched: nothing to save (miles to km and back could round).
+              if (event.target.value.trim() === text) return;
+              const value = whole(event.target.value);
+              const stored =
+                value !== null && conversion ? whole(conversion.store(String(value)) ?? "") : value;
+              if (stored === null) event.target.value = text;
+              else if (stored !== reminderTiming[key]) save({ [key]: stored });
+            }}
+          />
+          <span className="shrink-0">{unit}</span>
+        </span>
+      </Label>
+    );
+  };
   const days = reminderTiming.documentDays.join(", ");
   return (
     <div className="flex flex-col gap-3 px-4 py-3">
@@ -568,7 +581,7 @@ function ReminderTimingRow() {
         </Label>
         {field("Payments due", "paymentDays", "days before")}
         {field("Service due", "serviceLeadDays", "days before")}
-        {field("or", "serviceLeadKm", "km before")}
+        {field("or", "serviceLeadKm", `${distanceLabel()} before`)}
       </div>
     </div>
   );

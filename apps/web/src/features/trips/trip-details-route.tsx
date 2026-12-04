@@ -29,7 +29,14 @@ import { CostsCard, FuelCard, SpendingCard } from "@/features/trips/components/t
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { useDeleteTrip, useTrip, useTripCosts } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
-import { formatDate, formatDateTime, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceLabel,
+  distanceValue,
+  formatDate,
+  formatDateTime,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 /**
  * Stitch "Trip Details — Desktop / Mobile": distance (and how it was measured), duration, average
@@ -95,7 +102,7 @@ export function Component() {
   const multiDay = tripDays(trip.date, trip.endDate) > 1;
   const speed =
     trip.durationMinutes && trip.durationMinutes > 0
-      ? Math.round(Number(trip.distanceKm) / (trip.durationMinutes / 60))
+      ? Number(trip.distanceKm) / (trip.durationMinutes / 60)
       : null;
   const times = trip.startTime
     ? `${trip.startTime}${trip.endTime ? ` – ${trip.endTime}` : ""}`
@@ -171,11 +178,11 @@ export function Component() {
           label="Average speed"
           caption={speed === null ? "Needs start and end times" : undefined}
         >
-          {speed !== null ? `${formatNumber(speed)} km/h` : "—"}
+          {speed !== null ? `${formatNumber(distanceValue(speed, 0))} ${distanceLabel()}/h` : "—"}
         </Stat>
         <Stat label="Odometer" caption={trip.startKm === null ? "No readings" : undefined}>
           {trip.startKm !== null && trip.endKm !== null
-            ? `${formatNumber(trip.startKm)} → ${formatNumber(trip.endKm)}`
+            ? `${formatNumber(distanceValue(trip.startKm, 0))} → ${formatNumber(distanceValue(trip.endKm, 0))}`
             : "—"}
         </Stat>
       </section>

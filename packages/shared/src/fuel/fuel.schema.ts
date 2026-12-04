@@ -3,6 +3,7 @@ import { z } from "zod";
 import { paginationQuerySchema } from "../api/pagination.js";
 import { blankToNull, optionalText, positiveDecimal, requiredInt } from "../common/fields.js";
 import { PaymentMethod } from "../common/payment-method.js";
+import { exactMulDiv } from "../settings/regional-units.js";
 import { FuelType, ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
 
 /** Fuel contract (module 3) shared by apps/api (validation) and apps/web (forms). */
@@ -43,21 +44,21 @@ export const MileageStatus = {
 } as const;
 export type MileageStatus = (typeof MileageStatus)[keyof typeof MileageStatus];
 
-// ---- amount = quantity × price, in exact integer arithmetic (no float, no decimal library).
+// ---- amount = quantity × price, in exact decimal arithmetic (no float, no decimal library).
 
-/** "32.4" → 32400 (thousandths). Inputs are validated decimals with at most 3 places. */
-const toThousandths = (value: string) => {
-  const [whole = "0", fraction = ""] = value.split(".");
-  return Number(whole) * 1000 + Number(fraction.padEnd(3, "0"));
-};
-
-/** quantity × price rounded half-up to paise, e.g. ("32.4", "104.32") → "3379.97". */
+/**
+ * quantity × price rounded half-up to paise, e.g. ("32.4", "104.32") → "3379.97". The price has up
+ * to 6 decimals per litre, so a price typed per gallon keeps its precision.
+ */
 export function fuelTotal(quantity: string, pricePerUnit: string): string {
-  // Millionths of a rupee; at most 9999.999 × 9999.999 ≈ 1e14, well inside 2^53.
-  const micro = toThousandths(quantity) * toThousandths(pricePerUnit);
-  const paise = Math.floor((micro + 5000) / 10000);
-  return `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
+  return exactMulDiv(quantity, pricePerUnit, 1, 2) ?? "0.00";
 }
+
+/** "3379.97" → 337997. */
+const toPaise = (value: string) => {
+  const [whole = "0", fraction = ""] = value.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0").slice(0, 2));
+};
 
 /** The amount paid may differ from quantity × price by pump rounding: allow ₹1 or 1%, whichever is more. */
 export function isFuelTotalPlausible(
@@ -65,8 +66,8 @@ export function isFuelTotalPlausible(
   quantity: string,
   pricePerUnit: string,
 ): boolean {
-  const expected = toThousandths(fuelTotal(quantity, pricePerUnit)) / 10;
-  const paid = toThousandths(totalAmount) / 10;
+  const expected = toPaise(fuelTotal(quantity, pricePerUnit));
+  const paid = toPaise(totalAmount);
   return Math.abs(paid - expected) <= Math.max(100, Math.ceil(expected / 100));
 }
 
@@ -78,7 +79,7 @@ export function checkFuelTotal(
   const { quantity, pricePerUnit, totalAmount } = values;
   // Zod still runs object refinements after a field failed; those fields report their own error.
   const usable = (value?: string): value is string =>
-    !!value && /^\d+(\.\d{1,3})?$/.test(value) && /[1-9]/.test(value);
+    !!value && /^\d+(\.\d{1,6})?$/.test(value) && /[1-9]/.test(value);
   if (!usable(quantity) || !usable(pricePerUnit) || !usable(totalAmount)) return;
   if (isFuelTotalPlausible(totalAmount, quantity, pricePerUnit)) return;
   const expected = Number(fuelTotal(quantity, pricePerUnit)).toLocaleString("en-IN", {
@@ -109,10 +110,11 @@ export const fuelEntryBaseSchema = z.object({
       "This is in the future",
     )
     .refine((value) => Date.parse(value) >= EARLIEST_FILL, "Enter a date from 2000 onwards"),
-  odometerKm: requiredInt(0, ODOMETER_MAX_KM, "Enter the odometer reading in km, e.g. 8450"),
+  odometerKm: requiredInt(0, ODOMETER_MAX_KM, "Enter the odometer reading, e.g. 8450"),
   fuelType: z.enum(FuelType, { error: "Choose the fuel type" }),
   quantity: positiveDecimal(4, 3, "Enter the quantity, e.g. 32.4"),
-  pricePerUnit: positiveDecimal(4, 3, "Enter the price per unit, e.g. 104.32"),
+  /** Per litre (kg, kWh), to 6 decimals: a price per gallon converts without drifting. */
+  pricePerUnit: positiveDecimal(4, 6, "Enter the price per unit, e.g. 104.32"),
   totalAmount: positiveDecimal(7, 2, "Enter the amount paid, e.g. 3380"),
   /** Full tank: closes a mileage sequence. Partial: rolls into the next full tank. */
   isFullTank: z.boolean({ error: "Choose full or partial tank" }),

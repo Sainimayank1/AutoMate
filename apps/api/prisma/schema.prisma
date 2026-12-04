@@ -249,7 +249,8 @@ model Vehicle {
   transmission           Transmission
   engineCapacityCc       Int?            @map("engine_capacity_cc")
   engineConfiguration    String?         @map("engine_configuration")
-  fuelTankCapacityL      Int?            @map("fuel_tank_capacity_l") @db.SmallInt
+  /// Litres, to 0.1 L (a tank size in gallons converts without drifting).
+  fuelTankCapacityL      Decimal?        @map("fuel_tank_capacity_l") @db.Decimal(4, 1)
   colour                 String?
   ownershipType          OwnershipType   @map("ownership_type")
   purchaseDate           DateTime?       @map("purchase_date") @db.Date
@@ -315,7 +316,8 @@ model FuelEntry {
   fuelType       FuelType       @map("fuel_type")
   /// Litres, kg (CNG) or kWh (electric).
   quantity       Decimal        @db.Decimal(10, 3)
-  pricePerUnit   Decimal        @map("price_per_unit") @db.Decimal(10, 3)
+  /// Per litre (kg, kWh), to 6 decimals: a price per gallon converts without drifting.
+  pricePerUnit   Decimal        @map("price_per_unit") @db.Decimal(13, 6)
   /// What was paid (may differ from quantity × price by pump rounding).
   totalAmount    Decimal        @map("total_amount") @db.Decimal(12, 2)
   isFullTank     Boolean        @map("is_full_tank")
@@ -1088,8 +1090,8 @@ model Trip {
   /// estimates. Never spending.
   plannedDistanceKm      Decimal?   @map("planned_distance_km") @db.Decimal(6, 1)
   plannedDurationMinutes Int?       @map("planned_duration_minutes")
-  estMileage             Decimal?   @map("est_mileage") @db.Decimal(5, 2)
-  estFuelPrice           Decimal?   @map("est_fuel_price") @db.Decimal(7, 2)
+  estMileage             Decimal?   @map("est_mileage") @db.Decimal(7, 4)
+  estFuelPrice           Decimal?   @map("est_fuel_price") @db.Decimal(11, 6)
   estToll                Decimal?   @map("est_toll") @db.Decimal(12, 2)
   estParking             Decimal?   @map("est_parking") @db.Decimal(12, 2)
   estAccommodation       Decimal?   @map("est_accommodation") @db.Decimal(12, 2)

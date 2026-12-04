@@ -9,6 +9,7 @@ import {
 } from "@automate/shared";
 import { Injectable, NotFoundException } from "@nestjs/common";
 
+import { decimalText } from "@/common/decimal";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -143,8 +144,8 @@ export class TripBackupService {
       distanceKm: row.distanceKm?.toFixed(1) ?? null,
       plannedDistanceKm: row.plannedDistanceKm?.toFixed(1) ?? null,
       plannedDurationMinutes: row.plannedDurationMinutes,
-      estMileage: money(row.estMileage),
-      estFuelPrice: money(row.estFuelPrice),
+      estMileage: row.estMileage && decimalText(row.estMileage, 2),
+      estFuelPrice: row.estFuelPrice && decimalText(row.estFuelPrice, 2),
       estToll: money(row.estToll),
       estParking: money(row.estParking),
       estAccommodation: money(row.estAccommodation),

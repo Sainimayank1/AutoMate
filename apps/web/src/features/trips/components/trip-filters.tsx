@@ -4,7 +4,7 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 
 import { DatePicker } from "@/components/common/date-picker";
-import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,11 +63,10 @@ export function TripFilters({ history }: { history: History }) {
   const km = (key: "minKm" | "maxKm", label: string) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`trip-filter-${key}`}>{label}</Label>
-      <NumberInput
+      <DistanceInput
         id={`trip-filter-${key}`}
         value={draft[key]}
-        onChange={(value) => field(key).onChange(value.replace(/,/g, ""))}
-        suffix="km"
+        onChange={(value) => field(key).onChange(value)}
         decimals={1}
         placeholder="0"
       />

@@ -119,7 +119,7 @@ export const expenseFieldsSchema = z.object({
     .preprocess(blankToNull, z.enum(PaymentMethod, { error: "Choose a payment method" }).nullable())
     .optional(),
   vendor: optionalText(120),
-  odometerKm: optionalInt(0, ODOMETER_MAX_KM, "Enter the odometer reading in km"),
+  odometerKm: optionalInt(0, ODOMETER_MAX_KM, "Enter the odometer reading, e.g. 8450"),
   description: optionalText(500),
   notes: optionalText(1000),
   // Finance: required for Finance categories, and they must add up to the amount.

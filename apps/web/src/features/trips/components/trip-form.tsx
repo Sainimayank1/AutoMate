@@ -15,8 +15,8 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,13 @@ import { useTripCategories } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceLabel,
+  distanceValue,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const METHODS = [
   { value: "ODOMETER" as const, label: "Odometer" },
@@ -210,7 +216,7 @@ function TripFields({
       name={name}
       label={label}
       description={description}
-      render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+      render={(field) => <DistanceInput {...field} placeholder="0" />}
     />
   );
 
@@ -345,9 +351,7 @@ function TripFields({
                 name="distanceKm"
                 label="Distance"
                 description="Entered distance, not from odometer readings"
-                render={(field) => (
-                  <NumberInput {...field} suffix="km" decimals={1} placeholder="0" />
-                )}
+                render={(field) => <DistanceInput {...field} decimals={1} placeholder="0" />}
               />
             </div>
           )}
@@ -359,7 +363,7 @@ function TripFields({
           {unusual && (
             <p className="flex items-center gap-1.5 text-sm text-warning" role="status">
               <CircleAlert className="size-4 shrink-0" aria-hidden />
-              That&apos;s more than {formatNumber(TRIP_DAY_KM_NOTICE)} km in a day. Check the{" "}
+              That&apos;s more than {formatDistance(TRIP_DAY_KM_NOTICE)} in a day. Check the{" "}
               {odometer ? "readings" : "distance"}.
             </p>
           )}
@@ -403,7 +407,8 @@ function TripFields({
           </SummaryRow>
           {odometer && values.startKm && values.endKm && (
             <SummaryRow label="Odometer">
-              {values.startKm} → {values.endKm} km
+              {formatNumber(distanceValue(values.startKm, 0))} →{" "}
+              {formatNumber(distanceValue(values.endKm, 0))} {distanceLabel()}
             </SummaryRow>
           )}
         </dl>

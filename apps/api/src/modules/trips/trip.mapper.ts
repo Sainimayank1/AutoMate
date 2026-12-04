@@ -6,6 +6,7 @@ import {
   tripDurationMinutes,
 } from "@automate/shared";
 
+import { decimalText } from "@/common/decimal";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const TRIP_INCLUDE = {
@@ -128,8 +129,8 @@ export function planEstimates(row: TripRow) {
     value?.toFixed(digits) ?? null;
   return {
     plannedDistanceKm: text(row.plannedDistanceKm, 1),
-    estMileage: text(row.estMileage),
-    estFuelPrice: text(row.estFuelPrice),
+    estMileage: row.estMileage && decimalText(row.estMileage, 2),
+    estFuelPrice: row.estFuelPrice && decimalText(row.estFuelPrice, 2),
     estToll: text(row.estToll),
     estParking: text(row.estParking),
     estAccommodation: text(row.estAccommodation),

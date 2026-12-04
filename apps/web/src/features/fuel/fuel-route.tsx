@@ -13,16 +13,20 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FuelHistory } from "@/features/fuel/components/fuel-history";
 import { MileageChart } from "@/features/fuel/components/mileage-chart";
-import { efficiencyUnit } from "@/features/fuel/constants";
 import { useFuelSummary } from "@/features/fuel/hooks/use-fuel";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import {
+  distanceLabel,
+  efficiencyLabel,
+  formatCostPerDistance,
   formatCurrency,
   formatDate,
   formatEfficiency,
   formatNumber,
+  formatPricePerVolume,
   formatVolume,
+  volumeLabel,
 } from "@/utils/format";
 
 const addFuel = (
@@ -148,19 +152,18 @@ const IST_MONTH = new Intl.DateTimeFormat("en-IN", {
 /** Stitch's six instruments; phones keep four (2 × 2), as in "Fuel — Mobile". */
 function FuelStats({ summary, loading }: { summary?: FuelSummary; loading?: boolean }) {
   const unit = summary ? FUEL_UNIT[summary.fuelType] : "L";
-  const efficiency = summary ? efficiencyUnit(summary.fuelType) : "km/L";
   const fills = summary?.thisMonth.fillCount ?? 0;
   const stats: { label: string; value: string; hint: string; phone?: false }[] = [
     {
       label: "Avg. mileage",
-      value: formatEfficiency(summary?.averageMileage, efficiency),
+      value: formatEfficiency(summary?.averageMileage, unit),
       hint: summary?.mileageSequences
         ? `From ${formatNumber(summary.mileageSequences)} full-tank ${summary.mileageSequences === 1 ? "sequence" : "sequences"}`
         : "Needs 2 full-tank fills",
     },
     {
       label: "Last mileage",
-      value: formatEfficiency(summary?.lastMileage?.mileage, efficiency),
+      value: formatEfficiency(summary?.lastMileage?.mileage, unit),
       hint: summary?.lastMileage
         ? formatDate(summary.lastMileage.date)
         : "No full-tank sequence yet",
@@ -177,14 +180,14 @@ function FuelStats({ summary, loading }: { summary?: FuelSummary; loading?: bool
       phone: false,
     },
     {
-      label: `Avg. price / ${unit}`,
-      value: formatCurrency(summary?.averagePrice),
+      label: `Avg. price / ${volumeLabel(unit)}`,
+      value: formatPricePerVolume(summary?.averagePrice, unit),
       hint: "All fill-ups",
       phone: false,
     },
     {
-      label: "Fuel cost / km",
-      value: formatCurrency(summary?.costPerKm),
+      label: `Fuel cost / ${distanceLabel()}`,
+      value: formatCostPerDistance(summary?.costPerKm),
       hint: "Over measured full tanks",
     },
   ];
@@ -206,22 +209,22 @@ function FuelStats({ summary, loading }: { summary?: FuelSummary; loading?: bool
 }
 
 function MileageTrend({ summary }: { summary: FuelSummary }) {
-  const efficiency = efficiencyUnit(summary.fuelType);
+  const unit = FUEL_UNIT[summary.fuelType];
   return (
     <section className="flex flex-col gap-4 rounded-xl border bg-card p-5 lg:col-span-8">
       <SectionHeader
-        title={`Mileage trend (${efficiency})`}
+        title={`Mileage trend (${efficiencyLabel(unit)})`}
         description="Partial fill-ups roll into the next full tank"
         actions={
           summary.averageMileage && (
             <span className="font-mono text-sm text-muted-foreground tabular-nums">
-              {formatEfficiency(summary.averageMileage, efficiency)} avg
+              {formatEfficiency(summary.averageMileage, unit)} avg
             </span>
           )
         }
       />
       {summary.trend.length >= 2 ? (
-        <MileageChart points={summary.trend} unit={efficiency} />
+        <MileageChart points={summary.trend} unit={unit} />
       ) : (
         <p className="flex h-48 items-center justify-center rounded-lg border border-dashed px-6 text-center text-sm text-muted-foreground">
           The trend appears after three full-tank fills: each pair gives one mileage figure.
@@ -232,7 +235,7 @@ function MileageTrend({ summary }: { summary: FuelSummary }) {
 }
 
 function Benchmarks({ summary }: { summary: FuelSummary }) {
-  const efficiency = efficiencyUnit(summary.fuelType);
+  const unit = FUEL_UNIT[summary.fuelType];
   const rows = [
     { label: "Best mileage", point: summary.bestMileage, tone: "text-success" },
     { label: "Lowest mileage", point: summary.worstMileage, tone: "text-warning" },
@@ -254,7 +257,7 @@ function Benchmarks({ summary }: { summary: FuelSummary }) {
                 </p>
               </div>
               <span className={`font-heading text-lg font-medium tabular-nums ${tone}`}>
-                {formatEfficiency(point?.mileage, efficiency)}
+                {formatEfficiency(point?.mileage, unit)}
               </span>
             </div>
           ))}

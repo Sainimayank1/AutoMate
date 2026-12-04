@@ -9,7 +9,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { formatDate, formatEfficiency, formatNumber } from "@/utils/format";
+import { efficiencyValue, formatDate, formatEfficiency, formatNumber } from "@/utils/format";
 
 const config = { mileage: { label: "Mileage", color: "var(--chart-1)" } } satisfies ChartConfig;
 
@@ -24,6 +24,7 @@ export function MileageChart({
   averageLabel = "Avg",
 }: {
   points: MileagePoint[];
+  /** The fuel unit ("L", "kg", "kWh"); the chart shows the account's economy unit. */
   unit: string;
   /** A dashed reference line (the API's average), labelled "Avg 16.8 km/L". */
   average?: string | null;
@@ -31,8 +32,12 @@ export function MileageChart({
 }) {
   // React ids contain characters that break `url(#…)`.
   const fillId = `mileage-fill-${useId().replace(/[^\w-]/g, "")}`;
-  // Numbers for plotting only; labels format the API's strings.
-  const data = points.map((point) => ({ date: point.date, mileage: Number(point.mileage) }));
+  // Numbers in the account's unit for plotting only; labels format the API's strings.
+  const data = points.map((point) => ({
+    date: point.date,
+    mileage: efficiencyValue(point.mileage, unit),
+    stored: point.mileage,
+  }));
   const first = points[0];
   const last = points.at(-1);
 
@@ -77,9 +82,9 @@ export function MileageChart({
               labelFormatter={(_, payload) =>
                 formatDate((payload[0]?.payload as { date?: string } | undefined)?.date)
               }
-              formatter={(value) => (
+              formatter={(_value, _name, item) => (
                 <span className="font-mono tabular-nums">
-                  {formatEfficiency(value as number, unit)}
+                  {formatEfficiency((item.payload as { stored: string }).stored, unit)}
                 </span>
               )}
             />
@@ -87,7 +92,7 @@ export function MileageChart({
         />
         {average && (
           <ReferenceLine
-            y={Number(average)}
+            y={efficiencyValue(average, unit) ?? undefined}
             stroke="var(--muted-foreground)"
             strokeDasharray="4 4"
             label={{

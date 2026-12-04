@@ -10,6 +10,7 @@ import {
   type SpendingOverview,
 } from "@automate/shared";
 
+import { decimalText } from "@/common/decimal";
 import { Prisma } from "@/generated/prisma/client";
 import type { FuelInWindow } from "@/modules/fuel/fuel.calculations";
 
@@ -84,7 +85,7 @@ export function fuelOverview(fuel: FuelInWindow, netSpend: Prisma.Decimal): Fuel
     latestMileage: fuel.latest,
     quantity: fuel.quantity.toFixed(2),
     spend: netSpend.toFixed(2),
-    averagePrice: fuel.quantity.isZero() ? null : fuel.spend.div(fuel.quantity).toFixed(2),
+    averagePrice: fuel.quantity.isZero() ? null : decimalText(fuel.spend.div(fuel.quantity), 2, 4),
     costPerKm: fuel.costPerKm?.toFixed(2) ?? null,
     trend: fuel.trend,
   };

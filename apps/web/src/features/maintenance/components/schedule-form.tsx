@@ -16,6 +16,7 @@ import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ import { useComponents } from "@/features/maintenance/hooks/use-maintenance";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDate, formatDistance, formatNumber } from "@/utils/format";
+import { distanceValue, formatDate, formatDistance, formatNumber } from "@/utils/format";
 
 import {
   type ScheduleFormOutput,
@@ -189,16 +190,16 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
       control={control}
       name={name}
       label={label}
-      render={(field) => <NumberInput {...field} suffix="km" placeholder={placeholder} />}
+      render={(field) => <DistanceInput {...field} placeholder={placeholder} />}
     />
   );
 
   const interval = [
-    values.intervalKm && `${formatNumber(Number(values.intervalKm.replace(/,/g, "")))} km`,
+    values.intervalKm && formatDistance(values.intervalKm),
     values.intervalMonths && `${values.intervalMonths} months`,
   ].filter(Boolean);
   const due = [
-    values.dueKm && `at ${formatNumber(Number(values.dueKm.replace(/,/g, "")))} km`,
+    values.dueKm && `at ${formatDistance(values.dueKm)}`,
     values.dueDate && `on ${formatDate(values.dueDate)}`,
   ].filter(Boolean);
   const preview = repeats
@@ -212,7 +213,7 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
     repeats && (values.lastDoneDate || values.lastDoneKm)
       ? [
           values.lastDoneDate && formatDate(values.lastDoneDate),
-          values.lastDoneKm && `${values.lastDoneKm} km`,
+          values.lastDoneKm && formatDistance(values.lastDoneKm),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -350,7 +351,11 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
                 </span>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {dateField("lastDoneDate", "Date", true)}
-                  {kmField("lastDoneKm", "Odometer", formatNumber(vehicle.odometerKm))}
+                  {kmField(
+                    "lastDoneKm",
+                    "Odometer",
+                    formatNumber(distanceValue(vehicle.odometerKm, 0)),
+                  )}
                 </div>
                 <p className="text-sm text-muted-foreground">
                   Leave blank to count from today and {formatDistance(vehicle.odometerKm)}
@@ -411,7 +416,7 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
                 <NumberInput {...field} suffix="days" placeholder={String(lead.days)} />
               )}
             />
-            {kmField("leadKm", "and", formatNumber(lead.km))}
+            {kmField("leadKm", "and", formatNumber(distanceValue(lead.km, 0)))}
           </div>
           <p className="text-sm text-muted-foreground">
             It shows as due soon this early. Notifications arrive when the Notifications centre is
@@ -456,7 +461,7 @@ function ScheduleFields({ vehicle }: { vehicle: Vehicle }) {
           {repeats && <SummaryRow label="Counts from">{baseline}</SummaryRow>}
           <SummaryRow label="Reminders">
             {values.remindersEnabled
-              ? `${values.leadDays || lead.days} days or ${values.leadKm || formatNumber(lead.km)} km before`
+              ? `${values.leadDays || lead.days} days or ${formatDistance(values.leadKm || lead.km)} before`
               : "Off"}
           </SummaryRow>
         </dl>

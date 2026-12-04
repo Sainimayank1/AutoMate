@@ -54,13 +54,47 @@ export function formatVolume(quantity: NumericValue | null | undefined, unit = "
   return active().volume(quantity, unit);
 }
 
-/**
- * 15.5 km/L (or km/kg, km/kWh), from a stored km-per-unit value in the account's economy unit.
- * shortcut: takes the "km/<fuel unit>" label callers already have; pass the fuel unit once Fuel
- * shows the account's units (regional preferences phase 4).
- */
-export function formatEfficiency(value: NumericValue | null | undefined, unit = "km/L"): string {
-  return active().efficiency(value, unit.replace(/^km\//, ""));
+/** The fuel unit ("L", "kg", "kWh"), also from the API's "km/L" labels. */
+const fuelUnitOf = (unit: string) => unit.replace(/^km\//, "");
+
+/** 15.5 km/L, 36.5 MPG (US) or 6.5 L/100 km (km/kg, mi/kWh…): stored km per fuel unit. */
+export function formatEfficiency(value: NumericValue | null | undefined, unit = "L"): string {
+  return active().efficiency(value, fuelUnitOf(unit));
+}
+
+/** "km" or "mi" */
+export const distanceLabel = () => active().distanceLabel;
+
+/** "km" or "mile", for prose: "cost per mile", "a mile". */
+export const distanceName = () => (active().distanceLabel === "mi" ? "mile" : "km");
+
+/** "L", "US gal" or "imp gal" for litres; kg and kWh as they are */
+export const volumeLabel = (unit = "L") => active().volumeLabel(fuelUnitOf(unit));
+
+/** "km/L", "MPG (US)", "L/100 km"; "km/kg", "mi/kWh" for other fuels */
+export const efficiencyLabel = (unit = "L") => active().efficiencyLabel(fuelUnitOf(unit));
+
+/** Economy reads as fuel per distance (L/100 km), where lower is better. */
+export const efficiencyIsConsumption = () => active().consumption;
+
+const toNumber = (value: string | null) => (value === null ? null : Number(value));
+
+/** Chart values: a stored km value as a number in the account's distance unit. */
+export const distanceValue = (km: NumericValue | null | undefined, places = 1) =>
+  toNumber(active().distanceValue(km, places));
+
+/** Chart values: stored km per fuel unit as a number in the account's economy unit. */
+export const efficiencyValue = (value: NumericValue | null | undefined, unit = "L") =>
+  toNumber(active().efficiencyValue(value, fuelUnitOf(unit), 2));
+
+/** ₹6.50: what one km (or mile) costs, from a stored cost per km. */
+export function formatCostPerDistance(costPerKm: NumericValue | null | undefined): string {
+  return active().costPerDistance(costPerKm);
+}
+
+/** ₹104.32: a stored price per litre as the price of the account's volume unit (kg, kWh as is). */
+export function formatPricePerVolume(price: NumericValue | null | undefined, unit = "L"): string {
+  return active().pricePerVolume(price, fuelUnitOf(unit));
 }
 
 /** 27/11/2026: a "YYYY-MM-DD" day as it is, an instant as its day in the account's time zone */

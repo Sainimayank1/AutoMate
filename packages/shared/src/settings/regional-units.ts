@@ -43,8 +43,13 @@ function decimal(n: bigint, places: number): string {
   return n < 0n && /[1-9]/.test(text) ? `-${text}` : text;
 }
 
-/** a × b ÷ c to `places` decimals; null when one isn't a number or c is 0. */
-function mulDiv(a: NumericValue, b: NumericValue, c: NumericValue, places: number): string | null {
+/** a × b ÷ c to `places` decimals, exactly; null when one isn't a number or c is 0. */
+export function exactMulDiv(
+  a: NumericValue,
+  b: NumericValue,
+  c: NumericValue,
+  places: number,
+): string | null {
   const [x, y, z] = [scaled(a), scaled(b), scaled(c)];
   if (!x || !y || !z || z.n === 0n) return null;
   return decimal(
@@ -62,20 +67,20 @@ const litresPer = (unit: VolumeUnit) =>
 const kmPer = (unit: DistanceUnit) => (unit === DistanceUnit.MI ? KM_PER_MILE : "1");
 
 export const distanceFromKm = (km: NumericValue, unit: DistanceUnit, places: number) =>
-  mulDiv(km, 1, kmPer(unit), places);
+  exactMulDiv(km, 1, kmPer(unit), places);
 export const distanceToKm = (value: NumericValue, unit: DistanceUnit, places: number) =>
-  mulDiv(value, kmPer(unit), 1, places);
+  exactMulDiv(value, kmPer(unit), 1, places);
 
 export const volumeFromLitres = (litres: NumericValue, unit: VolumeUnit, places: number) =>
-  mulDiv(litres, 1, litresPer(unit), places);
+  exactMulDiv(litres, 1, litresPer(unit), places);
 export const volumeToLitres = (value: NumericValue, unit: VolumeUnit, places: number) =>
-  mulDiv(value, litresPer(unit), 1, places);
+  exactMulDiv(value, litresPer(unit), 1, places);
 
 /** A gallon costs as much as the litres in it. */
 export const priceFromPerLitre = (price: NumericValue, unit: VolumeUnit, places: number) =>
-  mulDiv(price, litresPer(unit), 1, places);
+  exactMulDiv(price, litresPer(unit), 1, places);
 export const priceToPerLitre = (price: NumericValue, unit: VolumeUnit, places: number) =>
-  mulDiv(price, 1, litresPer(unit), places);
+  exactMulDiv(price, 1, litresPer(unit), places);
 
 const isPositive = (value: NumericValue) => {
   const parsed = scaled(value);
@@ -91,13 +96,13 @@ export function efficiencyFromKmPerLitre(
   if (!isPositive(kmPerLitre)) return null;
   switch (unit) {
     case EfficiencyUnit.MPG_US:
-      return mulDiv(kmPerLitre, LITRES_PER_US_GALLON, KM_PER_MILE, places);
+      return exactMulDiv(kmPerLitre, LITRES_PER_US_GALLON, KM_PER_MILE, places);
     case EfficiencyUnit.MPG_UK:
-      return mulDiv(kmPerLitre, LITRES_PER_IMPERIAL_GALLON, KM_PER_MILE, places);
+      return exactMulDiv(kmPerLitre, LITRES_PER_IMPERIAL_GALLON, KM_PER_MILE, places);
     case EfficiencyUnit.L_PER_100KM:
-      return mulDiv(100, 1, kmPerLitre, places);
+      return exactMulDiv(100, 1, kmPerLitre, places);
     default:
-      return mulDiv(kmPerLitre, 1, 1, places);
+      return exactMulDiv(kmPerLitre, 1, 1, places);
   }
 }
 
@@ -110,15 +115,19 @@ export function efficiencyToKmPerLitre(
   if (!isPositive(value)) return null;
   switch (unit) {
     case EfficiencyUnit.MPG_US:
-      return mulDiv(value, KM_PER_MILE, LITRES_PER_US_GALLON, places);
+      return exactMulDiv(value, KM_PER_MILE, LITRES_PER_US_GALLON, places);
     case EfficiencyUnit.MPG_UK:
-      return mulDiv(value, KM_PER_MILE, LITRES_PER_IMPERIAL_GALLON, places);
+      return exactMulDiv(value, KM_PER_MILE, LITRES_PER_IMPERIAL_GALLON, places);
     case EfficiencyUnit.L_PER_100KM:
-      return mulDiv(100, 1, value, places);
+      return exactMulDiv(100, 1, value, places);
     default:
-      return mulDiv(value, 1, 1, places);
+      return exactMulDiv(value, 1, 1, places);
   }
 }
+
+/** Money per km as money per chosen distance unit (a mile costs 1.609344 km). */
+export const perDistanceFromPerKm = (perKm: NumericValue, unit: DistanceUnit, places: number) =>
+  exactMulDiv(perKm, kmPer(unit), 1, places);
 
 /** For kg and kWh: distance per unit in the chosen distance unit, or units per 100 of it. */
 export function perUnitFromKm(
@@ -129,6 +138,19 @@ export function perUnitFromKm(
 ): string | null {
   if (!isPositive(kmPerUnit)) return null;
   return consumption
-    ? mulDiv(100, kmPer(distance), kmPerUnit, places)
-    : mulDiv(kmPerUnit, 1, kmPer(distance), places);
+    ? exactMulDiv(100, kmPer(distance), kmPerUnit, places)
+    : exactMulDiv(kmPerUnit, 1, kmPer(distance), places);
+}
+
+/** `perUnitFromKm` back to km per unit; null unless positive. */
+export function perUnitToKm(
+  value: NumericValue,
+  distance: DistanceUnit,
+  consumption: boolean,
+  places: number,
+): string | null {
+  if (!isPositive(value)) return null;
+  return consumption
+    ? exactMulDiv(100, kmPer(distance), value, places)
+    : exactMulDiv(value, kmPer(distance), 1, places);
 }

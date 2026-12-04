@@ -160,7 +160,7 @@ describe("summarize", () => {
     // (2000 + 1100) / 500 km; the baseline's 4000 isn't fuel used in a measured sequence.
     expect(summary.costPerKm).toBe("6.20");
     expect(summary.totalSpend).toBe("7100.00");
-    expect(summary.averagePrice).toBe("101.43"); // 7100 / 70 L
+    expect(summary.averagePrice).toBe("101.4286"); // 7100 / 70 L, to 4 decimals
     expect(summary.trend.map((point) => point.mileage)).toEqual(["15.00", "20.00"]);
   });
 

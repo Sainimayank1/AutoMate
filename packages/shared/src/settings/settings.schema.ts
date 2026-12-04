@@ -120,10 +120,10 @@ export const updatePreferencesSchema = z.object({
         .max(5, "Choose up to 5 reminders"),
       serviceLeadDays: wholeDays(365),
       serviceLeadKm: z.coerce
-        .number({ error: "Enter a distance in km" })
-        .int("Use whole km")
-        .min(0, "Use 0 to 50,000 km")
-        .max(50_000, "Use 0 to 50,000 km"),
+        .number({ error: "Enter a distance, e.g. 1000" })
+        .int("Enter a distance, e.g. 1000")
+        .min(0, "Enter a distance, e.g. 1000")
+        .max(50_000, "Enter a shorter distance"),
       paymentDays: wholeDays(60),
     })
     .partial()

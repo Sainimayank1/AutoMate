@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { efficiencyUnit, MILEAGE_STATUS_TEXT } from "@/features/fuel/constants";
+import { MILEAGE_STATUS_TEXT } from "@/features/fuel/constants";
 import { useDeleteFuelEntry, useFuelEntries } from "@/features/fuel/hooks/use-fuel";
 import { FUEL_TYPE_LABELS } from "@/features/garage/constants";
 import {
@@ -59,7 +59,7 @@ function MileageCell({ entry, compact }: { entry: FuelEntry; compact?: boolean }
   if (entry.mileageStatus === MileageStatus.CALCULATED) {
     return (
       <span className={cn("font-mono tabular-nums", compact && "text-xs text-muted-foreground")}>
-        {formatEfficiency(entry.mileage, efficiencyUnit(entry.fuelType))}
+        {formatEfficiency(entry.mileage, FUEL_UNIT[entry.fuelType])}
       </span>
     );
   }

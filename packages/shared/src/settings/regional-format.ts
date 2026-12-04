@@ -8,8 +8,11 @@ import {
 import {
   distanceFromKm,
   efficiencyFromKmPerLitre,
+  exactMulDiv,
   type NumericValue,
+  perDistanceFromPerKm,
   perUnitFromKm,
+  priceFromPerLitre,
   volumeFromLitres,
 } from "./regional-units.js";
 
@@ -67,6 +70,26 @@ export interface RegionalFormatter {
     value: NumericValue | null | undefined,
     digits?: { minFractionDigits?: number; maxFractionDigits?: number },
   ): string;
+  /** "km" or "mi". */
+  readonly distanceLabel: string;
+  /** "L", "US gal" or "imp gal" for litres; kg and kWh as they are. */
+  volumeLabel(fuelUnit?: string): string;
+  /** "km/L", "MPG (US)", "L/100 km"; "km/kg", "mi/kWh", "kWh/100 mi" for other fuels. */
+  efficiencyLabel(fuelUnit?: string): string;
+  /** Economy reads as fuel per distance (L/100 km): lower is better. */
+  readonly consumption: boolean;
+  /** A stored km value in the account's unit as a plain decimal string, for charts; null if invalid. */
+  distanceValue(km: NumericValue | null | undefined, places?: number): string | null;
+  /** Stored km per fuel unit in the account's economy unit as a plain decimal string. */
+  efficiencyValue(
+    kmPerUnit: NumericValue | null | undefined,
+    fuelUnit?: string,
+    places?: number,
+  ): string | null;
+  /** ₹6.50: money per km as money per the account's distance unit. */
+  costPerDistance(costPerKm: NumericValue | null | undefined): string;
+  /** ₹104.32: a price per litre as a price per the account's volume unit (kg, kWh as they are). */
+  pricePerVolume(pricePerUnit: NumericValue | null | undefined, fuelUnit?: string): string;
   /** A stored km value: 12,500 km, or 7,767.1 mi. */
   distance(km: NumericValue | null | undefined, digits?: { maxFractionDigits?: number }): string;
   /** A stored quantity in its fuel's unit: litres follow the account (35.42 L, 9.36 US gal); kg and kWh don't. */
@@ -160,6 +183,31 @@ export function createRegionalFormatter(regional: RegionalPreferences): Regional
         ? `${year}-${month}-${day}`
         : `${day}/${month}/${year}`;
 
+  const distanceLabel = DISTANCE_LABEL[distanceUnit];
+  const consumption = efficiencyUnit === EfficiencyUnit.L_PER_100KM;
+  const volumeLabel = (fuelUnit = "L") => (fuelUnit === "L" ? VOLUME_LABEL[volumeUnit] : fuelUnit);
+  const efficiencyLabel = (fuelUnit = "L") =>
+    fuelUnit === "L"
+      ? EFFICIENCY_LABEL[efficiencyUnit]
+      : consumption
+        ? `${fuelUnit}/100 ${distanceLabel}`
+        : `${distanceLabel}/${fuelUnit}`;
+  const efficiencyValue = (
+    kmPerUnit: NumericValue | null | undefined,
+    fuelUnit = "L",
+    places = 1,
+  ): string | null => {
+    if (!isFinite(kmPerUnit)) return null;
+    if (fuelUnit === "L") {
+      return efficiencyUnit === EfficiencyUnit.KM_PER_L
+        ? exactMulDiv(kmPerUnit, 1, 1, places)
+        : efficiencyFromKmPerLitre(kmPerUnit, efficiencyUnit, places);
+    }
+    return !consumption && distanceUnit === DistanceUnit.KM
+      ? exactMulDiv(kmPerUnit, 1, 1, places)
+      : perUnitFromKm(kmPerUnit, distanceUnit, consumption, places);
+  };
+
   return {
     regional,
     separators: separatorsOf(locale),
@@ -185,26 +233,28 @@ export function createRegionalFormatter(regional: RegionalPreferences): Regional
       return withUnit(formatWith(numberFormat(0, 2), value), VOLUME_LABEL[volumeUnit]);
     },
     efficiency(kmPerUnit, fuelUnit = "L") {
-      if (!isFinite(kmPerUnit)) return EMPTY_VALUE;
-      const oneDecimal = numberFormat(1, 1);
-      if (fuelUnit === "L") {
-        const value =
-          efficiencyUnit === EfficiencyUnit.KM_PER_L
-            ? kmPerUnit
-            : efficiencyFromKmPerLitre(kmPerUnit, efficiencyUnit, 1);
-        return withUnit(formatWith(oneDecimal, value), EFFICIENCY_LABEL[efficiencyUnit]);
-      }
-      const distance = DISTANCE_LABEL[distanceUnit];
-      const consumption = efficiencyUnit === EfficiencyUnit.L_PER_100KM;
-      const value =
-        !consumption && distanceUnit === DistanceUnit.KM
-          ? kmPerUnit
-          : perUnitFromKm(kmPerUnit, distanceUnit, consumption, 1);
       return withUnit(
-        formatWith(oneDecimal, value),
-        consumption ? `${fuelUnit}/100 ${distance}` : `${distance}/${fuelUnit}`,
+        formatWith(numberFormat(1, 1), efficiencyValue(kmPerUnit, fuelUnit, 1)),
+        efficiencyLabel(fuelUnit),
       );
     },
+    distanceLabel,
+    volumeLabel,
+    efficiencyLabel,
+    consumption,
+    distanceValue: (km, places = 1) =>
+      isFinite(km) ? distanceFromKm(km, distanceUnit, places) : null,
+    efficiencyValue,
+    costPerDistance: (costPerKm) =>
+      formatWith(
+        money,
+        isFinite(costPerKm) ? perDistanceFromPerKm(costPerKm, distanceUnit, 2) : null,
+      ) ?? EMPTY_VALUE,
+    pricePerVolume: (price, fuelUnit = "L") =>
+      formatWith(
+        money,
+        isFinite(price) && fuelUnit === "L" ? priceFromPerLitre(price, volumeUnit, 2) : price,
+      ) ?? EMPTY_VALUE,
     date(value) {
       if (value === null || value === undefined || value === "") return EMPTY_VALUE;
       if (typeof value === "string" && DATE_ONLY.test(value)) {

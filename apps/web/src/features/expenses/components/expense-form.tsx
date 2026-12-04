@@ -25,6 +25,7 @@ import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Button } from "@/components/ui/button";
@@ -590,7 +591,7 @@ function DetailsSection() {
           name="odometerKm"
           label="Odometer"
           optional
-          render={(field) => <NumberInput {...field} suffix="km" placeholder="8,450" />}
+          render={(field) => <DistanceInput {...field} placeholder="8,450" />}
         />
       )}
       <FormField

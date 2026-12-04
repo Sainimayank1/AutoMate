@@ -1,5 +1,6 @@
 import type { FuelEntry } from "@automate/shared";
 
+import { decimalText } from "@/common/decimal";
 import type { FuelEntry as FuelEntryRow } from "@/generated/prisma/client";
 
 import type { FillMileage } from "./fuel.calculations";
@@ -16,7 +17,7 @@ export function toFuelEntry(
     odometerKm: row.odometerKm,
     fuelType: row.fuelType,
     quantity: row.quantity.toFixed(3),
-    pricePerUnit: row.pricePerUnit.toFixed(3),
+    pricePerUnit: decimalText(row.pricePerUnit, 3),
     totalAmount: row.totalAmount.toFixed(2),
     isFullTank: row.isFullTank,
     missedPrevious: row.missedPrevious,

@@ -7,8 +7,8 @@ import { useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -186,13 +186,13 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
               control={control}
               name="startKm"
               label="Starting odometer"
-              render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+              render={(field) => <DistanceInput {...field} placeholder="0" />}
             />
             <FormField
               control={control}
               name="endKm"
               label="Ending odometer"
-              render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+              render={(field) => <DistanceInput {...field} placeholder="0" />}
             />
           </>
         )}
@@ -201,7 +201,7 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
             control={control}
             name="distanceKm"
             label="Distance"
-            render={(field) => <NumberInput {...field} suffix="km" decimals={1} placeholder="0" />}
+            render={(field) => <DistanceInput {...field} decimals={1} placeholder="0" />}
           />
         )}
       </div>

@@ -147,7 +147,7 @@ export class FuelService {
       }
       const amounts = {
         quantity: input.quantity ?? current.quantity.toFixed(3),
-        pricePerUnit: input.pricePerUnit ?? current.pricePerUnit.toFixed(3),
+        pricePerUnit: input.pricePerUnit ?? current.pricePerUnit.toFixed(6),
         totalAmount: input.totalAmount ?? current.totalAmount.toFixed(2),
       };
       if (!isFuelTotalPlausible(amounts.totalAmount, amounts.quantity, amounts.pricePerUnit)) {

@@ -92,6 +92,30 @@ describe("other accounts", () => {
     expect(europe.separators).toEqual({ group: ".", decimal: ",", groupStyle: "thousand" });
   });
 
+  it("labels, chart values and money per distance or volume in the account's units", () => {
+    expect([india.distanceLabel, india.volumeLabel(), india.efficiencyLabel()]).toEqual([
+      "km",
+      "L",
+      "km/L",
+    ]);
+    expect([usa.distanceLabel, usa.volumeLabel(), usa.efficiencyLabel()]).toEqual([
+      "mi",
+      "US gal",
+      "MPG (US)",
+    ]);
+    expect([usa.volumeLabel("kWh"), usa.efficiencyLabel("kWh")]).toEqual(["kWh", "mi/kWh"]);
+    expect(india.distanceValue("1268.54")).toBe("1268.5");
+    expect(usa.distanceValue(100, 0)).toBe("62");
+    expect(india.efficiencyValue("15.55")).toBe("15.6");
+    expect(usa.efficiencyValue("12.1", "L", 2)).toBe("28.46");
+    expect(india.costPerDistance("6.5")).toBe("₹6.50");
+    expect(usa.costPerDistance("0.25")).toBe("$0.40");
+    expect(india.pricePerVolume("104.320")).toBe("₹104.32");
+    expect(usa.pricePerVolume("0.913771")).toBe("$3.46");
+    expect(usa.pricePerVolume("18.5", "kWh")).toBe("$18.50");
+    expect([india.consumption, usa.consumption]).toEqual([false, false]);
+  });
+
   it("shows a dash for what's missing or invalid", () => {
     for (const formatter of [india, usa]) {
       expect(formatter.currency(null)).toBe(EMPTY_VALUE);
@@ -102,6 +126,8 @@ describe("other accounts", () => {
       expect(formatter.date("not a date")).toBe(EMPTY_VALUE);
       expect(formatter.dateTime("")).toBe(EMPTY_VALUE);
       expect(formatter.day("2026-13-01")).toBe(EMPTY_VALUE);
+      expect(formatter.costPerDistance(null)).toBe(EMPTY_VALUE);
+      expect(formatter.distanceValue("abc")).toBeNull();
     }
   });
 });

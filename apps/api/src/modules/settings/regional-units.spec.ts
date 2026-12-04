@@ -4,7 +4,9 @@ import {
   efficiencyFromKmPerLitre,
   efficiencyToKmPerLitre,
   EfficiencyUnit,
+  perDistanceFromPerKm,
   perUnitFromKm,
+  perUnitToKm,
   priceFromPerLitre,
   priceToPerLitre,
   volumeFromLitres,
@@ -51,6 +53,14 @@ describe("unit conversions", () => {
     expect(perUnitFromKm(5, "KM", true, 1)).toBe("20.0");
     expect(perUnitFromKm(5, "MI", true, 1)).toBe("32.2");
     expect(perUnitFromKm(5, "MI", false, 1)).toBe("3.1");
+    expect(perUnitToKm("20", "KM", true, 1)).toBe("5.0");
+    expect(perUnitToKm("32.19", "MI", true, 2)).toBe("5.00");
+    expect(perUnitToKm("3.1", "MI", false, 2)).toBe("4.99");
+  });
+
+  it("gives money per mile from money per km", () => {
+    expect(perDistanceFromPerKm("6.50", "MI", 2)).toBe("10.46");
+    expect(perDistanceFromPerKm("6.50", "KM", 2)).toBe("6.50");
   });
 
   it("rounds once, half away from zero, and never shows -0", () => {

@@ -12,6 +12,7 @@ import {
 } from "../common/fields.js";
 import { PaymentMethod } from "../common/payment-method.js";
 import { fromPaise, toPaise } from "../expenses/expense.schema.js";
+import { exactMulDiv } from "../settings/regional-units.js";
 import { checkItinerary } from "./itinerary.js";
 import { checkPeriodQuery, type PeriodWindow, periodQueryFields } from "../common/periods.js";
 import { type FuelType, ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
@@ -86,7 +87,7 @@ export const tripFieldsSchema = z.object({
   startKm: odometer("Enter the starting odometer"),
   endKm: odometer("Enter the ending odometer"),
   /** Entered distance (method DISTANCE); computed from the readings otherwise. */
-  distanceKm: optionalDecimal(5, 1, "Enter the distance in km"),
+  distanceKm: optionalDecimal(5, 1, "Enter the distance, e.g. 120.5"),
   origin: optionalText(120),
   destination: optionalText(120),
   originLat: latitude,
@@ -155,7 +156,7 @@ export function checkTrip(values: TripCheckInput, ctx: z.RefinementCtx) {
   }
   if (values.method === TripMethod.DISTANCE) {
     if (values.distanceKm == null || !/[1-9]/.test(values.distanceKm)) {
-      issue("distanceKm", "Enter the distance in km");
+      issue("distanceKm", "Enter the distance, e.g. 120.5");
     } else if (Number(values.distanceKm) > TRIP_DISTANCE_MAX_KM) {
       issue("distanceKm", "That's too far for one trip");
     }
@@ -226,7 +227,7 @@ export const TripSort = {
 } as const;
 export type TripSort = (typeof TripSort)[keyof typeof TripSort];
 
-const distanceFilter = optionalDecimal(5, 1, "Enter a distance in km, e.g. 100");
+const distanceFilter = optionalDecimal(5, 1, "Enter a distance, e.g. 100");
 
 /** History filters, applied on the server before paging (the list and its summary). */
 export const tripFilterFields = {
@@ -378,7 +379,7 @@ export const tripPlanFieldsSchema = z.object({
   startTime: time,
   /** DISTANCE: planned distance entered; ROUTE: measured on the provider's route. */
   method: z.enum(["DISTANCE", "ROUTE"]).optional(),
-  plannedDistanceKm: optionalDecimal(5, 1, "Enter the distance in km"),
+  plannedDistanceKm: optionalDecimal(5, 1, "Enter the distance, e.g. 120.5"),
   plannedDurationMinutes: optionalInt(0, 60 * 24 * 60, "Enter the duration in minutes"),
   origin: optionalText(120),
   destination: optionalText(120),
@@ -388,9 +389,12 @@ export const tripPlanFieldsSchema = z.object({
   destinationLng: longitude,
   stops: z.array(tripStopSchema).max(TRIP_STOPS_MAX, `Up to ${TRIP_STOPS_MAX} stops`).optional(),
   routeIndex: z.number().int().min(0).max(2).optional(),
-  /** Assumptions: the vehicle's mileage (km per L, kg or kWh) and fuel price per unit. */
-  estMileage: optionalDecimal(3, 2, "Enter the mileage, e.g. 18.5"),
-  estFuelPrice: optionalDecimal(5, 2, "Enter the price, e.g. 104.32"),
+  /**
+   * Assumptions: the vehicle's mileage (km per L, kg or kWh) and fuel price per unit, precise
+   * enough that MPG and prices per gallon convert without drifting.
+   */
+  estMileage: optionalDecimal(3, 4, "Enter the mileage, e.g. 18.5"),
+  estFuelPrice: optionalDecimal(5, 6, "Enter the price, e.g. 104.32"),
   estToll: estimate("Enter the toll estimate"),
   estParking: estimate("Enter the parking estimate"),
   estAccommodation: estimate("Enter the stay estimate"),
@@ -468,13 +472,13 @@ export function planBudget(plan: {
   total: string | null;
   perKm: string | null;
 } {
-  // Tenths of a km and hundredths of a km per unit, as integers.
+  // Tenths of a km, as an integer; fuel worked out exactly from the decimal strings.
   const tenths = plan.plannedDistanceKm ? Math.round(Number(plan.plannedDistanceKm) * 10) : null;
-  const mileage = plan.estMileage ? Math.round(Number(plan.estMileage) * 100) : null;
-  const fuel = tenths && mileage ? (tenths * 10) / mileage : null;
+  const usable = tenths && plan.estMileage && Number(plan.estMileage) > 0;
+  const fuel = usable ? exactMulDiv(plan.plannedDistanceKm!, 1, plan.estMileage!, 1) : null;
   const fuelCost =
-    tenths && mileage && plan.estFuelPrice
-      ? Math.round((tenths * toPaise(plan.estFuelPrice) * 10) / mileage)
+    usable && plan.estFuelPrice
+      ? toPaise(exactMulDiv(plan.plannedDistanceKm!, plan.estFuelPrice, plan.estMileage!, 2)!)
       : null;
   const parts = [plan.estToll, plan.estParking, plan.estAccommodation, plan.estOther]
     .filter((part): part is string => !!part)
@@ -482,7 +486,7 @@ export function planBudget(plan: {
   const known = fuelCost !== null || parts.length > 0;
   const total = (fuelCost ?? 0) + parts.reduce((sum, part) => sum + part, 0);
   return {
-    fuelQuantity: fuel === null ? null : fuel.toFixed(1),
+    fuelQuantity: fuel,
     fuelCost: fuelCost === null ? null : fromPaise(fuelCost),
     total: known ? fromPaise(total) : null,
     perKm: known && tenths ? fromPaise(Math.round((total * 10) / tenths)) : null,

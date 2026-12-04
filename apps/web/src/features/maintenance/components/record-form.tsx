@@ -26,6 +26,7 @@ import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,13 @@ import { RECORD_TYPE_LABELS, SCHEDULE_STATUS_META } from "@/features/maintenance
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceValue,
+  formatCurrency,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 import {
   type RecordFormOutput,
@@ -288,10 +295,9 @@ function RecordFields({
               label="Odometer"
               description={`Vehicle odometer: ${formatDistance(vehicle.odometerKm)}`}
               render={(field) => (
-                <NumberInput
+                <DistanceInput
                   {...field}
-                  suffix="km"
-                  placeholder={formatNumber(vehicle.odometerKm)}
+                  placeholder={formatNumber(distanceValue(vehicle.odometerKm, 0))}
                 />
               )}
             />
@@ -576,7 +582,7 @@ function RecordFields({
           <span className="text-sm text-muted-foreground tabular-nums">
             {[
               values.serviceDate && formatDate(values.serviceDate),
-              values.odometerKm && `${values.odometerKm} km`,
+              values.odometerKm && formatDistance(values.odometerKm),
             ]
               .filter(Boolean)
               .join(" · ") || "—"}

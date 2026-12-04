@@ -37,6 +37,9 @@ import { SpendChart } from "@/features/maintenance/components/spend-chart";
 import { useMaintenanceAnalytics } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import {
+  distanceLabel,
+  distanceName,
+  formatCostPerDistance,
   formatCurrency,
   formatDate,
   formatDateRange,
@@ -157,8 +160,8 @@ function Figures({ data, periodLabel }: { data: MaintenanceAnalytics; periodLabe
           hint={`Across ${formatNumber(totals.services)} visits`}
         />
         <StatCard
-          label="Cost per km"
-          value={totals.costPerKm ? formatCurrency(totals.costPerKm) : "—"}
+          label={`Cost per ${distanceName()}`}
+          value={formatCostPerDistance(totals.costPerKm)}
           hint={
             totals.distanceKm
               ? `Over ${formatDistance(totals.distanceKm)}`
@@ -363,7 +366,7 @@ function Comparison({ rows }: { rows: MaintenanceAnalytics["comparison"] }) {
               <TableHead>Vehicle</TableHead>
               <TableHead className="text-right">Spend</TableHead>
               <TableHead className="text-right">Services</TableHead>
-              <TableHead className="text-right">Cost per km</TableHead>
+              <TableHead className="text-right">Cost per {distanceName()}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -382,7 +385,7 @@ function Comparison({ rows }: { rows: MaintenanceAnalytics["comparison"] }) {
                   {formatNumber(row.services)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {row.costPerKm ? formatCurrency(row.costPerKm) : "—"}
+                  {formatCostPerDistance(row.costPerKm)}
                 </TableCell>
               </TableRow>
             ))}
@@ -394,7 +397,9 @@ function Comparison({ rows }: { rows: MaintenanceAnalytics["comparison"] }) {
               <span className="text-sm font-medium">{row.name}</span>
               <span className="text-xs text-muted-foreground tabular-nums">
                 {formatCurrency(row.spend)} · {formatNumber(row.services)} services ·{" "}
-                {row.costPerKm ? `${formatCurrency(row.costPerKm)}/km` : "no cost per km"}
+                {row.costPerKm
+                  ? `${formatCostPerDistance(row.costPerKm)}/${distanceLabel()}`
+                  : `no cost per ${distanceName()}`}
               </span>
             </li>
           ))}

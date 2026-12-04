@@ -60,7 +60,7 @@ export function toVehicle(row: VehicleRow, photo: VehiclePhoto | null = null): V
     transmission: row.transmission,
     engineCapacityCc: row.engineCapacityCc,
     engineConfiguration: row.engineConfiguration,
-    fuelTankCapacityL: row.fuelTankCapacityL,
+    fuelTankCapacityL: row.fuelTankCapacityL?.toNumber() ?? null,
     colour: row.colour,
     ownershipType: row.ownershipType,
     purchaseDate: toIsoDate(row.purchaseDate),

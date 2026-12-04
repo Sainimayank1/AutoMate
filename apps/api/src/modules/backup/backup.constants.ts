@@ -14,7 +14,7 @@ const issues: Schema = {
     properties: {
       section: { type: "string", enum: [...BACKUP_SECTIONS, "vehicle"] },
       index: { type: "integer" },
-      message: { type: "string", example: "Enter the odometer reading in km, e.g. 8450" },
+      message: { type: "string", example: "Enter the odometer reading, e.g. 8450" },
     },
   },
 };

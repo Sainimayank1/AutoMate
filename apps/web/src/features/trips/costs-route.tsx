@@ -29,7 +29,7 @@ import {
 } from "@/features/trips/constants";
 import { useAllTripCosts, useTripCostsSummary } from "@/features/trips/hooks/use-trips";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatCurrency, formatDate } from "@/utils/format";
+import { distanceName, formatCostPerDistance, formatCurrency, formatDate } from "@/utils/format";
 
 const ALL = "all";
 // A custom range lives on the overview; the Costs tab keeps to the named periods.
@@ -139,7 +139,8 @@ export function Component() {
               </p>
               <p className="text-sm text-muted-foreground">
                 Actual costs and linked fill-ups
-                {summary.data.perKm && ` · ${formatCurrency(summary.data.perKm)} per km`}
+                {summary.data.perKm &&
+                  ` · ${formatCostPerDistance(summary.data.perKm)} per ${distanceName()}`}
               </p>
             </div>
             {summary.data.byCategory.length > 0 && (

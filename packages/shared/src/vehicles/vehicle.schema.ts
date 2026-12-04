@@ -5,6 +5,7 @@ import {
   optionalCode,
   optionalDate,
   optionalDecimal,
+  optionalNumber,
   optionalInt,
   optionalText,
   requiredInt,
@@ -92,14 +93,15 @@ export const createVehicleSchema = z.object({
   transmission: z.enum(Transmission, { error: "Choose the transmission" }),
   engineCapacityCc: optionalInt(50, 10_000, "Enter the displacement in cc, e.g. 1462"),
   engineConfiguration: optionalText(60),
-  fuelTankCapacityL: optionalInt(1, 300, "Enter the tank capacity in litres, e.g. 45"),
+  /** Litres, to 0.1 L: a tank size in gallons converts without drifting. */
+  fuelTankCapacityL: optionalNumber(1, 300, 1, "Enter the tank capacity, e.g. 45"),
   colour: optionalText(40),
 
   // Step 3 · Ownership
   ownershipType: z.enum(OwnershipType, { error: "Choose how you own it" }),
   purchaseDate: optionalDate({ pastOnly: true }),
   purchasePrice: optionalDecimal(10, 2, "Enter the price in rupees, e.g. 1145000"),
-  odometerKm: requiredInt(0, ODOMETER_MAX_KM, "Enter the odometer reading in km, e.g. 8450"),
+  odometerKm: requiredInt(0, ODOMETER_MAX_KM, "Enter the odometer reading, e.g. 8450"),
 
   // Step 4 · Vehicle info (all optional)
   registrationDate: optionalDate({ pastOnly: true }),
@@ -110,7 +112,7 @@ export const createVehicleSchema = z.object({
   tyreSize: optionalText(40),
   batteryType: optionalText(60),
   warrantyExpiryDate: optionalDate({ pastOnly: false }),
-  warrantyKmLimit: optionalInt(0, ODOMETER_MAX_KM, "Enter the warranty limit in km"),
+  warrantyKmLimit: optionalInt(0, ODOMETER_MAX_KM, "Enter the warranty limit, e.g. 100000"),
   notes: optionalText(1000),
 });
 

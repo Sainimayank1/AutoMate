@@ -11,6 +11,7 @@ import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput, EfficiencyInput, FuelPriceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +41,18 @@ import { useTripCategories } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  efficiencyLabel,
+  efficiencyValue,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDate,
+  formatDistance,
+  formatNumber,
+  formatVolume,
+  volumeLabel,
+} from "@/utils/format";
 
 const METHODS = [
   { value: "DISTANCE" as const, label: "Enter distance" },
@@ -338,9 +350,7 @@ function PlanFields({
                 label="Distance"
                 optional
                 description="Your estimate, both ways if you're coming back"
-                render={(field) => (
-                  <NumberInput {...field} suffix="km" decimals={1} placeholder="0" />
-                )}
+                render={(field) => <DistanceInput {...field} decimals={1} placeholder="0" />}
               />
             </div>
           )}
@@ -355,12 +365,10 @@ function PlanFields({
               optional
               description={
                 fuel?.averageMileage
-                  ? `From your full tanks: ${formatNumber(Number(fuel.averageMileage))} km/${unit}`
+                  ? `From your full tanks: ${formatNumber(efficiencyValue(fuel.averageMileage, unit))} ${efficiencyLabel(unit)}`
                   : undefined
               }
-              render={(field) => (
-                <NumberInput {...field} suffix={`km/${unit}`} decimals={2} placeholder="0" />
-              )}
+              render={(field) => <EfficiencyInput {...field} fuelUnit={unit} placeholder="0" />}
             />
             <FormField
               control={control}
@@ -368,10 +376,11 @@ function PlanFields({
               label="Fuel price"
               optional
               render={(field) => (
-                <NumberInput
+                <FuelPriceInput
                   {...field}
+                  fuelUnit={unit}
                   prefix="₹"
-                  suffix={`per ${unit}`}
+                  suffix={`per ${volumeLabel(unit)}`}
                   decimals={2}
                   placeholder="0"
                 />
@@ -418,11 +427,7 @@ function PlanFields({
         </div>
         <dl className="flex flex-col gap-2.5 text-sm">
           <SummaryRow
-            label={
-              budget.fuelQuantity
-                ? `Fuel ${formatNumber(Number(budget.fuelQuantity))} ${unit}`
-                : "Fuel"
-            }
+            label={budget.fuelQuantity ? `Fuel ${formatVolume(budget.fuelQuantity, unit)}` : "Fuel"}
           >
             {budget.fuelCost
               ? formatCurrency(budget.fuelCost)
@@ -446,7 +451,7 @@ function PlanFields({
         </dl>
         <div className="flex items-center justify-between gap-3 border-t pt-3 text-sm font-medium tabular-nums">
           <span className="text-primary">
-            {budget.perKm ? `${formatCurrency(budget.perKm)} per km` : "— per km"}
+            {budget.perKm ? formatCostPerDistance(budget.perKm) : "—"} per {distanceName()}
           </span>
           <span className="text-muted-foreground">
             {plain(values.plannedDistanceKm)

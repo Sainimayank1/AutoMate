@@ -16,6 +16,7 @@ import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -221,7 +222,13 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
       name={name}
       label={label}
       optional
-      render={(field) => <NumberInput {...field} suffix={suffix} placeholder="0" />}
+      render={(field) =>
+        name === "expectedLifeMonths" ? (
+          <NumberInput {...field} suffix={suffix} placeholder="0" />
+        ) : (
+          <DistanceInput {...field} placeholder="0" />
+        )
+      }
     />
   );
   const lasted = [

@@ -12,6 +12,7 @@ import { Controller, useFormContext, useWatch } from "react-hook-form";
 
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput, FuelPriceInput, VolumeInput } from "@/components/common/unit-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -32,7 +33,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
-import { formatDate, formatDistance, formatRegistration } from "@/utils/format";
+import { formatDate, formatDistance, formatRegistration, volumeLabel } from "@/utils/format";
 
 import type { PumpReading } from "../scan";
 import { type FuelFormValues, toLocalDateTime } from "./fuel-form-model";
@@ -175,7 +176,7 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
                 : `Vehicle odometer: ${formatDistance(vehicle.odometerKm)}`
             }
             render={(field) => (
-              <NumberInput {...field} suffix="km" placeholder="8,450" warning={belowVehicle} />
+              <DistanceInput {...field} placeholder="8,450" warning={belowVehicle} />
             )}
           />
           {belowVehicle && (
@@ -217,16 +218,15 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
         <FormField
           control={control}
           name="quantity"
-          label={`Quantity (${unit})`}
+          label={`Quantity (${volumeLabel(unit)})`}
           render={(field) => (
-            <NumberInput
+            <VolumeInput
               {...field}
               onChange={(value) => {
                 field.onChange(value);
                 fillTotal();
               }}
-              suffix={unit}
-              decimals={3}
+              fuelUnit={unit}
               placeholder="32.4"
             />
           )}
@@ -234,16 +234,16 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
         <FormField
           control={control}
           name="pricePerUnit"
-          label={`Price per ${unit}`}
+          label={`Price per ${volumeLabel(unit)}`}
           render={(field) => (
-            <NumberInput
+            <FuelPriceInput
               {...field}
               onChange={(value) => {
                 field.onChange(value);
                 fillTotal();
               }}
+              fuelUnit={unit}
               prefix="₹"
-              decimals={3}
               placeholder="104.32"
             />
           )}

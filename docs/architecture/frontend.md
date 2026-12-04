@@ -264,6 +264,8 @@ if (!data.length) return <EmptyState icon={Car} title="No vehicles yet" action={
 - Missing or invalid input renders `—` instead of throwing.
 - A `"YYYY-MM-DD"` value is a calendar day and shows as that day everywhere; an instant shows as its day and time in the **account's** time zone, not the browser's.
 - `NumberInput` groups digits and takes the decimal mark the account's locale uses; the form only ever holds the plain value (`"100000.5"`).
+- Units: `DistanceInput`, `VolumeInput`, `FuelPriceInput` and `EfficiencyInput` (`components/common/unit-input.tsx`) keep the **stored** value in the form (km, litres, per litre, km per litre) and show and take the account's unit. A field converts back only when typed, so an untouched value never drifts. The conversions are in `utils/unit-conversion.ts`; `asTyped` pre-fills a field with what it will save.
+- Labels and charts: `distanceLabel()` ("km", "mi"), `distanceName()` for prose ("per mile"), `volumeLabel(fuelUnit)`, `efficiencyLabel(fuelUnit)`; `distanceValue` and `efficiencyValue` give chart numbers in the account's unit (tooltips still format the stored value). `formatCostPerDistance` and `formatPricePerVolume` give money per km or mile, per litre or gallon.
 
 ## 9. Errors and feedback
 

@@ -28,7 +28,12 @@ export const VEHICLE_SCHEMA: Schema = {
     transmission: { type: "string", enum: Object.values(Transmission) },
     engineCapacityCc: int(1462),
     engineConfiguration: text("4-cylinder, naturally aspirated"),
-    fuelTankCapacityL: int(45),
+    fuelTankCapacityL: {
+      type: "number",
+      nullable: true,
+      example: 45.5,
+      description: "Litres, to 0.1",
+    },
     colour: text("Pearl Silver"),
     ownershipType: { type: "string", enum: Object.values(OwnershipType) },
     purchaseDate: date("2025-02-14"),

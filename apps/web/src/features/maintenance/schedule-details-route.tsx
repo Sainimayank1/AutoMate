@@ -118,7 +118,7 @@ function Details({
   const Icon = GROUP_ICONS[group];
   const paused = schedule.pausedAt !== null;
   const timing = usePreferences().data?.reminderTiming;
-  const lead = `${formatNumber(schedule.leadDays ?? timing?.serviceLeadDays ?? DEFAULT_REMINDER_LEAD.days)} days or ${formatNumber(schedule.leadKm ?? timing?.serviceLeadKm ?? DEFAULT_REMINDER_LEAD.km)} km before`;
+  const lead = `${formatNumber(schedule.leadDays ?? timing?.serviceLeadDays ?? DEFAULT_REMINDER_LEAD.days)} days or ${formatDistance(schedule.leadKm ?? timing?.serviceLeadKm ?? DEFAULT_REMINDER_LEAD.km)} before`;
   const both = schedule.due.date && schedule.due.distance;
 
   return (

@@ -36,6 +36,20 @@ export const optionalInt = (min: number, max: number, message: string) =>
     )
     .optional();
 
+/** A measurement with up to `scale` decimals, sent as a number (a tank size: not money). */
+export const optionalNumber = (min: number, max: number, scale: number, message: string) =>
+  z
+    .preprocess(
+      numeric,
+      z.coerce
+        .number<number>()
+        .min(min, message)
+        .max(max, message)
+        .refine((value) => Number.isInteger(Number((value * 10 ** scale).toFixed(6))), message)
+        .nullable(),
+    )
+    .optional();
+
 export const requiredInt = (min: number, max: number, message: string) =>
   z.preprocess(
     (value) => numeric(value) ?? undefined,

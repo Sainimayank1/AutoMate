@@ -19,11 +19,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PERIOD_LABELS } from "@/features/dashboard/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
-import { LENGTH_BAND_LABELS, TRIP_PERIODS, type TripPeriod } from "@/features/trips/constants";
+import { lengthBandLabel, TRIP_PERIODS, type TripPeriod } from "@/features/trips/constants";
 import { useAllTrips, useTripAnalytics } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useLightPage } from "@/hooks/use-light-page";
 import {
+  distanceName,
+  formatCostPerDistance,
   formatCurrency,
   formatDate,
   formatDistance,
@@ -172,7 +174,9 @@ function Report({
             label="Actual cost"
             value={data.cost.actual ? formatCurrency(data.cost.actual) : "—"}
             note={
-              data.cost.perKm ? `${formatCurrency(data.cost.perKm)} per km` : "No costs recorded"
+              data.cost.perKm
+                ? `${formatCostPerDistance(data.cost.perKm)} per ${distanceName()}`
+                : "No costs recorded"
             }
           />
           <Figure
@@ -188,7 +192,7 @@ function Report({
           <ReportTable
             head={["Length", "Trips", "Distance"]}
             rows={data.distance.bands.map((row) => [
-              LENGTH_BAND_LABELS[row.band],
+              lengthBandLabel(row.band),
               formatNumber(row.trips),
               formatDistance(row.distanceKm),
             ])}

@@ -63,6 +63,7 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 
+import { decimalText } from "@/common/decimal";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type {
@@ -601,7 +602,7 @@ export class BackupService {
         odometerKm: fill.odometerKm,
         fuelType: fill.fuelType,
         quantity: fill.quantity.toFixed(3),
-        pricePerUnit: fill.pricePerUnit.toFixed(3),
+        pricePerUnit: decimalText(fill.pricePerUnit, 3),
         totalAmount: fill.totalAmount.toFixed(2),
         isFullTank: fill.isFullTank,
         missedPrevious: fill.missedPrevious,

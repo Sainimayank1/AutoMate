@@ -1,7 +1,15 @@
 import { FUEL_UNIT, type FuelType, type TripPlan } from "@automate/shared";
 
 import { COST_COLORS } from "@/features/trips/constants";
-import { formatCurrency, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  efficiencyLabel,
+  efficiencyValue,
+  formatCostPerDistance,
+  formatCurrency,
+  formatNumber,
+  formatVolume,
+} from "@/utils/format";
 
 // The same colours as actual trip costs, so planned and actual read alike.
 const PARTS = [
@@ -36,7 +44,7 @@ export function PlanBudget({ plan, fuelType }: { plan: TripPlan; fuelType?: Fuel
         </p>
         {plan.budget.perKm && (
           <p className="text-sm text-muted-foreground tabular-nums">
-            {formatCurrency(plan.budget.perKm)} per km
+            {formatCostPerDistance(plan.budget.perKm)} per {distanceName()}
           </p>
         )}
       </div>
@@ -64,8 +72,8 @@ export function PlanBudget({ plan, fuelType }: { plan: TripPlan; fuelType?: Fuel
               {row.label}
               {row.key === "fuel" && plan.budget.fuelQuantity && (
                 <span className="text-muted-foreground tabular-nums">
-                  {formatNumber(Number(plan.budget.fuelQuantity))} {unit} at{" "}
-                  {formatNumber(Number(plan.estMileage))} km/{unit}
+                  {formatVolume(plan.budget.fuelQuantity, unit)} at{" "}
+                  {formatNumber(efficiencyValue(plan.estMileage, unit))} {efficiencyLabel(unit)}
                 </span>
               )}
             </dt>

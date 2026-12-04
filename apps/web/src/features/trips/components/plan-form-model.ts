@@ -1,12 +1,15 @@
 import {
   checkPlan,
   type CreateTripPlanValues,
+  FUEL_UNIT,
   type FuelSummary,
   type TripPlan,
   tripPlanFieldsSchema,
 } from "@automate/shared";
 
 import type { TripStopFormValues } from "@/features/trips/components/trip-form-model";
+import { useRegionalStore } from "@/stores/regional-store";
+import { asTyped, efficiencyConversion, priceConversion } from "@/utils/unit-conversion";
 
 /**
  * Form state: strings in the inputs. The places fields share the trip form's names, so the trip
@@ -42,14 +45,17 @@ export const planFormSchema = tripPlanFieldsSchema.omit({ id: true }).superRefin
 export type PlanFormOutput = Omit<CreateTripPlanValues, "id">;
 
 const text = (value: number | string | null | undefined) => (value == null ? "" : String(value));
-const twoDecimals = (value: string | null | undefined) => (value ? Number(value).toFixed(2) : "");
 
 /** A new plan: assumptions start from the vehicle's own fuel figures, when it has them. */
 export function newPlanForm(
   date: string,
   vehicleId: string,
-  fuel?: Pick<FuelSummary, "averageMileage" | "averagePrice">,
+  fuel?: Pick<FuelSummary, "averageMileage" | "averagePrice" | "fuelType">,
 ): PlanFormValues {
+  // The vehicle's figures as the fields show them (2 decimals of km/L or MPG, per litre or
+  // gallon), so the plan saves what it shows.
+  const regional = useRegionalStore.getState().regional;
+  const unit = fuel ? FUEL_UNIT[fuel.fuelType] : "L";
   return {
     vehicleId,
     categoryId: "",
@@ -67,8 +73,12 @@ export function newPlanForm(
     destinationLng: null,
     stops: [],
     routeIndex: 0,
-    estMileage: twoDecimals(fuel?.averageMileage),
-    estFuelPrice: twoDecimals(fuel?.averagePrice),
+    estMileage: fuel?.averageMileage
+      ? asTyped(fuel.averageMileage, efficiencyConversion(regional, unit, 2, 4), 2)
+      : "",
+    estFuelPrice: fuel?.averagePrice
+      ? asTyped(fuel.averagePrice, priceConversion(regional, unit, 2, 6), 2)
+      : "",
     estToll: "",
     estParking: "",
     estAccommodation: "",

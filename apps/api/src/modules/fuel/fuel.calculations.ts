@@ -6,6 +6,7 @@ import {
   MileageStatus,
 } from "@automate/shared";
 
+import { decimalText } from "@/common/decimal";
 import { Prisma } from "@/generated/prisma/client";
 
 const { Decimal } = Prisma;
@@ -159,7 +160,9 @@ export function summarize(
     fillCount: fills.length,
     totalSpend: sum(fills.map((fill) => fill.totalAmount)).toFixed(2),
     totalQuantity: totalQuantity.toFixed(3),
-    averagePrice: totalQuantity.isZero() ? null : primarySpend.div(totalQuantity).toFixed(2),
+    averagePrice: totalQuantity.isZero()
+      ? null
+      : decimalText(primarySpend.div(totalQuantity), 2, 4),
     averageMileage: sequences.length
       ? new Decimal(distanceKm).div(sequenceQuantity).toFixed(2)
       : null,

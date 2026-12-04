@@ -34,7 +34,13 @@ import { TRIP_PERIODS, type TripPeriod, typeColor } from "@/features/trips/const
 import { useTripOverview, useTrips } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatCurrency, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const ALL = "all";
 const GRANULARITIES: { value: TripGranularity; label: string }[] = [
@@ -275,7 +281,7 @@ function Overview({
           caption={
             data.cost.total
               ? data.cost.perKm
-                ? `${formatCurrency(data.cost.perKm)} per km`
+                ? `${formatCostPerDistance(data.cost.perKm)} per ${distanceName()}`
                 : "Actual costs recorded"
               : "Add costs on a trip to see them"
           }

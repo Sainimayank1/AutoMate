@@ -362,7 +362,7 @@ describe("maintenance schedules", () => {
       await user.click(screen.getByRole("combobox", { name: "What it's for" }));
       await user.click(await screen.findByRole("option", { name: "Engine oil" }));
       await user.click(screen.getByRole("button", { name: "Save schedule" }));
-      expect(await screen.findByText("Set an interval in km or months")).toBeInTheDocument();
+      expect(await screen.findByText("Set an interval by distance or months")).toBeInTheDocument();
       expect(calls.some((call) => call.method === "post")).toBe(false);
 
       await user.type(screen.getByLabelText("Every"), "10000");

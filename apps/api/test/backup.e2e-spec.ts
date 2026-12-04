@@ -689,7 +689,7 @@ describe("Backup (e2e)", () => {
     expect(preview.vehicles[0]!.issues[0]).toEqual({
       section: "fuel",
       index: 2,
-      message: "Enter the odometer reading in km, e.g. 8450",
+      message: "Enter the odometer reading, e.g. 8450",
     });
 
     // Elsewhere the limit holds.

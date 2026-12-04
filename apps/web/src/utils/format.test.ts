@@ -1,9 +1,14 @@
 import { DEFAULT_REGIONAL } from "@automate/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { lengthBandLabel } from "@/features/trips/constants";
 import { useRegionalStore } from "@/stores/regional-store";
 import {
+  distanceLabel,
+  distanceValue,
+  efficiencyLabel,
   EMPTY_VALUE,
+  formatCostPerDistance,
   formatCurrency,
   formatCurrencyCompact,
   formatDate,
@@ -13,9 +18,11 @@ import {
   formatEfficiency,
   formatFileSize,
   formatNumber,
+  formatPricePerVolume,
   formatRegistration,
   formatVolume,
   numberSeparators,
+  volumeLabel,
 } from "@/utils/format";
 
 describe("Indian formatters", () => {
@@ -94,6 +101,22 @@ describe("an account's regional preferences", () => {
     expect(formatEfficiency("12.1")).toBe("28.5 MPG (US)");
     expect(formatDate("2026-04-12")).toBe("04/12/2026");
     expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "thousand" });
+    expect([distanceLabel(), volumeLabel(), efficiencyLabel("km/L")]).toEqual([
+      "mi",
+      "US gal",
+      "MPG (US)",
+    ]);
+    expect(formatCostPerDistance("0.25")).toBe("$0.40");
+    expect(formatPricePerVolume("0.913771")).toBe("$3.46");
+    expect(distanceValue(100, 0)).toBe(62);
+    expect(lengthBandLabel("10_50")).toBe("6–31 mi");
+  });
+
+  it("India keeps km, litres and km/L", () => {
+    expect([distanceLabel(), volumeLabel(), efficiencyLabel()]).toEqual(["km", "L", "km/L"]);
+    expect(formatCostPerDistance("6.5")).toBe("₹6.50");
+    expect(lengthBandLabel("UNDER_10")).toBe("Under 10 km");
+    expect(lengthBandLabel("300_PLUS")).toBe("300+ km");
   });
 });
 
