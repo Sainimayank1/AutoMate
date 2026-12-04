@@ -13,9 +13,40 @@ const REPLIES: Record<string, string[]> = {
   ATDPN: ["A6"],
   // ISO 15765-4 CAN 11-bit: the engine (7E8) and the gearbox (7E9, speed only) answer.
   "0100": ["SEARCHING...", "7E8 06 41 00 BE 3F 80 13 00", "7E9 06 41 00 00 08 00 00 00"],
-  // 21 (no fuel level), then 42 (control module voltage) and 46 (ambient, which never answers).
-  "0120": ["7E8 06 41 20 80 00 00 01"],
-  "0140": ["7E8 06 41 40 44 00 00 00"],
+  // 21, 30 and 31 (no fuel level), then 42 (control module voltage), 46 (ambient, which never
+  // answers), 4D and 4E.
+  "0120": ["7E8 06 41 20 80 01 80 01"],
+  "0140": ["7E8 06 41 40 44 0C 00 00"],
+  // Check-engine light on, 2 codes, spark ignition; the evaporative system monitor not complete.
+  "0101": ["7E8 06 41 01 82 07 65 04", "7E9 06 41 01 00 00 00 00"],
+  // Stored P0301 and P0420, pending P0171, permanent P0420; the gearbox has none.
+  "03": ["7E8 06 43 02 03 01 04 20", "7E9 02 43 00"],
+  "07": ["7E8 04 47 01 01 71", "7E9 02 47 00"],
+  "0A": ["7E8 04 4A 01 04 20"],
+  // The freeze frame was stored for P0301.
+  "020200": ["7E8 05 42 02 00 03 01"],
+  "0121": ["7E8 04 41 21 00 2A"],
+  "014D": ["7E8 04 41 4D 00 5A"],
+  "0131": ["7E8 04 41 31 04 D2"],
+  "014E": ["7E8 04 41 4E 0B B8"],
+  "0130": ["7E8 03 41 30 1C"],
+};
+
+/** What the engine stored with P0301: pulling away under load, warm. PID → data bytes. */
+const FREEZE_FRAME: Record<string, number[]> = {
+  "0C": [0x21, 0x98],
+  "05": [131],
+  "0D": [42],
+  "04": [184],
+  "11": [71],
+  "0F": [74],
+  "0B": [58],
+  "10": [0x04, 0xe2],
+  "06": [131],
+  "07": [134],
+  "0E": [150],
+  "42": [0x37, 0x78],
+  "1F": [0x04, 0xec],
 };
 
 /** A parked car idling and warming up, `t` seconds after connecting: PID → data bytes. */
@@ -63,7 +94,13 @@ export function openSimulatorTransport(): Promise<ObdTransport> {
       `7E8 ${hex([data.length + 2, 0x41, parseInt(pid, 16), ...data])}`,
       ...(pid === "0D" ? [`7E9 ${hex([3, 0x41, 0x0d, ...data])}`] : []),
     ];
-    const lines = live || REPLIES[command] || (command.startsWith("AT") ? ["OK"] : ["NO DATA"]);
+    const frozen = /^02([0-9A-F]{2})00$/.exec(command)?.[1];
+    const stored = frozen && FREEZE_FRAME[frozen];
+    const frame = stored && [
+      `7E8 ${hex([stored.length + 3, 0x42, parseInt(frozen, 16), 0, ...stored])}`,
+    ];
+    const lines =
+      live || frame || REPLIES[command] || (command.startsWith("AT") ? ["OK"] : ["NO DATA"]);
     // ATS0 removes spaces between hex bytes only, not from text ("ELM327 v1.5", "NO DATA").
     const body = lines.map((line) =>
       spaces || !/^[0-9A-F ]+$/.test(line) ? line : line.replace(/ /g, ""),

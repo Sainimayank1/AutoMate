@@ -1,18 +1,9 @@
 import { OBD_LIVE_PIDS, OBD_PID_SPEED, type ObdPid, type Vehicle } from "@automate/shared";
-import {
-  CircleCheck,
-  CirclePause,
-  FlaskConical,
-  Info,
-  ScanLine,
-  TriangleAlert,
-} from "lucide-react";
+import { CircleCheck, CirclePause, Info } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
 
 import { GaugeRing } from "@/components/common/gauge-ring";
 import { StatusBadge } from "@/components/common/status-badge";
-import { EmptyState } from "@/components/feedback/empty-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,6 +12,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { formatNumber } from "@/utils/format";
 
 import { DiagnosticsLayout } from "./components/diagnostics-layout";
+import { NotConnected, OtherVehicleAlert, SimulatedAlert } from "./components/notices";
 import { SensorDetail } from "./components/sensor-detail";
 import { SensorsCard } from "./components/sensors-card";
 import { TRANSPORT_LABELS } from "./constants";
@@ -46,30 +38,9 @@ export function Component() {
 function LiveContent({ vehicle }: { vehicle: Vehicle }) {
   const connection = useObdStore((state) => state.connection);
   if (connection.state !== "connected") {
-    return (
-      <EmptyState
-        className="rounded-xl border"
-        icon={ScanLine}
-        title="Connect an adapter to see live data"
-        action={
-          <Button asChild>
-            <Link to="/diagnostics">Go to overview</Link>
-          </Button>
-        }
-      />
-    );
+    return <NotConnected title="Connect an adapter to see live data" />;
   }
-  if (connection.adapter.vehicleId !== vehicle.id) {
-    return (
-      <Alert className="border-warning/40 bg-warning/10 text-warning">
-        <TriangleAlert />
-        <AlertDescription className="text-warning">
-          The adapter was connected while another vehicle was selected, so its readings belong to
-          that car. Switch back to it, or disconnect on the Overview tab.
-        </AlertDescription>
-      </Alert>
-    );
-  }
+  if (connection.adapter.vehicleId !== vehicle.id) return <OtherVehicleAlert />;
   return <LiveData adapter={connection.adapter} />;
 }
 
@@ -146,15 +117,7 @@ function LiveData({ adapter }: { adapter: ConnectedAdapter }) {
         </CardContent>
       </Card>
 
-      {adapter.transport === "SIMULATED" && (
-        <Alert>
-          <FlaskConical />
-          <AlertDescription>
-            Simulated adapter: these aren&apos;t readings from your car, and nothing from it is
-            saved.
-          </AlertDescription>
-        </Alert>
-      )}
+      {adapter.transport === "SIMULATED" && <SimulatedAlert />}
       {!adapter.supported.has(OBD_PID_SPEED) && (
         <Alert>
           <Info />

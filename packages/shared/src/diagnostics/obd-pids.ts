@@ -1,10 +1,11 @@
 /**
  * OBD-II service 01 (current data): the parameters AutoMate reads, with the SAE J1979 formulas.
  * A, B are the data bytes after the reply's service and PID bytes (41 0C A B). Pure functions:
- * the web app decodes live data with them, the API will decode freeze frames (phase 3).
+ * the web app decodes live data and freeze frames with them, and the API will too (phase 4).
  */
 
-export type ObdUnit = "rpm" | "°C" | "km/h" | "%" | "kPa" | "g/s" | "°" | "V" | "s";
+export type ObdUnit =
+  "rpm" | "°C" | "km/h" | "%" | "kPa" | "g/s" | "°" | "V" | "s" | "km" | "min" | "";
 
 export type ObdPid = {
   pid: number;
@@ -218,6 +219,72 @@ export const OBD_LIVE_PIDS: readonly ObdPid[] = [
 
 export const OBD_PID_SPEED = 0x0d;
 
+const word = (a: number, b: number) => a * 256 + b;
+
+/** Read once per fault code scan: the time and distance with the check-engine light on and since codes were cleared. */
+export const OBD_SCAN_PIDS: readonly ObdPid[] = [
+  {
+    pid: 0x21,
+    name: "Distance with the check-engine light on",
+    unit: "km",
+    bytes: 2,
+    decode: word,
+    formula: "256 × A + B",
+    min: 0,
+    max: 65_535,
+    decimals: 0,
+    every: 10,
+  },
+  {
+    pid: 0x4d,
+    name: "Time with the check-engine light on",
+    unit: "min",
+    bytes: 2,
+    decode: word,
+    formula: "256 × A + B",
+    min: 0,
+    max: 65_535,
+    decimals: 0,
+    every: 10,
+  },
+  {
+    pid: 0x31,
+    name: "Distance since codes were cleared",
+    unit: "km",
+    bytes: 2,
+    decode: word,
+    formula: "256 × A + B",
+    min: 0,
+    max: 65_535,
+    decimals: 0,
+    every: 10,
+  },
+  {
+    pid: 0x4e,
+    name: "Time since codes were cleared",
+    unit: "min",
+    bytes: 2,
+    decode: word,
+    formula: "256 × A + B",
+    min: 0,
+    max: 65_535,
+    decimals: 0,
+    every: 10,
+  },
+  {
+    pid: 0x30,
+    name: "Warm-ups since codes were cleared",
+    unit: "",
+    bytes: 1,
+    decode: (a) => a,
+    formula: "A",
+    min: 0,
+    max: 255,
+    decimals: 0,
+    every: 10,
+  },
+];
+
 /** 0x0c → "0C". */
 export const pidHex = (pid: number) => pid.toString(16).toUpperCase().padStart(2, "0");
 
@@ -238,6 +305,15 @@ export function decodeObdPid(definition: ObdPid, bytes: readonly number[]): ObdP
   return value >= definition.min && value <= definition.max
     ? { ok: true, value }
     : { ok: false, reason: "OUT_OF_RANGE" };
+}
+
+/**
+ * A service 02 reply (42 PID frame A B…): the value the car stored with frame 0, decoded as
+ * service 01 does.
+ */
+export function decodeFreezeFramePid(definition: ObdPid, bytes: readonly number[]): ObdPidValue {
+  if (bytes[0] !== 0x42 || bytes[2] !== 0x00) return { ok: false, reason: "WRONG_REPLY" };
+  return decodeObdPid(definition, [0x41, ...bytes.slice(1, 2), ...bytes.slice(3)]);
 }
 
 /**

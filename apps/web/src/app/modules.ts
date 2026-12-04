@@ -295,6 +295,11 @@ export const appModules = [
         lazy: () => import("@/features/diagnostics/live-route"),
         handle: { title: "Live data" },
       },
+      {
+        path: "codes",
+        lazy: () => import("@/features/diagnostics/codes-route"),
+        handle: { title: "Fault codes" },
+      },
     ],
   },
   {

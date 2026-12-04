@@ -10,6 +10,7 @@ import { renderApp } from "@/test/render-app";
 import { ObdError } from "./obd/errors";
 import { useLiveStore } from "./stores/live-store";
 import { useObdStore } from "./stores/obd-store";
+import { useScanStore } from "./stores/scan-store";
 
 const victoris = testVehicle();
 
@@ -24,6 +25,7 @@ beforeEach(async () => {
   useObdStore.setState({ parkedConfirmed: false });
   useLiveStore.getState().stop();
   useLiveStore.setState({ paused: false, hidden: [] });
+  useScanStore.setState({ scan: null, vehicleId: null, transport: null, scanning: false });
   useSessionStore.getState().setSession({ user: testUser, accessToken: "t" });
   useActiveVehicleStore.setState({ activeVehicleId: null });
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
@@ -200,5 +202,59 @@ describe("live data", () => {
       "Live data paused: the car reports 24 km/h. It resumes when the car stops.",
     );
     expect(screen.queryByText("Sensors")).not.toBeInTheDocument();
+  });
+});
+
+describe("fault codes", () => {
+  it("asks for a connected adapter first", async () => {
+    api();
+    renderApp("/diagnostics/codes");
+    expect(
+      await screen.findByText("Connect an adapter to scan for fault codes"),
+    ).toBeInTheDocument();
+  });
+
+  it("scans step by step and explains each code, with no way to clear them", async () => {
+    const user = userEvent.setup();
+    useObdStore.setState({ parkedConfirmed: true });
+    await useObdStore.getState().connect("SIMULATED", victoris.id);
+    api();
+    renderApp("/diagnostics/codes");
+
+    await user.click(await screen.findByRole("button", { name: "Scan for codes" }));
+    expect(
+      await screen.findByRole("button", { name: "Scan again" }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Simulated adapter: these aren't readings/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/^Scan finished/);
+
+    const stored = screen.getByRole("region", { name: "Stored codes" });
+    expect(within(stored).getByText("P0301")).toBeInTheDocument();
+    expect(await within(stored).findByText("Cylinder 1 Misfire Detected")).toBeInTheDocument();
+    expect(within(stored).getByText("Get it checked promptly")).toBeInTheDocument();
+    expect(
+      within(stored).getByText("Powertrain · Ignition system or misfire ·", { exact: false }),
+    ).toBeInTheDocument();
+    const pending = screen.getByRole("region", { name: "Pending codes" });
+    expect(within(pending).getByText("P0171")).toBeInTheDocument();
+    expect(within(pending).getByText("Keep an eye on it")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Permanent codes" })).toBeInTheDocument();
+
+    const summary = screen.getByRole("region", { name: "Scan summary" });
+    expect(within(summary).getByText("On")).toBeInTheDocument();
+
+    const frame = screen
+      .getByRole("heading", { name: "Freeze frame · P0301" })
+      .closest("[data-slot=card]") as HTMLElement;
+    expect(within(frame).getByText("2,150 rpm")).toBeInTheDocument();
+    expect(within(frame).getByText("Stored by 7E8 (engine)")).toBeInTheDocument();
+    expect(screen.getByText("Not complete")).toBeInTheDocument();
+    expect(screen.getByText("28")).toBeInTheDocument();
+
+    await user.click(within(stored).getAllByRole("button", { name: "Possible causes" })[0]);
+    expect(within(stored).getByText(/Ignition coil of cylinder 1 faulty/)).toBeInTheDocument();
+
+    expect(screen.queryByRole("button", { name: /clear/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/healthy|all good/i)).not.toBeInTheDocument();
   });
 });

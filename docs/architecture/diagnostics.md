@@ -38,16 +38,18 @@ The web app uses the browser's own Bluetooth and serial access. No native shell.
 
 ## 4. Layers (web)
 
-| Layer          | Where                                      | Job                                                                                                                     |
-| -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Transports     | `features/diagnostics/obd/*-transport.ts`  | Bytes in and out: Web Bluetooth, Web Serial, the development simulator                                                  |
-| ELM327 session | `obd/elm327.ts`                            | Set-up, one command at a time (the next only after `>`), timeouts, the allowlist, errors; the connect sequence          |
-| Reply parser   | `obd/elm-parse.ts`                         | Reply lines → messages per ECU (headers on: CAN 11/29-bit and older protocols), multi-frame assembly, ELM error replies |
-| Connection     | `features/diagnostics/stores/obd-store.ts` | One connection at a time, its state for the UI; the transport and session stay outside React                            |
-| OBD decoding   | `packages/shared/src/diagnostics`          | PID registry and decoders, supported-PID bitmaps (DTCs and freeze frames in phase 3): pure functions, web and API       |
-| OBD client     | `obd/obd-client.ts`                        | Supported-PID discovery (while connecting), reading one PID: the engine ECU's valid answer wins, else why there's none  |
-| Live monitor   | `obd/live-monitor.ts`                      | The polling loop: one PID at a time, by priority, speed-only while moving, ends on stop or a lost session               |
-| Live readings  | `stores/live-store.ts`                     | Latest reading per PID, two minutes of samples, the measured rate, the sensors the user hid; memory only, never saved   |
+| Layer           | Where                                            | Job                                                                                                                         |
+| --------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Transports      | `features/diagnostics/obd/*-transport.ts`        | Bytes in and out: Web Bluetooth, Web Serial, the development simulator                                                      |
+| ELM327 session  | `obd/elm327.ts`                                  | Set-up, one command at a time (the next only after `>`), timeouts, the allowlist, errors; the connect sequence              |
+| Reply parser    | `obd/elm-parse.ts`                               | Reply lines → messages per ECU (headers on: CAN 11/29-bit and older protocols), multi-frame assembly, ELM error replies     |
+| Connection      | `features/diagnostics/stores/obd-store.ts`       | One connection at a time, its state for the UI; the transport and session stay outside React                                |
+| OBD decoding    | `packages/shared/src/diagnostics`                | PID registry and decoders, supported-PID bitmaps, trouble codes, monitor status, freeze frames: pure functions, web and API |
+| Code library    | `packages/shared/src/diagnostics/dtc-library.ts` | OBDex code titles and the reviewed causes (generated, about 0.5 MB): loaded on demand by `loadDtcLibrary()`                 |
+| OBD client      | `obd/obd-client.ts`                              | Supported-PID discovery (while connecting), reading one PID: the engine ECU's valid answer wins, else why there's none      |
+| Live monitor    | `obd/live-monitor.ts`                            | The polling loop: one PID at a time, by priority, speed-only while moving, ends on stop or a lost session                   |
+| Live readings   | `stores/live-store.ts`                           | Latest reading per PID, two minutes of samples, the measured rate, the sensors the user hid; memory only, never saved       |
+| Fault code scan | `obd/dtc-scan.ts`, `stores/scan-store.ts`        | The scan's steps one after another, each with its outcome; the last scan in memory for its vehicle until the next           |
 
 The connect sequence: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH1`, `ATAT1`, `ATSP0` (automatic protocol search), `ATI` (version), `ATRV` (voltage), `0100` (finds the car; up to 20 s on older protocols), `ATDPN` (the protocol found), then `0120`, `0140`… while an ECU reports the next block of supported PIDs. `UNABLE TO CONNECT` and similar mean the car didn't answer: "turn the ignition on".
 
@@ -76,10 +78,29 @@ The connect sequence: `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH1`, `ATAT1`, `ATSP0` (a
 - **Units:** speed in the account's distance unit (km/h or mph); temperatures in °C.
 - **Page:** the status bar (connection, protocol, measured rate, Pause), three `GaugeRing`s (engine speed, coolant, speed), the Sensors card (tiles, search, "Choose sensors"), and the sensor detail (the last two minutes as a chart, the reporting ECU, the PID and the formula) beside the tiles on desktop and in a bottom sheet on mobile.
 
+**Built:** phase 3 (fault codes, `/diagnostics/codes`):
+
+- **The scan** runs six steps in order, each with its outcome (done, not supported by this car, or failed and why), and shows results as they arrive. A step that fails doesn't stop the next; a lost connection marks the remaining steps failed and keeps what was read.
+  1. **Check-engine light and readiness** (01 01, per ECU): the light, the code count and the readiness monitors (complete, not complete; unsupported ones left out), for spark or compression ignition. The light counts as on if any ECU says so.
+  2. **Stored** (03), **pending** (07) and **permanent** (0A) codes, per ECU. On CAN a count byte follows the service byte; the older protocols send three codes per message, padded with 00 00. `NO DATA` means nothing to report; a negative reply (7F) means the car doesn't support the service (often permanent codes, on cars from before about 2010).
+  3. **Freeze frame** (02 02 00, then 02 PID 00 for the live PIDs the reporting ECU supports): the values the car kept when it stored the code. A PID it didn't keep is left out, never 0.
+  4. **Since codes were cleared** (PIDs 21, 4D, 31, 4E, 30): distance and time with the light on, and distance, time and warm-ups since codes were last cleared.
+- **Each code shows** its title from OBDex, the area and system (SAE J2012 groups: "Powertrain · Ignition system or misfire"), the ECU, how it was reported (stored, pending, permanent), how soon to have it looked at with the reason, the possible causes when it's one of the reviewed codes, and the freeze frame when it set it.
+- **How soon** (`dtcUrgency`), from what the car reported only: "Get it checked promptly" for a confirmed misfire (P0300–P0312), overheating (P0217) or low oil pressure (P0524); "Get it checked soon" for any other stored or permanent code, with whether the light is on; "Keep an eye on it" for a pending code. Never "healthy" or "all good": an empty scan reads "No codes reported in this scan".
+- **Unknown codes** read "Unknown code: no generic description". Manufacturer-specific ones (P1, P30–P33, B1/B2, C1/C2, U1/U2) read "Manufacturer-specific code: its meaning depends on the car maker", never a guessed meaning.
+- **No clearing.** There's no "Clear codes" action anywhere ("Read-only: AutoMate never clears codes"); the Permanent section says the car keeps those until its own checks pass again.
+- **The last scan** stays in memory for its vehicle until the next scan, also after disconnecting (it's saved in phase 4); a simulated scan keeps the "Simulated adapter" banner.
+
 ## 7. Not built
 
-Persisted scans, fault codes and everything after phase 2 (see §6). Monitoring session summaries (min, max, average) are deferred. Wi-Fi adapters, iOS, manufacturer-specific (enhanced) diagnostics, high-voltage battery data, clearing codes.
+Persisted scans and everything after phase 3 (see §6): saving, the VIN check, history, the comparison with the previous scan, "Log repair". Monitoring session summaries (min, max, average) are deferred. Wi-Fi adapters, iOS, manufacturer-specific (enhanced) diagnostics, high-voltage battery data, clearing codes.
 
 ## 8. To design
 
-"Diagnostics — Desktop / Mobile" (the connection page, phase 1) exist in Stitch since 04/12/2026 and the page is built from them. Two departures: the mobile bottom nav stays the app's own (Stitch swapped "More" for Diagnostics, which would hide the other modules; Diagnostics lives under More), and a spinner runs beside the connecting text. "Diagnostics — Live data — Desktop / Mobile" (phase 2) exist since 04/12/2026 and the Live data tab is built from them, with one departure for safety: the "paused while moving" notice has no Resume button (decision 8: live data stays paused until the car stops). Screens to create per later phase: "Diagnostics — Fault codes", "— Scan details", "— History".
+"Diagnostics — Desktop / Mobile" (the connection page, phase 1) exist in Stitch since 04/12/2026 and the page is built from them. Two departures: the mobile bottom nav stays the app's own (Stitch swapped "More" for Diagnostics, which would hide the other modules; Diagnostics lives under More), and a spinner runs beside the connecting text. "Diagnostics — Live data — Desktop / Mobile" (phase 2) exist since 04/12/2026 and the Live data tab is built from them, with one departure for safety: the "paused while moving" notice has no Resume button (decision 8: live data stays paused until the car stops). "Diagnostics — Fault codes — Desktop / Mobile" (phase 3) exist since 04/12/2026 and the Fault codes tab is built from them. Departures: the scan's progress shows in the step list and the codes appear in the Codes card as they're read (no separate "found so far" box); every code shows its reason line; a permanent code reads "Get it checked soon" (it's confirmed; the screen's sample said "Keep an eye on it"); the Permanent section explains that the car keeps these until its own checks pass; the possible causes say they're possibilities, not a diagnosis. Screens to create per later phase: "Diagnostics — Scan details", "— History".
+
+## 9. Code descriptions (OBDex)
+
+- **Source:** [OBDex](https://github.com/foerbsnavi/OBDex), data licence CC0 1.0, pinned to commit `9ba1ffa095f3140d9e21b985b322ddea3134bb60` (07/11/2026): 9,533 generic codes (P0, P2, P3, B0, C0, U0, U3), each reviewed with sources. Manufacturer-specific codes aren't in it.
+- **What's bundled** (`dtc-library.ts`, generated): every code's English title, and the common causes (with how likely) for a reviewed list of 34 common generic codes: misfires, fuel trim, catalyst, EVAP, oxygen sensors, timing, crankshaft and camshaft sensors, EGR, idle, speed sensor, voltage, overheating, oil pressure, transmission, and the diesel rail pressure, turbo, glow plug and particulate filter codes. Causes are shown as possibilities ("Often", "Sometimes", "Rarely"), never as a diagnosis.
+- **To update:** clone OBDex at the new commit, read `data/generic/*.yaml`, write `code` and `title.en` one per line into `DTC_TITLES` and `common_causes` (`likelihood`, `label.en`) of the listed codes into `DTC_CAUSES`, update `OBDEX_COMMIT` and this section, then spot-check well-known codes (P0420, P0300, P0171, U0100).
