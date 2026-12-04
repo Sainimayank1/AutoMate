@@ -29,6 +29,7 @@ import {
   LogServiceButton,
 } from "@/features/maintenance/components/add-schedule-button";
 import { MaintenanceLayout } from "@/features/maintenance/components/maintenance-layout";
+import { ScanCodesCard } from "@/features/maintenance/components/scan-codes-card";
 import { DueSummary, ScheduleStatusBadge } from "@/features/maintenance/components/schedule-due";
 import { SpendChart } from "@/features/maintenance/components/spend-chart";
 import { GROUP_ICONS, GROUP_NAMES, STATE_META, TONE_TEXT } from "@/features/maintenance/constants";
@@ -130,6 +131,7 @@ export function Component() {
             <Stats overview={data} period={period} className="order-2 lg:order-1" />
             <DueCards overview={data} className="order-1 lg:order-2" />
           </div>
+          {vehicle && <ScanCodesCard vehicleId={vehicle.id} />}
           <RecentCard overview={data} />
           <SpendCard overview={data} period={period} onPeriodChange={setPeriod} />
         </div>

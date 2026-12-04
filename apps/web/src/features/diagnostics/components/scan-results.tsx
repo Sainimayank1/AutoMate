@@ -19,7 +19,7 @@ import { CodesCard } from "./codes-card";
 /**
  * Stitch "Diagnostics — Fault codes" / "— Scan details": the summary strip, the codes and the
  * side cards, for a scan just read or a saved one. `lead` goes above the codes, `aside` first in
- * the side column and `asideEnd` last.
+ * the side column and `asideEnd` last. `codeAction` adds a control to each code (saved scans).
  */
 export function ScanResults({
   scan,
@@ -27,12 +27,14 @@ export function ScanResults({
   lead,
   aside,
   asideEnd,
+  codeAction,
 }: {
   scan: DtcScan;
   scanning?: boolean;
   lead?: ReactNode;
   aside?: ReactNode;
   asideEnd?: ReactNode;
+  codeAction?: (code: string) => ReactNode;
 }) {
   const monitors = scan.statuses[0]?.monitors.filter(({ state }) => state !== "UNSUPPORTED") ?? [];
   const complete = monitors.filter(({ state }) => state === "COMPLETE").length;
@@ -74,7 +76,7 @@ export function ScanResults({
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-8">
           {lead}
-          <CodesCard scan={scan} scanning={scanning} />
+          <CodesCard scan={scan} scanning={scanning} codeAction={codeAction} />
         </div>
         <div className="flex flex-col gap-4 lg:col-span-4">
           {aside}

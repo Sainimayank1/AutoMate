@@ -1,4 +1,10 @@
-import type { RecurringPayment, Reminder, Vehicle, VehicleDocument } from "@automate/shared";
+import type {
+  DiagnosticScan,
+  RecurringPayment,
+  Reminder,
+  Vehicle,
+  VehicleDocument,
+} from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
 import { INDIA_TEXT } from "@/common/format";
@@ -477,5 +483,65 @@ describe("reminders and dismissals in the action centre", () => {
     expect(status([])).toEqual(["insurance", "warranty"]);
     // The warranty is information; the insurance expiring in 13 days is a warning.
     expect(status(["warranty", "insurance"])).toEqual(["insurance"]);
+  });
+});
+
+describe("vehicleStatus: fault codes from the latest saved scan", () => {
+  const scan = (codes: DiagnosticScan["codes"], milOn: boolean | null) =>
+    ({
+      id: "scan-1",
+      scannedAt: "2026-11-27T04:00:00.000Z",
+      milOn,
+      codes,
+    }) as DiagnosticScan;
+  const status = (latest: { scan: DiagnosticScan; repaired: string[] } | null) =>
+    vehicleStatus(
+      { vehicle: vehicle(), insurance: null, maintenance: NONE, diagnostics: latest, today: TODAY },
+      INDIA_TEXT,
+    );
+  const misfire = { code: "P0301", kind: "STORED", ecu: "7E8" } as const;
+  const lean = { code: "P0171", kind: "PENDING", ecu: "7E8" } as const;
+
+  it("puts a confirmed misfire first, with the repair to log", () => {
+    const result = status({ scan: scan([misfire], true), repaired: [] });
+    expect(result.level).toBe("attention");
+    expect(result.items).toEqual([
+      {
+        id: "diagnostics:scan-1",
+        severity: "critical",
+        title: "Check-engine light on: P0301",
+        detail: "From the scan of 27/11/2026, 9:30 AM",
+        href: "/diagnostics/history/scan-1",
+        source: "diagnostics",
+        state: "reported",
+        action: { label: "Log repair", href: "/maintenance/records/new?faultCode=P0301" },
+      },
+    ]);
+  });
+
+  it("keeps a pending code as information, and opens the scan when there are several", () => {
+    const pending = status({ scan: scan([lean], false), repaired: [] }).items[0];
+    expect(pending).toMatchObject({ severity: "info", title: "Fault code P0171 reported" });
+    const both = status({ scan: scan([misfire, lean], true), repaired: [] }).items[0];
+    expect(both?.action).toEqual({ label: "View scan", href: "/diagnostics/history/scan-1" });
+  });
+
+  it("asks for another scan once every code has a repair logged, never calling it fixed", () => {
+    expect(status({ scan: scan([misfire], true), repaired: ["P0301"] }).items[0]).toMatchObject({
+      id: "diagnostics:scan-1:repaired",
+      severity: "info",
+      title: "Repair logged for P0301: scan again to check",
+      action: { label: "Scan again", href: "/diagnostics/codes" },
+    });
+  });
+
+  it("says nothing without codes or the light, and flags the light alone", () => {
+    expect(status(null).items).toEqual([]);
+    expect(status({ scan: scan([], false), repaired: [] }).items).toEqual([]);
+    expect(status({ scan: scan([], true), repaired: [] }).items[0]).toMatchObject({
+      severity: "warning",
+      title: "Check-engine light on",
+      detail: "No code was read in the scan of 27/11/2026, 9:30 AM",
+    });
   });
 });

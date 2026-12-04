@@ -25,12 +25,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordAttachments } from "@/features/attachments/components/record-attachments";
+import { useCodeDescription } from "@/features/diagnostics/hooks/use-dtc-library";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { RECORD_TYPE_LABELS } from "@/features/maintenance/constants";
 import {
   useDeleteServiceRecord,
   useServiceRecord,
 } from "@/features/maintenance/hooks/use-maintenance";
+import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
 
 /**
@@ -155,6 +157,7 @@ export function Component() {
               </p>
             </CardContent>
           </Card>
+          {record.faultCodes.length > 0 && <FaultCodes record={record} />}
           <Card>
             <CardContent className="flex flex-col gap-2.5">
               <span className="text-xs font-medium text-muted-foreground">Linked expense</span>
@@ -309,6 +312,47 @@ function WorkDone({ record }: { record: ServiceRecord }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** The codes this work was for; whether they're gone is for the next scans to say. */
+function FaultCodes({ record }: { record: ServiceRecord }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Fault codes</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-2">
+          {record.faultCodes.map((code) => (
+            <FaultCode key={code} code={code} />
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          Scan again to see whether they&apos;re still reported. A record alone doesn&apos;t confirm
+          the fix.
+        </p>
+        <Link
+          to="/diagnostics/history"
+          // Diagnostics shows the active vehicle: make it this record's.
+          onClick={() => useActiveVehicleStore.getState().setActiveVehicleId(record.vehicleId)}
+          className="inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          View in diagnostics
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
+function FaultCode({ code }: { code: string }) {
+  const { description, title } = useCodeDescription(code);
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-2 text-sm">
+      <span className="font-mono tabular-nums">{code}</span>
+      <span className={description?.known ? undefined : "text-muted-foreground"}>{title}</span>
+    </li>
   );
 }
 

@@ -1,3 +1,9 @@
+import type { DiagnosticCodeHistory, DiagnosticRepair, DtcUrgency } from "@automate/shared";
+import { Eye, TriangleAlert, Wrench } from "lucide-react";
+
+import type { StatusTone } from "@/components/common/status-badge";
+import { formatDate, formatNumber } from "@/utils/format";
+
 import type { ObdErrorCode } from "./obd/errors";
 import type { TransportKind } from "./obd/transport";
 import type { ObdConnection } from "./stores/obd-store";
@@ -7,6 +13,13 @@ export const TRANSPORT_LABELS: Record<TransportKind, string> = {
   SERIAL: "Classic Bluetooth or USB adapter",
   SIMULATED: "Simulated adapter",
 };
+
+/** How a code's `dtcUrgency` level looks. */
+export const URGENCY_BADGE = {
+  PROMPT: { tone: "warning", icon: TriangleAlert },
+  SOON: { tone: "neutral", icon: Wrench },
+  WATCH: { tone: "neutral", icon: Eye },
+} as const satisfies Record<DtcUrgency["level"], { tone: StatusTone; icon: unknown }>;
 
 export const STEP_TEXT: Record<Extract<ObdConnection, { state: "connecting" }>["step"], string> = {
   linking: "Choose your adapter in the browser's list…",
@@ -63,3 +76,21 @@ export const ERROR_COPY: Record<ObdErrorCode, { title: string; description: stri
     description: "AutoMate only sends read-only diagnostic commands.",
   },
 };
+
+/** Maintenance's "Log service", opened as a repair linked to the code (saved only by the user). */
+export const logRepairPath = (code: string) => `/maintenance/records/new?faultCode=${code}`;
+
+export const recordPath = (vehicleId: string, repair: DiagnosticRepair) =>
+  `/maintenance/records/${vehicleId}/${repair.recordId}`;
+
+/** What the scans since a code's latest repair said: never that it's fixed. */
+export function repairText({
+  serviceDate,
+  scansSince,
+  reportedSince,
+}: NonNullable<DiagnosticCodeHistory["repair"]>) {
+  const logged = `Repair logged ${formatDate(serviceDate)}`;
+  if (reportedSince) return `${logged}, reported again since`;
+  if (scansSince === 0) return `${logged}, scan again to check`;
+  return `${logged}, not reported in ${scansSince === 1 ? "1 scan" : `${formatNumber(scansSince)} scans`} since`;
+}

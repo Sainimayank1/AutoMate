@@ -9,10 +9,13 @@ import {
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type CreateDiagnosticScanInput,
+  type DashboardOverview,
   type DiagnosticCodeHistory,
   type DiagnosticScan,
   type DiagnosticScanDetail,
   type PageMeta,
+  type ServiceRecord,
+  todayIn,
   type Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -301,6 +304,110 @@ describe("Diagnostic scans (e2e)", () => {
       .delete(`${scans(car.id)}/${saved.id}`)
       .expect(404);
     expect(await prisma.diagnosticScanCode.count({ where: { scanId: saved.id } })).toBe(0);
+  });
+
+  it("links a repair to a code and reports what the scans after it said, never a fix", async () => {
+    const car = await vehicle(arjun);
+    const records = `/api/v1/vehicles/${car.id}/service-records`;
+    const status = async () =>
+      dataOf<DashboardOverview>(
+        await as(arjun).get(`/api/v1/dashboard/overview?vehicleId=${car.id}`).expect(200),
+      ).status;
+    const first = dataOf<DiagnosticScanDetail>(
+      await as(arjun)
+        .post(scans(car.id), scan(["P0301"], 48))
+        .expect(201),
+    );
+
+    // Before any repair: the misfire is the dashboard's most urgent item.
+    expect(await status()).toMatchObject({
+      data: {
+        items: [
+          {
+            id: `diagnostics:${first.id}`,
+            severity: "critical",
+            title: "Check-engine light on: P0301",
+            source: "diagnostics",
+            state: "reported",
+            action: { label: "Log repair", href: "/maintenance/records/new?faultCode=P0301" },
+          },
+        ],
+      },
+    });
+
+    const repair = {
+      type: "REPAIR",
+      title: "Ignition coil replaced",
+      categoryKey: "ENGINE.DIAGNOSTICS",
+      serviceDate: todayIn("Asia/Kolkata", new Date(Date.now() - 30 * 3_600_000)),
+      faultCodes: ["P0301"],
+    };
+    await as(arjun)
+      .post(records, { ...repair, faultCodes: ["X0301"] })
+      .expect(400);
+    await as(arjun)
+      .post(records, { ...repair, faultCodes: ["P0301", "P0301"] })
+      .expect(400);
+    const record = dataOf<ServiceRecord>(await as(arjun).post(records, repair).expect(201));
+    expect(record.faultCodes).toEqual(["P0301"]);
+
+    // Logged after the latest scan: information, scan again to check.
+    expect(await status()).toMatchObject({
+      data: {
+        items: [
+          {
+            id: `diagnostics:${first.id}:repaired`,
+            severity: "info",
+            title: "Repair logged for P0301: scan again to check",
+          },
+        ],
+      },
+    });
+    const codes = `/api/v1/vehicles/${car.id}/diagnostic-codes`;
+    expect(
+      dataOf<DiagnosticCodeHistory[]>(await as(arjun).get(codes).expect(200))[0],
+    ).toMatchObject({
+      code: "P0301",
+      repair: { recordId: record.id, scansSince: 0, reportedSince: false },
+    });
+
+    const second = dataOf<DiagnosticScanDetail>(
+      await as(arjun).post(scans(car.id), scan([], 1)).expect(201),
+    );
+    const detail = dataOf<DiagnosticScanDetail>(
+      await as(arjun)
+        .get(`${scans(car.id)}/${second.id}`)
+        .expect(200),
+    );
+    expect(detail.comparison.codes).toEqual([
+      expect.objectContaining({
+        code: "P0301",
+        change: "NO_LONGER_REPORTED",
+        repair: {
+          recordId: record.id,
+          title: "Ignition coil replaced",
+          serviceDate: repair.serviceDate,
+        },
+      }),
+    ]);
+    expect(
+      dataOf<DiagnosticCodeHistory[]>(await as(arjun).get(codes).expect(200))[0],
+    ).toMatchObject({
+      code: "P0301",
+      inLatestScan: false,
+      repair: { scansSince: 1, reportedSince: false },
+    });
+    // The latest scan reports nothing: no item.
+    const after = await status();
+    expect(after.state === "ok" && after.data.items.map(({ source }) => source)).not.toContain(
+      "diagnostics",
+    );
+
+    // Unlinking the code takes the repair off the history.
+    await as(arjun).patch(`${records}/${record.id}`, { faultCodes: [] }).expect(200);
+    expect(
+      dataOf<DiagnosticCodeHistory[]>(await as(arjun).get(codes).expect(200))[0]?.repair,
+    ).toBeNull();
   });
 
   it("never shows or changes another user's scans, and goes with a deleted vehicle", async () => {

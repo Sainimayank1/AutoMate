@@ -14,6 +14,7 @@ import {
   type ScanReading,
   type ScanStep,
   type ScanStepResult,
+  todayIn,
   type UpdateDiagnosticScanValues,
 } from "@automate/shared";
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
@@ -21,7 +22,9 @@ import { ConflictException, Injectable, Logger, NotFoundException } from "@nestj
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
+import { ServiceRecordsService } from "@/modules/maintenance/service-records.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { codeHistory, compareScan, scanChanges, type TimelineScan } from "./diagnostic-history";
 
@@ -49,6 +52,8 @@ export class DiagnosticScansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
+    private readonly serviceRecords: ServiceRecordsService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(
@@ -85,12 +90,16 @@ export class DiagnosticScansService {
       include: INCLUDE,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const timeline = await this.timeline(userId, vehicleId);
+    const [timeline, repairs] = await Promise.all([
+      this.timeline(userId, vehicleId),
+      this.serviceRecords.faultCodeRepairs(userId, vehicleId),
+    ]);
     return {
       ...this.present(row, timeline),
       comparison: compareScan(
         timeline,
         timeline.findIndex((scan) => scan.id === id),
+        repairs,
       ),
     };
   }
@@ -102,7 +111,38 @@ export class DiagnosticScansService {
     page: PaginationQuery,
   ): Promise<Paginated<DiagnosticCodeHistory>> {
     await this.vehicles.findOwned(userId, vehicleId);
-    return Paginated.of(codeHistory(await this.timeline(userId, vehicleId)), page);
+    const [timeline, repairs] = await Promise.all([
+      this.timeline(userId, vehicleId),
+      this.serviceRecords.faultCodeRepairs(userId, vehicleId),
+    ]);
+    return Paginated.of(codeHistory(timeline, repairs), page);
+  }
+
+  /**
+   * The latest saved scan, and the codes in it with a repair logged since (the dashboard's item);
+   * null before the first scan.
+   */
+  async latest(
+    userId: string,
+    vehicleId: string,
+  ): Promise<{ scan: DiagnosticScan; repaired: string[] } | null> {
+    const row = await this.prisma.diagnosticScan.findFirst({
+      where: { userId, vehicleId },
+      include: INCLUDE,
+      orderBy: [{ scannedAt: "desc" }, { id: "desc" }],
+    });
+    if (!row) return null;
+    const [timeline, repairs] = await Promise.all([
+      this.timeline(userId, vehicleId),
+      this.serviceRecords.faultCodeRepairs(userId, vehicleId),
+    ]);
+    return {
+      scan: this.present(row, timeline),
+      // Reported by the latest scan, so a repair with no scan since came after it.
+      repaired: codeHistory(timeline, repairs)
+        .filter((item) => item.inLatestScan && item.repair?.scansSince === 0)
+        .map((item) => item.code),
+    };
   }
 
   async create(
@@ -206,18 +246,22 @@ export class DiagnosticScansService {
    * window it if a vehicle ever holds thousands.
    */
   private async timeline(userId: string, vehicleId: string): Promise<TimelineScan[]> {
-    const rows = await this.prisma.diagnosticScan.findMany({
-      where: { userId, vehicleId },
-      select: {
-        id: true,
-        scannedAt: true,
-        steps: true,
-        codes: { select: { code: true, kind: true } },
-      },
-      orderBy: [{ scannedAt: "asc" }, { id: "asc" }],
-    });
+    const [rows, { timeZone }] = await Promise.all([
+      this.prisma.diagnosticScan.findMany({
+        where: { userId, vehicleId },
+        select: {
+          id: true,
+          scannedAt: true,
+          steps: true,
+          codes: { select: { code: true, kind: true } },
+        },
+        orderBy: [{ scannedAt: "asc" }, { id: "asc" }],
+      }),
+      this.regional.of(userId),
+    ]);
     return rows.map(({ steps, ...row }) => ({
       ...row,
+      day: todayIn(timeZone, row.scannedAt),
       complete: codesComplete(steps as Record<ScanStep, ScanStepResult>),
     }));
   }

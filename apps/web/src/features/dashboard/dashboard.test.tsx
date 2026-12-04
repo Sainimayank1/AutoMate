@@ -590,6 +590,45 @@ describe("dashboard", () => {
     }
   });
 
+  it("shows a fault code from the latest saved scan, with Log repair", async () => {
+    const base = overview();
+    const data = base.status.state === "ok" ? base.status.data : null;
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /dashboard/overview": () =>
+        ok({
+          ...base,
+          status: {
+            state: "ok",
+            data: {
+              ...data!,
+              items: [
+                {
+                  id: "diagnostics:scan-1",
+                  severity: "critical",
+                  title: "Fault code P0301 reported",
+                  detail: "From the scan of 03/12/2026",
+                  href: "/diagnostics/history/scan-1",
+                  source: "diagnostics",
+                  state: "reported",
+                  action: { label: "Log repair", href: "/maintenance/records/new?faultCode=P0301" },
+                },
+              ],
+            },
+          },
+        }),
+    });
+    renderApp("/dashboard");
+
+    const status = await screen.findByRole("region", { name: "Attention required" });
+    expect(within(status).getByText("Fault code")).toBeInTheDocument();
+    expect(within(status).getAllByText("Diagnostics").length).toBeGreaterThan(0);
+    expect(within(status).getByRole("link", { name: "Log repair" })).toHaveAttribute(
+      "href",
+      "/maintenance/records/new?faultCode=P0301",
+    );
+  });
+
   it("lists recent activity a page at a time, each row opening its record", async () => {
     const calls = api({
       "GET /vehicles": () => okPage([victoris]),

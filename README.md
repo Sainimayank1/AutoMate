@@ -58,6 +58,7 @@ Everything below is implemented and in use.
 | **Maintenance**     | Schedules by km and/or time, service and repair records with parts and a linked expense, a service history timeline, tracked parts with warranty and lifespan, inspection checklists, workshops, analytics (spend trends, service vs repair, frequency, part life) and a planner with cost estimates and generic templates. |
 | **Documents**       | A vault for RC, insurance, PUC, licence and more, with files (PDF or photos) kept in private storage and expiry reminders.                                                                                                                                                                                                  |
 | **Trips**           | Log trips by odometer or distance, with costs, linked fill-ups, routes on a map, a trip planner, multi-day road trips, analytics, photos, and CSV import and export.                                                                                                                                                        |
+| **Diagnostics**     | Read live engine data and fault codes from the car's OBD-II port through a Bluetooth or USB adapter, save scans and compare them over time, and log a repair from a code in Maintenance. Read-only: it never clears codes.                                                                                                  |
 | **Analytics**       | Total cost of ownership across all your vehicles.                                                                                                                                                                                                                                                                           |
 | **Notifications**   | An inbox raised from your records (due, overdue, expiring), with snooze and dismiss, your own repeating reminders, per-category timing, "Renew" straight from an expiring document, and optional Web Push with quiet hours.                                                                                                 |
 | **Settings**        | Profile and photo, email change with a code, theme (dark or light), default vehicle, reminder preferences, password change, signed-in devices, sign out everywhere and account deletion.                                                                                                                                    |
@@ -70,6 +71,49 @@ end if a stolen one is replayed. Details: [docs/architecture/authentication.md](
 Search vehicles, expenses, fill-ups, services, documents, trips and reminders with
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>. The app can be added
 to a phone's home screen.
+
+## Diagnostics (OBD-II)
+
+AutoMate reads the car's own data through an ELM327-compatible OBD-II adapter, straight from the
+browser. The API never talks to the car. Details, and how to add an adapter, a sensor or a code
+description source: [docs/architecture/diagnostics.md](docs/architecture/diagnostics.md).
+
+**Adapters:** ELM327-compatible adapters over Bluetooth LE (OBDLink CX, Vgate iCar Pro BLE and
+clones using the `FFF0`, `FFE0` or `18F0` layouts), Classic Bluetooth (most "ELM327 v1.5 / v2.1"
+adapters, OBDLink MX+ / LX, Veepeak VP11) and USB cables on a computer. Wi-Fi adapters can't be
+reached from a web page.
+
+**Browsers:** Chrome or Edge on Android, Windows, macOS or ChromeOS, over HTTPS (or `localhost`).
+Classic Bluetooth needs Chrome 138+ on Android and Chrome 117+ on a computer, with the adapter
+paired in the system's Bluetooth settings first. Firefox, Safari, every iOS browser and Android
+WebViews can't reach adapters; the page says so.
+
+**Connecting:**
+
+1. Plug the adapter into the OBD-II port (under the dashboard, driver's side) and switch the
+   ignition on. The engine can stay off.
+2. Park safely. The first time, AutoMate asks you to confirm you're parked.
+3. Open **Diagnostics** (or the vehicle's page in Garage), choose the kind of adapter, and pick it
+   in the browser's list. The browser asks again after a reload.
+4. Read **Live data**, or **Fault codes** to scan. Save a scan to follow the car over time; the
+   VIN is checked against Garage first and never stored.
+
+**Limits:** generic OBD-II covers emissions-related engine data. Airbags, ABS, body electronics
+and manufacturer-specific codes may not answer, electric cars mostly don't support it, and on
+hybrids it says nothing about the high-voltage battery. A sensor the car doesn't support shows "—"
+with the reason, never 0.
+
+**Safety:**
+
+- **Read-only.** Only reading services are ever sent; anything else is refused before it reaches
+  the adapter. There's no "Clear codes".
+- **Parked use.** Live data pauses while the car reports it's moving. Don't handle the phone or the
+  adapter while driving.
+- **Observations, not repairs.** A code missing from one scan isn't called repaired. Logging a
+  repair from a code is your choice, in Maintenance, and the next scans say whether it's still
+  reported.
+- **No simulated data as real.** The development simulator exists only in development builds, is
+  labelled on every screen and is never saved.
 
 ## Screenshots
 
@@ -312,6 +356,7 @@ and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 - [x] Maintenance, Documents, Notifications
 - [x] Trips, Analytics
 - [x] Settings, Backup & Export, vehicle transfer between accounts
+- [x] Diagnostics: live OBD-II data, fault codes, saved scans and repairs linked to codes
 - [x] Self-hosting with Docker Compose and automatic HTTPS
 - [ ] Versioned releases with a changelog and upgrade notes
 - [x] Email verification, password reset and security emails (Resend)

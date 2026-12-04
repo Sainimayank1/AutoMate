@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime, formatNumber } from "@/utils/format";
 
 import { DiagnosticsLayout } from "./components/diagnostics-layout";
-import { TRANSPORT_LABELS } from "./constants";
+import { logRepairPath, recordPath, repairText, TRANSPORT_LABELS } from "./constants";
 import { useDiagnosticCodes, useDiagnosticScans } from "./hooks/use-diagnostic-scans";
 import { useCodeDescription } from "./hooks/use-dtc-library";
 
@@ -179,7 +179,7 @@ function CodesOverTime({ vehicleId, className }: { vehicleId: string; className?
           <>
             <ul className="flex flex-col divide-y border-y">
               {codes.data.items.map((item) => (
-                <CodeRow key={item.code} item={item} />
+                <CodeRow key={item.code} item={item} vehicleId={vehicleId} />
               ))}
             </ul>
             <Pager
@@ -194,7 +194,7 @@ function CodesOverTime({ vehicleId, className }: { vehicleId: string; className?
   );
 }
 
-function CodeRow({ item }: { item: DiagnosticCodeHistory }) {
+function CodeRow({ item, vehicleId }: { item: DiagnosticCodeHistory; vehicleId: string }) {
   const { title, description } = useCodeDescription(item.code);
   const seen =
     item.timesSeen === 1
@@ -227,6 +227,26 @@ function CodeRow({ item }: { item: DiagnosticCodeHistory }) {
           )}
         </div>
       )}
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        {item.repair && (
+          <p className="text-xs text-muted-foreground">
+            <Link
+              to={recordPath(vehicleId, item.repair)}
+              className="font-medium text-foreground hover:underline"
+            >
+              {item.repair.title}
+            </Link>{" "}
+            · {repairText(item.repair)}
+          </p>
+        )}
+        <Link
+          to={logRepairPath(item.code)}
+          className="ml-auto shrink-0 text-xs font-medium text-primary hover:underline"
+          aria-label={`Log repair for ${item.code}`}
+        >
+          Log repair
+        </Link>
+      </div>
     </li>
   );
 }

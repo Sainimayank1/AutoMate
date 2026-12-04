@@ -828,6 +828,8 @@ model ServiceRecord {
   warrantyUntil  DateTime?         @map("warranty_until") @db.Date
   warrantyNotes  String?           @map("warranty_notes")
   notes          String?
+  /// Fault codes (Diagnostics) this work was for, e.g. P0301. Never marks a code repaired.
+  faultCodes     String[]          @default([]) @map("fault_codes")
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 

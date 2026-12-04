@@ -45,6 +45,24 @@ export function useDiagnosticCodes(vehicleId: string, params: CodeListParams = {
   });
 }
 
+/**
+ * The latest saved scan, its codes and those the history calls recurring: the health summaries'
+ * data (Diagnostics overview, the vehicle page). The code query is the record form's too.
+ */
+export function useLatestScan(vehicleId: string) {
+  const scans = useDiagnosticScans(vehicleId, { pageSize: 1 });
+  const history = useDiagnosticCodes(vehicleId, { pageSize: 100 });
+  const latest = scans.data?.items[0] ?? null;
+  return {
+    scans,
+    latest,
+    codes: [...new Set(latest?.codes.map(({ code }) => code))],
+    recurring: (history.data?.items ?? [])
+      .filter((item) => item.inLatestScan && item.recurring)
+      .map(({ code }) => code),
+  };
+}
+
 export function useDiagnosticScan(vehicleId: string, id: string) {
   return useQuery({
     queryKey: diagnosticsKeys.scan(vehicleId, id),

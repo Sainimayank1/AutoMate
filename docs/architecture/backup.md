@@ -8,7 +8,7 @@ Exports, a full JSON backup and restoring one. Product scope: [MODULES.md M12](.
 - **Backup file** (`GET /backup`, `Backup` in `@automate/shared`): `format: "automate-backup"`, `version` (`BACKUP_VERSION`, bumped only when a field changes meaning), `exportedAt`, every vehicle (archived ones too) and the papers that aren't a vehicle's. With `vehicleId` it is that vehicle's archive. Each vehicle holds:
   - the vehicle's create fields plus `archived`;
   - fill-ups (each with its `backupId`, so trips can re-link their fuel);
-  - service records (workshop by name; items lose their schedule and part links);
+  - service records (workshop by name, with the fault codes they were for; items lose their schedule and part links);
   - manual, recurring-recorded and imported expenses, each with its refunds, category by system key or the user's own by name (with icon and cost class). A shared expense comes back as each vehicle's share, and a loan payment without its loan link;
   - trips and plans in the Trips module's own versioned shape (`TripBackupService`);
   - saved diagnostic scans (`diagnostics`, in the API's create shape; files from before them have none);

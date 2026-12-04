@@ -47,7 +47,8 @@ export const codesComplete = (steps: Record<ScanStep, ScanStepResult>) =>
   CODE_STEPS.every((step) => steps[step].state !== "failed");
 
 const ecu = z.string().regex(/^[0-9A-F]{2,8}$/, "Unknown ECU address");
-const dtcCode = z.string().regex(/^[PCBU][0-3][0-9A-F]{3}$/, "Not a trouble code");
+/** A trouble code as the car reports it: P0301, U0100. */
+export const dtcCodeSchema = z.string().regex(/^[PCBU][0-3][0-9A-F]{3}$/, "Not a trouble code");
 
 const stepResult = z.discriminatedUnion("state", [
   z.object({ state: z.literal("done") }),
@@ -111,7 +112,7 @@ export const createDiagnosticScanSchema = z.object({
   }),
   statuses: z.array(monitorStatus).max(16).default([]),
   codes: z
-    .array(z.object({ code: dtcCode, kind: z.enum(["STORED", "PENDING", "PERMANENT"]), ecu }))
+    .array(z.object({ code: dtcCodeSchema, kind: z.enum(["STORED", "PENDING", "PERMANENT"]), ecu }))
     .max(200)
     .default([])
     .refine(
@@ -121,7 +122,7 @@ export const createDiagnosticScanSchema = z.object({
     ),
   freezeFrame: z
     .object({
-      code: dtcCode,
+      code: dtcCodeSchema,
       ecu,
       values: z.array(reading(OBD_LIVE_PIDS)).max(OBD_LIVE_PIDS.length),
     })
@@ -140,7 +141,7 @@ export type UpdateDiagnosticScanValues = z.output<typeof updateDiagnosticScanSch
 
 export const diagnosticScanListQuerySchema = paginationQuerySchema.extend({
   /** Only scans that reported this code. */
-  code: dtcCode.optional(),
+  code: dtcCodeSchema.optional(),
 });
 export type DiagnosticScanListQuery = z.output<typeof diagnosticScanListQuerySchema>;
 
@@ -190,6 +191,16 @@ export interface DiagnosticCodeComparison {
   recurring: boolean;
   /** Scans in a row, up to this one, that reported it: 2 or more is persistent. */
   streak: number;
+  /** The latest repair logged for it between the previous scan and this one; null without one. */
+  repair: DiagnosticRepair | null;
+}
+
+/** A service record linked to a code (Maintenance): work logged, never proof of a fix. */
+export interface DiagnosticRepair {
+  recordId: string;
+  title: string;
+  /** YYYY-MM-DD */
+  serviceDate: string;
 }
 
 export interface DiagnosticScanDetail extends DiagnosticScan {
@@ -215,4 +226,13 @@ export interface DiagnosticCodeHistory {
   recurring: boolean;
   /** Latest scans in a row reporting it (0 when the latest doesn't). */
   streak: number;
+  /** The latest repair logged for it, and what the scans after it said; null without one. */
+  repair:
+    | (DiagnosticRepair & {
+        /** Scans after the repair that read every code list or reported the code. */
+        scansSince: number;
+        /** One of them reported it again. */
+        reportedSince: boolean;
+      })
+    | null;
 }

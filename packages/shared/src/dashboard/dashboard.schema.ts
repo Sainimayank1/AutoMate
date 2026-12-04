@@ -70,11 +70,15 @@ export interface StatusItem {
 /** Where an action-centre item comes from (Documents, EMI and reminders join later). */
 /** `payment`: a recurring payment or loan EMI due or overdue (Expenses). */
 /** `reminder`: one of the user's own reminders, due or overdue (Notifications). */
+/** `diagnostics`: fault codes in the latest saved scan (Diagnostics). */
 export type ItemSource =
-  "maintenance" | "insurance" | "warranty" | "payment" | "document" | "reminder";
+  "maintenance" | "insurance" | "warranty" | "payment" | "document" | "reminder" | "diagnostics";
 
-/** How soon: overdue (or expired), due today, due soon, or just worth knowing. */
-export type DueState = "overdue" | "due_today" | "due_soon" | "info";
+/**
+ * How soon: overdue (or expired), due today, due soon, or just worth knowing. `reported`: a fault
+ * the car reported, which has no due date.
+ */
+export type DueState = "overdue" | "due_today" | "due_soon" | "info" | "reported";
 
 /** A status item in the action centre: its state, source and the one action that fits. */
 export interface ActionItem extends StatusItem {

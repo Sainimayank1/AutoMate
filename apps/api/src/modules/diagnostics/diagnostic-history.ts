@@ -1,14 +1,19 @@
 import type {
   DiagnosticCodeComparison,
   DiagnosticCodeHistory,
+  DiagnosticRepair,
   DiagnosticScanDetail,
   DtcKind,
 } from "@automate/shared";
+
+import type { FaultCodeRepair } from "@/modules/maintenance/service-records.service";
 
 /** One saved scan as the history needs it, oldest first. */
 export type TimelineScan = {
   id: string;
   scannedAt: Date;
+  /** The day it was read on, in the account's time zone (YYYY-MM-DD). */
+  day: string;
   /** Every code list was read: only then does a missing code count as missing. */
   complete: boolean;
   codes: { code: string; kind: DtcKind }[];
@@ -20,6 +25,16 @@ const CHANGE_ORDER = { NEW: 0, STILL_REPORTED: 1, NO_LONGER_REPORTED: 2 } as con
 const kindsOf = (scan: TimelineScan, code: string) =>
   KIND_ORDER.filter((kind) => scan.codes.some((item) => item.code === code && item.kind === kind));
 const reports = (scan: TimelineScan, code: string) => scan.codes.some((item) => item.code === code);
+
+/** Read after the repair: on a later day, or the same day after the record was saved. */
+const after = (scan: TimelineScan, repair: FaultCodeRepair) =>
+  scan.day > repair.serviceDate ||
+  (scan.day === repair.serviceDate && scan.scannedAt > repair.createdAt);
+const asRepair = ({ recordId, title, serviceDate }: FaultCodeRepair): DiagnosticRepair => ({
+  recordId,
+  title,
+  serviceDate,
+});
 
 /**
  * A code's record up to `upTo` (an index in the timeline). A scan that missed a code list neither
@@ -47,20 +62,33 @@ function codeRecord(timeline: TimelineScan[], code: string, upTo: number) {
   return { timesSeen, recurring, streak };
 }
 
-/** The scan at `index` against the latest earlier scan that read every code list. */
+/**
+ * The scan at `index` against the latest earlier scan that read every code list, with the repair
+ * logged for each code between the two (`repairs` oldest first).
+ */
 export function compareScan(
   timeline: TimelineScan[],
   index: number,
+  repairs: FaultCodeRepair[] = [],
 ): DiagnosticScanDetail["comparison"] {
   const scan = timeline[index]!;
   const previous = timeline.slice(0, index).findLast((item) => item.complete) ?? null;
   const current = [...new Set(scan.codes.map(({ code }) => code))];
+  const repairOf = (code: string) => {
+    const repair = previous
+      ? repairs.findLast(
+          (item) => item.codes.includes(code) && !after(previous, item) && after(scan, item),
+        )
+      : undefined;
+    return repair ? asRepair(repair) : null;
+  };
   const codes: DiagnosticCodeComparison[] = current.map((code) => ({
     code,
     // The first scan's codes are all new: seen for the first time.
     change: previous && reports(previous, code) ? "STILL_REPORTED" : "NEW",
     kinds: kindsOf(scan, code),
     ...codeRecord(timeline, code, index),
+    repair: repairOf(code),
   }));
   if (previous && scan.complete) {
     for (const code of new Set(previous.codes.map((item) => item.code))) {
@@ -70,6 +98,7 @@ export function compareScan(
         change: "NO_LONGER_REPORTED",
         kinds: kindsOf(previous, code),
         ...codeRecord(timeline, code, index),
+        repair: repairOf(code),
       });
     }
   }
@@ -94,8 +123,27 @@ export function scanChanges(timeline: TimelineScan[], index: number) {
   };
 }
 
-/** Every code the timeline reported, those in the latest scan first, then the most recent. */
-export function codeHistory(timeline: TimelineScan[]): DiagnosticCodeHistory[] {
+/**
+ * Every code the timeline reported, those in the latest scan first, then the most recent; each
+ * with its latest repair and what the scans after it said (`repairs` oldest first).
+ */
+export function codeHistory(
+  timeline: TimelineScan[],
+  repairs: FaultCodeRepair[] = [],
+): DiagnosticCodeHistory[] {
+  const repairOf = (code: string): DiagnosticCodeHistory["repair"] => {
+    const repair = repairs.findLast((item) => item.codes.includes(code));
+    if (!repair) return null;
+    // A scan that missed a code list and didn't report it can't say anything about it.
+    const since = timeline.filter(
+      (scan) => after(scan, repair) && (scan.complete || reports(scan, code)),
+    );
+    return {
+      ...asRepair(repair),
+      scansSince: since.length,
+      reportedSince: since.some((scan) => reports(scan, code)),
+    };
+  };
   const latest = timeline.length - 1;
   const codes = new Map<string, { first: TimelineScan; last: TimelineScan }>();
   for (const scan of timeline) {
@@ -112,6 +160,7 @@ export function codeHistory(timeline: TimelineScan[]): DiagnosticCodeHistory[] {
       lastSeenAt: last.scannedAt.toISOString(),
       inLatestScan: last === timeline[latest],
       ...codeRecord(timeline, code, latest),
+      repair: repairOf(code),
     }))
     .sort(
       (a, b) =>

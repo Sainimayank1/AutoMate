@@ -1,4 +1,8 @@
-import type { DiagnosticCodeHistory, DiagnosticScanDetail } from "@automate/shared";
+import {
+  type DiagnosticCodeHistory,
+  type DiagnosticScanDetail,
+  OBD_LIVE_PIDS,
+} from "@automate/shared";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -364,6 +368,7 @@ function savedScan(overrides: Partial<DiagnosticScanDetail> = {}): DiagnosticSca
           timesSeen: 2,
           recurring: false,
           streak: 2,
+          repair: null,
         },
         {
           code: "P0171",
@@ -372,6 +377,7 @@ function savedScan(overrides: Partial<DiagnosticScanDetail> = {}): DiagnosticSca
           timesSeen: 1,
           recurring: false,
           streak: 0,
+          repair: null,
         },
       ],
     },
@@ -390,6 +396,7 @@ describe("diagnostic history", () => {
       inLatestScan: true,
       recurring: false,
       streak: 2,
+      repair: null,
     },
   ];
 
@@ -499,5 +506,156 @@ describe("diagnostic history", () => {
     historyApi([]);
     renderApp(`/diagnostics/history/${SCAN_ID}`);
     expect(await screen.findByText("Scan not found")).toBeInTheDocument();
+  });
+
+  const repair = { recordId: "record-1", title: "Coil replaced", serviceDate: "2026-12-02" };
+
+  it("names the repair logged between two scans, never calling the code fixed", async () => {
+    const scan = savedScan();
+    mockApi((config) => {
+      const url = config.url ?? "";
+      if (url === "/vehicles") return okPage([victoris]);
+      if (url.endsWith(`/diagnostic-scans/${SCAN_ID}`)) {
+        return ok({
+          ...scan,
+          comparison: {
+            ...scan.comparison,
+            codes: scan.comparison.codes.map((code) => ({ ...code, repair })),
+          },
+        });
+      }
+      return fail(404, "NOT_FOUND", "Not found");
+    });
+    renderApp(`/diagnostics/history/${SCAN_ID}`);
+
+    const comparison = (
+      await screen.findByRole("heading", { name: "Since the previous scan" })
+    ).closest("[data-slot=card]") as HTMLElement;
+    const still = within(comparison).getByRole("region", { name: "Still reported" });
+    expect(still).toHaveTextContent("Still reported after the repair logged on 02/12/2026.");
+    const gone = within(comparison).getByRole("region", { name: "No longer reported" });
+    expect(gone).toHaveTextContent(
+      "Not reported in this scan, after the repair logged on 02/12/2026. One scan alone doesn't confirm the fix.",
+    );
+    expect(within(gone).getByRole("link", { name: /repair logged/ })).toHaveAttribute(
+      "href",
+      `/maintenance/records/${victoris.id}/record-1`,
+    );
+    expect(screen.getByRole("link", { name: "Log repair for P0301" })).toHaveAttribute(
+      "href",
+      "/maintenance/records/new?faultCode=P0301",
+    );
+  });
+
+  it("says what the scans since a code's repair reported", async () => {
+    mockApi((config) => {
+      const url = config.url ?? "";
+      if (url === "/vehicles") return okPage([victoris]);
+      if (url.endsWith("/diagnostic-scans")) return okPage([savedScan()]);
+      if (url.endsWith("/diagnostic-codes")) {
+        return okPage([{ ...codes[0], repair: { ...repair, scansSince: 1, reportedSince: true } }]);
+      }
+      return fail(404, "NOT_FOUND", "Not found");
+    });
+    renderApp("/diagnostics/history");
+
+    const overTime = (await screen.findByRole("heading", { name: "Codes over time" })).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
+    expect(
+      await within(overTime).findByText(/Repair logged 02\/12\/2026, reported again since/),
+    ).toBeInTheDocument();
+    expect(within(overTime).getByRole("link", { name: "Coil replaced" })).toHaveAttribute(
+      "href",
+      `/maintenance/records/${victoris.id}/record-1`,
+    );
+    expect(
+      within(overTime).getByRole("link", { name: "Log repair for P0301" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("vehicle health", () => {
+  const recurring: DiagnosticCodeHistory = {
+    code: "P0301",
+    kinds: ["STORED"],
+    firstSeenAt: "2026-11-20T09:30:00.000Z",
+    lastSeenAt: "2026-12-03T09:30:00.000Z",
+    timesSeen: 3,
+    inLatestScan: true,
+    recurring: true,
+    streak: 1,
+    repair: null,
+  };
+
+  function healthApi(scans: DiagnosticScanDetail[]) {
+    return mockApi((config) => {
+      const url = config.url ?? "";
+      if (url === "/vehicles") return okPage([victoris]);
+      if (url === `/vehicles/${victoris.id}`) return ok(victoris);
+      if (url.endsWith("/diagnostic-scans")) return okPage(scans);
+      if (url.endsWith("/diagnostic-codes")) return okPage(scans.length ? [recurring] : []);
+      return fail(404, "NOT_FOUND", "Not found");
+    });
+  }
+
+  it("sums up the latest saved scan on the overview", async () => {
+    healthApi([savedScan()]);
+    renderApp("/diagnostics");
+
+    const card = (await screen.findByRole("heading", { name: "Vehicle health" })).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
+    const row = async (label: string) =>
+      (await within(card).findByText(label)).nextElementSibling as HTMLElement;
+    expect(await row("Check-engine light")).toHaveTextContent("On");
+    expect(await row("Codes")).toHaveTextContent("P0301");
+    expect(await row("Latest scan")).toHaveTextContent(
+      "1 no longer reported since the previous scan",
+    );
+    expect(await row("Recurring")).toHaveTextContent("P0301");
+    const supported = OBD_LIVE_PIDS.filter(({ pid }) => [1, 2, 12, 13].includes(pid)).length;
+    expect(await row("Supported sensors")).toHaveTextContent(
+      `${supported} of ${OBD_LIVE_PIDS.length}`,
+    );
+    expect(within(card).getByRole("link", { name: /View history/ })).toHaveAttribute(
+      "href",
+      "/diagnostics/history",
+    );
+  });
+
+  it("says how to get a first scan, with no sensor count before an adapter", async () => {
+    healthApi([]);
+    renderApp("/diagnostics");
+
+    const card = (await screen.findByRole("heading", { name: "Vehicle health" })).closest(
+      "[data-slot=card]",
+    ) as HTMLElement;
+    expect(
+      await within(card).findByText(/No saved scans yet. Scan for codes and save the scan/),
+    ).toBeInTheDocument();
+    expect(within(card).getByText("Connect an adapter to see")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Go to fault codes" })).toHaveAttribute(
+      "href",
+      "/diagnostics/codes",
+    );
+  });
+
+  it("shows the latest saved scan on the vehicle page", async () => {
+    healthApi([savedScan()]);
+    renderApp(`/garage/${victoris.id}`);
+
+    const card = (
+      await screen.findByText("Diagnostics", { selector: "[data-slot=card-title]" })
+    ).closest("[data-slot=card]") as HTMLElement;
+    expect(await within(card).findByText("Check-engine light on")).toBeInTheDocument();
+    expect(within(card).getByText("Codes reported").nextElementSibling).toHaveTextContent("P0301");
+    expect((await within(card).findByText("Pattern")).nextElementSibling).toHaveTextContent(
+      "P0301 recurring",
+    );
+    expect(within(card).getByRole("link", { name: "Open diagnostics" })).toHaveAttribute(
+      "href",
+      "/diagnostics",
+    );
   });
 });

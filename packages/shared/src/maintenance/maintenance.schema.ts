@@ -16,6 +16,7 @@ import {
   type PeriodWindow,
   ReportingPeriod,
 } from "../common/periods.js";
+import { dtcCodeSchema } from "../diagnostics/scan.schema.js";
 import { fromPaise, toPaise } from "../expenses/expense.schema.js";
 import { ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
 import {
@@ -181,6 +182,7 @@ export const REPAIR_RECORD_TYPES: readonly ServiceRecordType[] = [
 ];
 
 export const SERVICE_RECORD_ITEMS_MAX = 30;
+export const SERVICE_RECORD_CODES_MAX = 10;
 
 const money = (message: string) => optionalDecimal(10, 2, message);
 
@@ -224,6 +226,12 @@ export const serviceRecordFieldsSchema = z.object({
   items: z
     .array(serviceRecordItemSchema)
     .max(SERVICE_RECORD_ITEMS_MAX, `Up to ${SERVICE_RECORD_ITEMS_MAX} items`)
+    .optional(),
+  /** Fault codes (Diagnostics) this work was for; linking one never marks it repaired. */
+  faultCodes: z
+    .array(dtcCodeSchema)
+    .max(SERVICE_RECORD_CODES_MAX, `Up to ${SERVICE_RECORD_CODES_MAX} codes`)
+    .refine((codes) => new Set(codes).size === codes.length, "A code is listed twice")
     .optional(),
 });
 
@@ -434,6 +442,8 @@ export interface ServiceRecord {
   warrantyNotes: string | null;
   notes: string | null;
   items: ServiceRecordItem[];
+  /** Fault codes it was for (Diagnostics). */
+  faultCodes: string[];
   /** Its money in Expenses; null when it cost nothing. */
   expenseId: string | null;
   createdAt: string;

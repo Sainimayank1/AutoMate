@@ -1,4 +1,5 @@
 import type {
+  DiagnosticCodeHistory,
   Inspection,
   MaintenanceAnalytics,
   MaintenanceOverview,
@@ -25,6 +26,21 @@ const SCHEDULES = `/vehicles/${victoris.id}/maintenance-schedules`;
 const RECORDS = `/vehicles/${victoris.id}/service-records`;
 const COMPONENTS = `/vehicles/${victoris.id}/components`;
 const INSPECTIONS = `/vehicles/${victoris.id}/inspections`;
+const CODES = `/vehicles/${victoris.id}/diagnostic-codes`;
+
+/** A code in the code history of the saved scans (Diagnostics). */
+const codeHistory = (overrides: Partial<DiagnosticCodeHistory> = {}): DiagnosticCodeHistory => ({
+  code: "P0301",
+  kinds: ["STORED"],
+  firstSeenAt: "2026-11-20T09:30:00.000Z",
+  lastSeenAt: "2026-12-03T09:30:00.000Z",
+  inLatestScan: true,
+  timesSeen: 2,
+  recurring: false,
+  streak: 2,
+  repair: null,
+  ...overrides,
+});
 
 const distanceDue = (kmRemaining: number, status: ScheduleStatus): ScheduleDue => ({
   status,
@@ -408,6 +424,7 @@ const serviced: ServiceRecord = {
   warrantyUntil: null,
   warrantyNotes: null,
   notes: null,
+  faultCodes: [],
   items: [
     {
       id: "i1",
@@ -508,6 +525,111 @@ describe("service records", () => {
     expect(dialog).toHaveTextContent("Its expense of ₹6,850.00 is deleted too");
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls.some((call) => call.method === "delete")).toBe(true));
+  });
+});
+
+describe("fault codes", () => {
+  it(
+    "logs a repair for a fault code: linked to the codes, saved only on Save",
+    { timeout: 15_000 },
+    async () => {
+      const calls = api({
+        "GET /vehicles": () => okPage([victoris]),
+        [`GET ${SCHEDULES}`]: () => okPage([]),
+        "GET /maintenance-providers": () => okPage([]),
+        [`GET ${CODES}`]: () =>
+          okPage([codeHistory(), codeHistory({ code: "P0420", inLatestScan: false })]),
+        [`POST ${RECORDS}`]: () => ok({ ...serviced, faultCodes: ["P0420"] }, 201),
+      });
+      renderApp("/maintenance/records/new?faultCode=p0301");
+      const user = userEvent.setup();
+
+      const banner = await screen.findByText(/Opened from fault code/);
+      // The code titles are a lazily loaded chunk.
+      await waitFor(() =>
+        expect(banner).toHaveTextContent(
+          "Opened from fault code P0301 · Cylinder 1 Misfire Detected",
+        ),
+      );
+      expect(screen.getByText("Nothing is saved until you press Save record")).toBeInTheDocument();
+      expect(screen.getByLabelText("Title")).toHaveValue("P0301 repair");
+      const linked = screen.getByRole("list", { name: "Linked codes" });
+      expect(linked).toHaveTextContent("P0301");
+
+      // The other code from the saved scans is offered; P0301 is already linked.
+      await user.click(screen.getByRole("combobox", { name: /Add a code/ }));
+      expect(screen.queryByRole("option", { name: /P0301/ })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("option", { name: /P0420/ }));
+      await user.click(screen.getByRole("button", { name: "Remove P0301" }));
+      expect(linked).not.toHaveTextContent("P0301");
+
+      await user.type(screen.getByLabelText("Odometer"), "8450");
+      await user.type(screen.getByLabelText("Total"), "1500");
+      await user.click(screen.getByRole("button", { name: "Save record" }));
+
+      await waitFor(() => expect(calls.some((call) => call.method === "post")).toBe(true));
+      expect(bodyOf(calls.find((call) => call.method === "post"))).toMatchObject({
+        type: "REPAIR",
+        title: "P0301 repair",
+        categoryKey: "ENGINE.DIAGNOSTICS",
+        faultCodes: ["P0420"],
+      });
+    },
+  );
+
+  it("lists the latest scan's codes on the overview, with Log repair or the repair logged", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      [`GET ${OVERVIEW}`]: () => ok(overview()),
+      [`GET ${CODES}`]: () =>
+        okPage([
+          codeHistory(),
+          codeHistory({
+            code: "P0171",
+            kinds: ["PENDING"],
+            repair: {
+              recordId: serviced.id,
+              title: "Injector cleaned",
+              serviceDate: "2026-12-03",
+              scansSince: 0,
+              reportedSince: false,
+            },
+          }),
+          codeHistory({ code: "P0420", inLatestScan: false }),
+        ]),
+    });
+    renderApp("/maintenance");
+
+    const card = (await screen.findByText("From the latest scan")).closest("[data-slot=card]");
+    const scoped = within(card as HTMLElement);
+    expect(scoped.getByText(/^03\/12\/2026/)).toBeInTheDocument();
+    expect(scoped.getByText("Get it checked promptly")).toBeInTheDocument();
+    expect(scoped.getByRole("link", { name: "Log repair for P0301" })).toHaveAttribute(
+      "href",
+      "/maintenance/records/new?faultCode=P0301",
+    );
+    expect(scoped.getByRole("link", { name: "Injector cleaned" })).toHaveAttribute(
+      "href",
+      `/maintenance/records/${victoris.id}/${serviced.id}`,
+    );
+    expect(scoped.getByText(/Repair logged 03\/12\/2026, scan again to check/)).toBeInTheDocument();
+    // Only the latest scan's codes.
+    expect(scoped.queryByText("P0420")).not.toBeInTheDocument();
+  });
+
+  it("shows a record's codes and sends the user to scan again", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      [`GET ${RECORDS}/${serviced.id}`]: () => ok({ ...serviced, faultCodes: ["P0301"] }),
+    });
+    renderApp(`/maintenance/records/${victoris.id}/${serviced.id}`);
+
+    expect(await screen.findByText("Cylinder 1 Misfire Detected")).toBeInTheDocument();
+    expect(screen.getByText(/A record alone doesn't confirm the fix/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /View in diagnostics/ })).toHaveAttribute(
+      "href",
+      "/diagnostics/history",
+    );
   });
 });
 

@@ -10,7 +10,7 @@ import {
 } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
-import { CalendarCheck, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { CalendarCheck, Plus, ReceiptText, ScanLine, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   FormProvider,
@@ -42,6 +42,8 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useDiagnosticCodes } from "@/features/diagnostics/hooks/use-diagnostic-scans";
+import { useCodeDescription } from "@/features/diagnostics/hooks/use-dtc-library";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { FormSection } from "@/features/maintenance/components/form-section";
@@ -59,6 +61,7 @@ import {
   formatNumber,
 } from "@/utils/format";
 
+import { RecordFaultCodes } from "./record-fault-codes";
 import {
   type RecordFormOutput,
   recordFormSchema,
@@ -71,6 +74,7 @@ const NONE = "none";
  * Stitch "Add Service Record" ("Log service") and its edit variant: a task page with numbered
  * sections, the work done (items can complete schedules), the cost breakdown with its total, and
  * a summary. The total shown is the shared `serviceRecordTotal` rule; the API stores its own.
+ * "From fault code" adds the fault codes section; it shows whenever the car has saved scan codes.
  */
 export function RecordForm({
   mode,
@@ -78,6 +82,7 @@ export function RecordForm({
   schedules,
   components,
   completing,
+  fromFaultCode,
   defaultValues,
   backTo,
   onSave,
@@ -90,6 +95,8 @@ export function RecordForm({
   components: VehicleComponent[];
   /** Opened from a schedule's "Mark completed". */
   completing?: MaintenanceSchedule;
+  /** Opened from a fault code's "Log repair". */
+  fromFaultCode?: string;
   defaultValues: RecordFormValues;
   backTo: string;
   onSave: (values: RecordFormOutput) => Promise<unknown>;
@@ -143,6 +150,7 @@ export function RecordForm({
               Completing {completing.name}
             </div>
           )}
+          {fromFaultCode && <FaultCodeBanner code={fromFaultCode} />}
           <RecordFields vehicle={vehicle} schedules={schedules} components={components} />
         </form>
       </FormProvider>
@@ -177,6 +185,12 @@ function RecordFields({
   const values = useWatch({ control });
   const items = useFieldArray({ control, name: "items" });
   const providers = useProviders().data ?? [];
+  const choices = (useDiagnosticCodes(vehicle.id, { pageSize: 100 }).data?.items ?? []).map(
+    ({ code }) => code,
+  );
+  // The fault codes section is step 2 when shown; the steps after it move down one.
+  const withCodes = (values.faultCodes?.length ?? 0) > 0 || choices.length > 0;
+  const step = (n: number) => (withCodes ? n + 1 : n);
 
   const computed = breakdownTotal(values);
   const total =
@@ -269,7 +283,9 @@ function RecordFields({
           </div>
         </FormSection>
 
-        <FormSection step={2} title="When & where">
+        {withCodes && <RecordFaultCodes step={2} choices={choices} />}
+
+        <FormSection step={step(2)} title="When & where">
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               control={control}
@@ -337,7 +353,7 @@ function RecordFields({
         </FormSection>
 
         <FormSection
-          step={3}
+          step={step(3)}
           title="Work done"
           aside={
             <Button
@@ -462,7 +478,7 @@ function RecordFields({
           </p>
         </FormSection>
 
-        <FormSection step={4} title="Cost">
+        <FormSection step={step(4)} title="Cost">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {money("labourAmount", "Labour")}
             {money("partsAmount", "Parts")}
@@ -522,7 +538,7 @@ function RecordFields({
           </p>
         </FormSection>
 
-        <FormSection step={5} title="Warranty & notes">
+        <FormSection step={step(5)} title="Warranty & notes">
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               control={control}
@@ -592,6 +608,13 @@ function RecordFields({
           <SummaryRow label="Workshop">{values.providerName || "—"}</SummaryRow>
           <SummaryRow label="Items">{formatNumber(values.items?.length ?? 0)}</SummaryRow>
           <SummaryRow label="Completes">{completes.length ? completes.join(", ") : "—"}</SummaryRow>
+          {withCodes && (
+            <SummaryRow label="Fault codes">
+              <span className="font-mono tabular-nums">
+                {values.faultCodes?.length ? values.faultCodes.join(", ") : "—"}
+              </span>
+            </SummaryRow>
+          )}
         </dl>
         <div className="flex items-baseline justify-between gap-2 border-t pt-3">
           <span className="text-sm text-muted-foreground">Total</span>
@@ -613,6 +636,21 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
     <div className="flex justify-between gap-3">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="text-right font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function FaultCodeBanner({ code }: { code: string }) {
+  const { title } = useCodeDescription(code);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2.5 text-sm lg:col-span-12">
+      <span className="flex items-center gap-2.5">
+        <ScanLine className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span>
+          Opened from fault code <span className="font-mono tabular-nums">{code}</span> · {title}
+        </span>
+      </span>
+      <span className="text-muted-foreground">Nothing is saved until you press Save record</span>
     </div>
   );
 }

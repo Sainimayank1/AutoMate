@@ -25,12 +25,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDateTime, formatNumber } from "@/utils/format";
+import { formatDate, formatDateTime, formatNumber } from "@/utils/format";
 
 import { DiagnosticsLayout } from "./components/diagnostics-layout";
 import { StepList } from "./components/scan-card";
 import { ScanResults } from "./components/scan-results";
-import { TRANSPORT_LABELS } from "./constants";
+import { logRepairPath, recordPath, TRANSPORT_LABELS } from "./constants";
 import { useDeleteScan, useDiagnosticScan, useUpdateScan } from "./hooks/use-diagnostic-scans";
 import { useCodeDescription } from "./hooks/use-dtc-library";
 import { fromSaved } from "./obd/dtc-scan";
@@ -134,6 +134,15 @@ function ScanDetails({ vehicle }: { vehicle: Vehicle }) {
       <ScanResults
         scan={fromSaved(scan)}
         lead={<ComparisonCard scan={scan} />}
+        codeAction={(code) => (
+          <Link
+            to={logRepairPath(code)}
+            className="text-xs font-medium text-primary hover:underline"
+            aria-label={`Log repair for ${code}`}
+          >
+            Log repair
+          </Link>
+        )}
         aside={<NotesCard key={scan.id} scan={scan} />}
         asideEnd={
           <Card size="sm">
@@ -211,7 +220,7 @@ function ComparisonCard({ scan }: { scan: DiagnosticScanDetail }) {
               >
                 <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
                 {items.map((item) => (
-                  <ComparedCode key={item.code} item={item} />
+                  <ComparedCode key={item.code} item={item} vehicleId={scan.vehicleId} />
                 ))}
               </section>
             );
@@ -221,7 +230,7 @@ function ComparisonCard({ scan }: { scan: DiagnosticScanDetail }) {
   );
 }
 
-function ComparedCode({ item }: { item: DiagnosticCodeComparison }) {
+function ComparedCode({ item, vehicleId }: { item: DiagnosticCodeComparison; vehicleId: string }) {
   const { title, description } = useCodeDescription(item.code);
   const gone = item.change === "NO_LONGER_REPORTED";
   const record = [
@@ -252,10 +261,23 @@ function ComparedCode({ item }: { item: DiagnosticCodeComparison }) {
           </span>
         )}
       </div>
-      {gone && (
+      {item.repair ? (
         <p className="text-xs text-muted-foreground">
-          Not reported in this scan. That alone doesn't mean it's repaired.
+          {gone ? "Not reported in this scan, after the " : "Still reported after the "}
+          <Link
+            to={recordPath(vehicleId, item.repair)}
+            className="font-medium text-foreground hover:underline"
+          >
+            repair logged on {formatDate(item.repair.serviceDate)}
+          </Link>
+          {gone ? ". One scan alone doesn't confirm the fix." : "."}
         </p>
+      ) : (
+        gone && (
+          <p className="text-xs text-muted-foreground">
+            Not reported in this scan. That alone doesn't mean it's repaired.
+          </p>
+        )
       )}
     </div>
   );

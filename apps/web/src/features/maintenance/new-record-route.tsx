@@ -1,3 +1,4 @@
+import { dtcCodeSchema } from "@automate/shared";
 import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { RecordForm } from "@/features/maintenance/components/record-form";
 import {
   newRecordForm,
+  newRecordFromFaultCode,
   newRecordFromInspection,
 } from "@/features/maintenance/components/record-form-model";
 import {
@@ -21,8 +23,9 @@ import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { accountToday } from "@/utils/account-time";
 
 /**
- * `/maintenance/records/new[?schedule=<id> | ?inspection=<id>]`: log a service for the active
- * vehicle, completing a schedule or repairing an inspection's issues.
+ * `/maintenance/records/new[?schedule=<id> | ?inspection=<id> | ?faultCode=<code>]`: log a
+ * service for the active vehicle, completing a schedule, repairing an inspection's issues or a
+ * repair for a fault code (Diagnostics' "Log repair": linked, never marked repaired).
  */
 export function Component() {
   const { activeVehicle, isPending, isError, data, error, refetch } = useActiveVehicle();
@@ -31,6 +34,7 @@ export function Component() {
   const schedules = useSchedules(activeVehicle?.id, { pageSize: 100 });
   const inspectionId = params.get("inspection") ?? "";
   const inspection = useInspection(activeVehicle?.id ?? "", inspectionId);
+  const faultCode = dtcCodeSchema.safeParse(params.get("faultCode")?.toUpperCase()).data;
   const create = useCreateServiceRecord(activeVehicle?.id ?? "");
   // One id per visit: a retried save returns the record it already made.
   const [id] = useState(() => crypto.randomUUID());
@@ -75,17 +79,22 @@ export function Component() {
       schedules={list}
       components={parts.data?.items ?? []}
       completing={completing}
+      fromFaultCode={faultCode}
       defaultValues={
         inspection.data
           ? newRecordFromInspection(accountToday(), inspection.data)
-          : newRecordForm(accountToday(), completing)
+          : faultCode
+            ? newRecordFromFaultCode(accountToday(), faultCode)
+            : newRecordForm(accountToday(), completing)
       }
       backTo={
         inspection.data
           ? `/maintenance/inspections/${inspection.data.id}`
           : completing
             ? `/maintenance/schedules/${completing.id}`
-            : "/maintenance"
+            : faultCode
+              ? "/diagnostics/history"
+              : "/maintenance"
       }
       onSave={(values) => create.mutateAsync({ ...values, id })}
     />
