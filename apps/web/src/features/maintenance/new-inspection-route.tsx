@@ -1,4 +1,3 @@
-import { istToday } from "@automate/shared";
 import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -10,6 +9,7 @@ import { InspectionForm } from "@/features/maintenance/components/inspection-for
 import { newInspectionForm } from "@/features/maintenance/components/inspection-form-model";
 import { useComponents, useCreateInspection } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 
 /** `/maintenance/inspections/new`: record a checklist inspection of the active vehicle. */
 export function Component() {
@@ -40,7 +40,7 @@ export function Component() {
       mode="create"
       vehicle={activeVehicle}
       components={parts.data?.items ?? []}
-      defaultValues={newInspectionForm(istToday(new Date()))}
+      defaultValues={newInspectionForm(accountToday())}
       backTo="/maintenance/inspections"
       onSave={(values) => create.mutateAsync({ ...values, id })}
     />

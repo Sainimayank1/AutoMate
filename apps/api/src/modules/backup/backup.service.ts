@@ -63,6 +63,7 @@ import {
 } from "@nestjs/common";
 import { z } from "zod";
 
+import { decimalText } from "@/common/decimal";
 import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type {
@@ -87,6 +88,7 @@ import { ServiceRecordsService } from "@/modules/maintenance/service-records.ser
 import { type TripBackupRow, TripBackupService } from "@/modules/trips/trip-backup.service";
 import { toVehicle } from "@/modules/vehicles/vehicles.mapper";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 import { ThumbnailService } from "@/storage/thumbnail.service";
@@ -234,6 +236,7 @@ export class BackupService {
     private readonly budgets: ExpenseBudgetsService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly thumbs: ThumbnailService,
+    private readonly regional: RegionalService,
   ) {}
 
   async export(userId: string, vehicleId?: string): Promise<Backup> {
@@ -248,6 +251,7 @@ export class BackupService {
       format: BACKUP_FORMAT,
       version: BACKUP_VERSION,
       exportedAt: new Date().toISOString(),
+      currency: (await this.regional.of(userId)).currency,
       vehicles: backedUp,
       documents: vehicleId ? [] : await this.documentRows(userId, null),
       profilePhoto: vehicleId ? null : await this.profilePhoto(userId),
@@ -601,7 +605,7 @@ export class BackupService {
         odometerKm: fill.odometerKm,
         fuelType: fill.fuelType,
         quantity: fill.quantity.toFixed(3),
-        pricePerUnit: fill.pricePerUnit.toFixed(3),
+        pricePerUnit: decimalText(fill.pricePerUnit, 3),
         totalAmount: fill.totalAmount.toFixed(2),
         isFullTank: fill.isFullTank,
         missedPrevious: fill.missedPrevious,
@@ -768,6 +772,14 @@ export class BackupService {
   // ── Restore ────────────────────────────────────────────────────────────────
 
   private async plan(userId: string, backup: RestoreBackupValues) {
+    // Amounts are restored as they are, never converted, so only into the same currency.
+    const from = backup.currency ?? "INR";
+    const { currency } = await this.regional.of(userId);
+    if (from !== currency) {
+      throw new ConflictException(
+        `This backup's amounts are in ${from} and your account uses ${currency}. AutoMate doesn't convert currencies, so it can only be restored into an account in ${from}.`,
+      );
+    }
     const [owned, categories, papers] = await Promise.all([
       this.prisma.vehicle.findMany({ where: { userId }, select: { registrationNumber: true } }),
       this.prisma.expenseCategory.findMany({ where: { OR: [{ userId: null }, { userId }] } }),

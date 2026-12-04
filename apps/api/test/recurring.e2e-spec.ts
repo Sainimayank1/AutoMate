@@ -10,11 +10,11 @@ import {
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type ExpenseDetail,
-  istToday,
   type LoanScheduleRow,
   type PageMeta,
   type RecurringExpense,
   type RecurringPayment,
+  todayIn,
   type Vehicle,
   type VehicleLoan,
 } from "@automate/shared";
@@ -40,7 +40,7 @@ describe("Recurring payments and loans (e2e)", () => {
   let arjun: string;
   let priya: string;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

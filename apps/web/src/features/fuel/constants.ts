@@ -1,4 +1,4 @@
-import { FUEL_UNIT, type FuelType, MileageStatus, PaymentMethod } from "@automate/shared";
+import { MileageStatus, PaymentMethod } from "@automate/shared";
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   [PaymentMethod.UPI]: "UPI",
@@ -31,6 +31,3 @@ export const MILEAGE_STATUS_TEXT: Record<
     hint: "Partial fill with no full tank before it, or the sequence restarted after a missed fill-up.",
   },
 };
-
-/** "km/L", "km/kg", "km/kWh". */
-export const efficiencyUnit = (fuelType: FuelType) => `km/${FUEL_UNIT[fuelType]}`;

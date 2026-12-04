@@ -25,6 +25,11 @@ import { ALL_VEHICLES } from "@/features/expenses/hooks/use-expense-filters";
 import { FUEL_TYPE_LABELS } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import {
+  distanceLabel,
+  distanceName,
+  efficiencyLabel,
+  efficiencyValue,
+  formatCostPerDistance,
   formatCurrency,
   formatDateRange,
   formatDistance,
@@ -59,7 +64,7 @@ export function Component() {
     <PageContainer>
       <PageHeader
         title="Total cost of ownership"
-        description="True cost per km, where the money goes, and your vehicles side by side"
+        description={`True cost per ${distanceName()}, where the money goes, and your vehicles side by side`}
         actions={
           <>
             <Segmented
@@ -121,8 +126,8 @@ export function Component() {
               note={`${formatDateRange(data.window)} · ${data.vehicles.length} vehicle${data.vehicles.length === 1 ? "" : "s"}`}
             />
             <Tile
-              label="True cost / km"
-              value={data.totals.costPerKm ? formatCurrency(data.totals.costPerKm) : "—"}
+              label={`True cost / ${distanceLabel()}`}
+              value={formatCostPerDistance(data.totals.costPerKm)}
               note={
                 data.totals.costPerKm
                   ? `Over ${formatDistance(data.totals.distanceKm)}, depreciation included`
@@ -134,7 +139,7 @@ export function Component() {
               label="Average mileage"
               value={
                 data.totals.mileage
-                  ? `${formatNumber(data.totals.mileage.value, { minFractionDigits: 1 })} ${data.totals.mileage.unit}`
+                  ? `${formatNumber(efficiencyValue(data.totals.mileage.value, data.totals.mileage.unit), { minFractionDigits: 1 })} ${efficiencyLabel(data.totals.mileage.unit)}`
                   : "—"
               }
               note={
@@ -173,7 +178,7 @@ export function Component() {
                     <TableHead>Vehicle</TableHead>
                     <TableHead className="text-right max-md:hidden">Odometer</TableHead>
                     <TableHead className="text-right">Mileage</TableHead>
-                    <TableHead className="text-right">Cost / km</TableHead>
+                    <TableHead className="text-right">Cost / {distanceLabel()}</TableHead>
                     <TableHead className="text-right max-md:hidden">Service spend</TableHead>
                     <TableHead className="text-right">Total cost</TableHead>
                   </TableRow>
@@ -198,13 +203,11 @@ export function Component() {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {row.mileage
-                          ? `${formatNumber(row.mileage.value, { minFractionDigits: 1 })} ${row.mileage.unit}`
+                          ? `${formatNumber(efficiencyValue(row.mileage.value, row.mileage.unit), { minFractionDigits: 1 })} ${efficiencyLabel(row.mileage.unit)}`
                           : "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {row.ownership.economicPerKm
-                          ? formatCurrency(row.ownership.economicPerKm)
-                          : "—"}
+                        {formatCostPerDistance(row.ownership.economicPerKm)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums max-md:hidden">
                         {formatCurrency(row.serviceSpend)}

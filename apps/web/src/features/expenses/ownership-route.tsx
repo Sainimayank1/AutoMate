@@ -21,7 +21,14 @@ import { useExpenseFilters } from "@/features/expenses/hooks/use-expense-filters
 import { useOwnershipCost } from "@/features/expenses/hooks/use-expenses";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const PERIOD_LABELS: Record<OwnershipPeriod, string> = {
   this_month: "This month",
@@ -121,7 +128,7 @@ function MoneyViews({ cost }: { cost: OwnershipCost }) {
     {
       label: "Operating cost",
       value: cost.operating,
-      note: "Running it: fuel, servicing, repairs, tolls, parking, washing. Cost per km uses only this.",
+      note: `Running it: fuel, servicing, repairs, tolls, parking, washing. Cost per ${distanceName()} uses only this.`,
     },
     {
       label: "Cash outflow",
@@ -226,9 +233,9 @@ function Rates({ cost }: { cost: OwnershipCost }) {
       <CardContent>
         <dl className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1 rounded-lg border bg-elevated p-3">
-            <dt className="text-xs text-muted-foreground">Per km</dt>
+            <dt className="text-xs text-muted-foreground">Per {distanceName()}</dt>
             <dd className="font-heading text-xl font-medium tabular-nums">
-              {cost.economicPerKm ? formatCurrency(cost.economicPerKm) : "—"}
+              {formatCostPerDistance(cost.economicPerKm)}
             </dd>
             <dd className="text-xs text-muted-foreground tabular-nums">
               {cost.distanceKm

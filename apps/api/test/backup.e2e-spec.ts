@@ -15,8 +15,8 @@ import {
   type BackupRestoreReport,
   type Expense,
   type FuelEntry,
-  istToday,
   type ServiceRecord,
+  todayIn,
   type Trip,
   type TripCategory,
   type UploadSlot,
@@ -44,7 +44,7 @@ describe("Backup (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -689,7 +689,7 @@ describe("Backup (e2e)", () => {
     expect(preview.vehicles[0]!.issues[0]).toEqual({
       section: "fuel",
       index: 2,
-      message: "Enter the odometer reading in km, e.g. 8450",
+      message: "Enter the odometer reading, e.g. 8450",
     });
 
     // Elsewhere the limit holds.

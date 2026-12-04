@@ -1,5 +1,4 @@
 import {
-  istToday,
   PaymentMethod,
   replaceComponentSchema,
   type VehicleComponentDetail,
@@ -15,7 +14,9 @@ import type { z } from "zod";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -42,7 +43,15 @@ import {
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import { accountToday } from "@/utils/account-time";
+import {
+  currencySymbol,
+  datePattern,
+  formatCurrency,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const schema = replaceComponentSchema.omit({ id: true });
 type Output = z.output<typeof schema>;
@@ -115,7 +124,7 @@ function ReplaceForm({
   const form = useForm<Values, unknown, Output>({
     resolver: zodResolver(schema) as unknown as Resolver<Values, unknown, Output>,
     defaultValues: {
-      date: istToday(new Date()),
+      date: accountToday(),
       odometerKm: "",
       providerName: "",
       brand: "",
@@ -205,7 +214,7 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
             field.onChange(next ? format(next, "yyyy-MM-dd") : "");
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={pastOnly ? { after: new Date() } : undefined}
         />
       )}
@@ -221,7 +230,13 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
       name={name}
       label={label}
       optional
-      render={(field) => <NumberInput {...field} suffix={suffix} placeholder="0" />}
+      render={(field) =>
+        name === "expectedLifeMonths" ? (
+          <NumberInput {...field} suffix={suffix} placeholder="0" />
+        ) : (
+          <DistanceInput {...field} placeholder="0" />
+        )
+      }
     />
   );
   const lasted = [
@@ -290,7 +305,7 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
               name="totalAmount"
               label="Total"
               optional
-              render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+              render={(field) => <MoneyInput {...field} placeholder="0" />}
             />
             <FormField
               control={control}
@@ -318,8 +333,8 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
             />
           </div>
           <p className="text-sm text-muted-foreground">
-            Logged as a Component replacement service record; its cost goes to Expenses. ₹0 creates
-            no expense.
+            Logged as a Component replacement service record; its cost goes to Expenses.{" "}
+            {currencySymbol()}0 creates no expense.
           </p>
         </FormSection>
         <FormSection step={4} title="Notes">

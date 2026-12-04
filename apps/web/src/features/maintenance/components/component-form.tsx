@@ -22,6 +22,7 @@ import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,13 @@ import { CONDITION_LABELS } from "@/features/maintenance/constants";
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  datePattern,
+  distanceValue,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 /**
  * Stitch "Add Component" (and its edit variant): what the part is, when it was fitted, its
@@ -143,7 +150,7 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
             field.onChange(next ? format(next, "yyyy-MM-dd") : "");
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={pastOnly ? { after: new Date() } : undefined}
         />
       )}
@@ -160,7 +167,13 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
       name={name}
       label={label}
       optional
-      render={(field) => <NumberInput {...field} suffix={suffix} placeholder={placeholder} />}
+      render={(field) =>
+        name === "expectedLifeMonths" ? (
+          <NumberInput {...field} suffix={suffix} placeholder={placeholder} />
+        ) : (
+          <DistanceInput {...field} placeholder={placeholder} />
+        )
+      }
     />
   );
   const textField = (
@@ -232,7 +245,12 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
         <FormSection step={2} title="Fitted">
           <div className="grid gap-4 sm:grid-cols-2">
             {date("installedAt", "Installed on", true)}
-            {number("installedKm", "Odometer", "km", formatNumber(vehicle.odometerKm))}
+            {number(
+              "installedKm",
+              "Odometer",
+              "km",
+              formatNumber(distanceValue(vehicle.odometerKm, 0)),
+            )}
             <FormField
               control={control}
               name="providerName"
@@ -276,7 +294,12 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
 
         <FormSection step={3} title="Lifespan & warranty">
           <div className="grid gap-4 sm:grid-cols-2">
-            {number("expectedLifeKm", "Expected life", "km", "40,000")}
+            {number(
+              "expectedLifeKm",
+              "Expected life",
+              "km",
+              formatNumber(distanceValue(40_000, 0)),
+            )}
             {number("expectedLifeMonths", "and/or", "months", "48")}
           </div>
           <p className="text-sm text-muted-foreground">
@@ -284,7 +307,7 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
           </p>
           <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
             {date("warrantyUntil", "Warranty until", false)}
-            {number("warrantyKm", "Warranty up to", "km", "60,000")}
+            {number("warrantyKm", "Warranty up to", "km", formatNumber(distanceValue(60_000, 0)))}
           </div>
         </FormSection>
 
@@ -313,14 +336,14 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
           <SummaryRow label="Installed">
             {[
               values.installedAt && formatDate(values.installedAt),
-              values.installedKm && `${values.installedKm} km`,
+              values.installedKm && formatDistance(values.installedKm),
             ]
               .filter(Boolean)
               .join(" · ") || "—"}
           </SummaryRow>
           <SummaryRow label="Lifespan">
             {[
-              values.expectedLifeKm && `${values.expectedLifeKm} km`,
+              values.expectedLifeKm && formatDistance(values.expectedLifeKm),
               values.expectedLifeMonths && `${values.expectedLifeMonths} months`,
             ]
               .filter(Boolean)
@@ -329,7 +352,7 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
           <SummaryRow label="Warranty">
             {[
               values.warrantyUntil && formatDate(values.warrantyUntil),
-              values.warrantyKm && `${values.warrantyKm} km`,
+              values.warrantyKm && formatDistance(values.warrantyKm),
             ]
               .filter(Boolean)
               .join(" or ") || "None"}

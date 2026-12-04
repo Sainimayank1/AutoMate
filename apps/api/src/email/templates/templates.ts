@@ -1,18 +1,21 @@
+import { clockName, wallClock } from "@automate/shared";
+
+import type { TextFormat } from "@/common/format";
+
 import { type Block, render, type RenderedEmail } from "./layout";
 
 export type { RenderedEmail } from "./layout";
 
-/** "01/12/2026, 09:30 IST": AutoMate's users and formats are Indian. */
-const istFormat = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata",
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-export const formatIst = (at: Date) => `${istFormat.format(at)} IST`;
+/**
+ * "01/12/2026, 09:30 IST": the account's date order, the 24-hour time on its clock and the zone
+ * ("IST", "GMT-5"), so a security notice is never misread as another time.
+ */
+export function formatAt(at: Date, { formatter, regional: { timeZone } }: TextFormat) {
+  const zone = new Intl.DateTimeFormat("en-IN", { timeZone, timeZoneName: "short" })
+    .formatToParts(at)
+    .find((part) => part.type === "timeZoneName")!.value;
+  return `${formatter.date(at)}, ${wallClock(at, timeZone).time} ${zone}`;
+}
 
 const codeBlocks = (code: string, minutes: number, resend: string): Block[] => [
   { kind: "code", code },
@@ -74,11 +77,14 @@ export const templates = {
   passwordChanged: ({
     email,
     at,
+    text,
     everywhere,
     resetUrl,
   }: {
     email: string;
     at: Date;
+    /** The account's formats and time zone, for when it happened. */
+    text: TextFormat;
     /** A reset signs every device out; a change keeps the one it was made on. */
     everywhere: boolean;
     resetUrl: string;
@@ -89,7 +95,7 @@ export const templates = {
       {
         kind: "details",
         rows: [
-          ["When", formatIst(at)],
+          ["When", formatAt(at, text)],
           ["Devices", everywhere ? "Signed out everywhere" : "Signed out everywhere else"],
         ],
       },
@@ -102,14 +108,24 @@ export const templates = {
       { kind: "button", label: "Reset password", url: resetUrl },
     ]),
 
-  newSignIn: ({ device, at, resetUrl }: { device: string; at: Date; resetUrl: string }) =>
-    render("New sign-in to your AutoMate account", `${device}, ${formatIst(at)}.`, [
+  newSignIn: ({
+    device,
+    at,
+    text,
+    resetUrl,
+  }: {
+    device: string;
+    at: Date;
+    text: TextFormat;
+    resetUrl: string;
+  }) =>
+    render("New sign-in to your AutoMate account", `${device}, ${formatAt(at, text)}.`, [
       { kind: "heading", text: "New sign-in to your account" },
       { kind: "text", text: "Your account was signed in to on a device it isn't signed in on." },
       {
         kind: "details",
         rows: [
-          ["When", formatIst(at)],
+          ["When", formatAt(at, text)],
           ["Device", device],
         ],
       },
@@ -122,14 +138,14 @@ export const templates = {
       { kind: "button", label: "Reset password", url: resetUrl },
     ]),
 
-  emailChanged: ({ newEmail, at }: { newEmail: string; at: Date }) =>
+  emailChanged: ({ newEmail, at, text }: { newEmail: string; at: Date; text: TextFormat }) =>
     render("Your AutoMate email was changed", `Your account now signs in with ${newEmail}.`, [
       { kind: "heading", text: "Your email was changed" },
       { kind: "text", text: "Your AutoMate account no longer signs in with this address." },
       {
         kind: "details",
         rows: [
-          ["When", formatIst(at)],
+          ["When", formatAt(at, text)],
           ["New email", newEmail],
         ],
       },
@@ -175,7 +191,14 @@ export const templates = {
     ]),
 
   /** The daily reminder email: new HIGH and MEDIUM notifications, grouped by vehicle. */
-  reminderDigest: ({ items, more, appUrl, settingsUrl, unsubscribeUrl }: ReminderDigest) => {
+  reminderDigest: ({
+    items,
+    more,
+    timeZone,
+    appUrl,
+    settingsUrl,
+    unsubscribeUrl,
+  }: ReminderDigest) => {
     const count = items.length + more;
     const urgent = items.filter((item) => item.urgent).length;
     const groups = new Map<string, DigestItem[]>();
@@ -207,7 +230,7 @@ export const templates = {
         { kind: "button", label: "Open AutoMate", url: appUrl },
       ],
       {
-        text: "You're getting this because you turned on daily reminder emails in AutoMate. It comes at most once a day, around 8:00 AM India time, and only when something new needs attention.",
+        text: `You're getting this because you turned on daily reminder emails in AutoMate. It comes at most once a day, around 8:00 AM ${clockName(timeZone)}, and only when something new needs attention.`,
         links: [
           { label: "Manage in Settings", url: settingsUrl },
           { label: "Unsubscribe", url: unsubscribeUrl },
@@ -231,6 +254,8 @@ export interface ReminderDigest {
   items: DigestItem[];
   /** Left out of this email (it lists at most DIGEST_LIMIT). */
   more: number;
+  /** The account's IANA zone: the email comes around 8:00 AM on its clock. */
+  timeZone: string;
   appUrl: string;
   settingsUrl: string;
   unsubscribeUrl: string;

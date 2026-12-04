@@ -12,7 +12,7 @@ import {
   UPCOMING_WINDOW,
 } from "@automate/shared";
 
-/** What the engine needs from a schedule. Dates are "YYYY-MM-DD" (IST). */
+/** What the engine needs from a schedule. Dates are "YYYY-MM-DD" (the account's calendar). */
 export interface ScheduleFacts {
   intervalKm: number | null;
   intervalMonths: number | null;

@@ -1,4 +1,4 @@
-import { istToday, tripLabel, type TripPlan } from "@automate/shared";
+import { tripLabel, type TripPlan } from "@automate/shared";
 import { CalendarPlus, Info } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
@@ -26,6 +26,7 @@ import { PLAN_STATUS } from "@/features/trips/constants";
 import { useTripPlans } from "@/features/trips/hooks/use-trip-plans";
 import { durationText, planTimingText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { accountToday } from "@/utils/account-time";
 import { formatCurrency, formatDate, formatDistance } from "@/utils/format";
 
 const ALL = "all";
@@ -49,7 +50,7 @@ export function Component() {
   const view = params.get("view") === "cancelled" ? "cancelled" : "upcoming";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const plans = useTripPlans({ view, page, ...(vehicleId && { vehicleId }) });
-  const today = istToday(new Date());
+  const today = accountToday();
 
   const update = (changes: Record<string, string | null>) =>
     setParams(

@@ -2,7 +2,7 @@ import { addDays, addMonths, BudgetPeriod, BudgetState, type DateWindow } from "
 
 import { Prisma } from "@/generated/prisma/client";
 
-/** The IST month or year `today` falls in, start to end. */
+/** The month or year `today` (the account's date) falls in, start to end. */
 export function budgetWindow(period: BudgetPeriod, today: string): DateWindow {
   if (period === BudgetPeriod.YEAR) {
     return { from: `${today.slice(0, 4)}-01-01`, to: `${today.slice(0, 4)}-12-31` };

@@ -28,10 +28,10 @@ import {
   useResetPayment,
   useSkipPayment,
 } from "@/features/expenses/hooks/use-recurring";
+import { accountToday } from "@/utils/account-time";
 import { formatCurrency, formatDate } from "@/utils/format";
 
 const PAGE_SIZE = 8;
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Stitch "Expenses — Recurring" upcoming payments: every unpaid due date (overdue first, then the
@@ -201,7 +201,7 @@ export function PaymentsCard({
 
 function PaymentRow({ payment }: { payment: RecurringPayment }) {
   const state = PAYMENT_STATE[payment.state];
-  const dueToday = payment.state === PaymentState.DUE && payment.date === today();
+  const dueToday = payment.state === PaymentState.DUE && payment.date === accountToday();
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <StatusBadge

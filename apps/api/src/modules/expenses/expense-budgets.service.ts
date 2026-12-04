@@ -3,7 +3,6 @@ import {
   type BudgetListQuery,
   BudgetPeriod,
   type CreateBudgetValues,
-  istToday,
   pageMeta,
   type UpdateBudgetValues,
 } from "@automate/shared";
@@ -13,6 +12,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { budgetProgress, budgetWindow } from "./budget-progress";
 import { ExpenseCategoriesService } from "./expense-categories.service";
@@ -25,7 +25,7 @@ type BudgetRow = Prisma.ExpenseBudgetGetPayload<{ include: typeof WITH }>;
 const NOT_FOUND = "Budget not found";
 
 /**
- * Budgets (Expenses phase 5, docs/architecture/expenses.md §7): a limit per vehicle for the IST
+ * Budgets (Expenses phase 5, docs/architecture/expenses.md §7): a limit per vehicle for the
  * month or year, overall or for one main category. Spending is read fresh each time, on the same
  * basis as "Spent" (net of refunds, loan principal left out), so it never drifts from the records.
  */
@@ -37,6 +37,7 @@ export class ExpenseBudgetsService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly categories: ExpenseCategoriesService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, query: BudgetListQuery): Promise<Paginated<Budget>> {
@@ -134,7 +135,7 @@ export class ExpenseBudgetsService {
   /** Each budget with what's been spent in its current period (one query for the page). */
   private async present(userId: string, rows: BudgetRow[]): Promise<Budget[]> {
     if (!rows.length) return [];
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const month = budgetWindow(BudgetPeriod.MONTH, today);
     const year = budgetWindow(BudgetPeriod.YEAR, today);
     const ids = Prisma.join(rows.map((row) => Prisma.sql`${row.id}::uuid`));

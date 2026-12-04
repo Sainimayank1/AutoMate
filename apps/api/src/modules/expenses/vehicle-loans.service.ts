@@ -2,7 +2,6 @@ import {
   createVehicleLoanSchema,
   type CreateVehicleLoanValues,
   ExpenseKind,
-  istToday,
   LoanMethod,
   type LoanRateChangeValues,
   type LoanScheduleRow,
@@ -27,6 +26,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { toDbDate } from "./expenses.mapper";
 import { amortise, type ScheduleEntry } from "./loan-schedule";
@@ -68,6 +68,7 @@ export class VehicleLoansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, query: VehicleLoanListQuery): Promise<Paginated<VehicleLoan>> {
@@ -112,7 +113,7 @@ export class VehicleLoansService {
           every: 1,
           unit: RecurrenceUnit.MONTH,
           // Past EMIs were paid outside AutoMate: they aren't owed here.
-          activeFrom: toDbDate(trackedFrom(values.firstEmiDate)),
+          activeFrom: toDbDate(trackedFrom(values.firstEmiDate, await this.regional.today(userId))),
         },
       });
       return loan.id;
@@ -164,7 +165,7 @@ export class VehicleLoansService {
   ): Promise<Paginated<LoanScheduleRow>> {
     const plan = (await this.plans(userId, [id])).get(id);
     if (!plan) throw new NotFoundException(NOT_FOUND);
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const reminderDays = plan.loan.recurring?.reminderDays ?? 0;
     const tracked = plan.trackedFrom;
     const all = plan.rows.map((row) => {
@@ -287,7 +288,7 @@ export class VehicleLoansService {
   }
 
   private async present({ loan, rows, acted, trackedFrom }: LoanPlan): Promise<VehicleLoan> {
-    const today = istToday(new Date());
+    const today = await this.regional.today(loan.userId);
     const paid = await this.prisma.expense.aggregate({
       where: { loanId: loan.id, kind: ExpenseKind.EXPENSE },
       _sum: { principalAmount: true, interestAmount: true, chargesAmount: true },

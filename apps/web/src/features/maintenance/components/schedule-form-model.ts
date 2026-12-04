@@ -44,7 +44,7 @@ export const scheduleFormSchema = scheduleFieldsSchema
       ctx.addIssue({
         code: "custom",
         path: ["intervalKm"],
-        message: "Set an interval in km or months",
+        message: "Set an interval by distance or months",
       });
     }
     if (values.kind === "ONCE" && values.dueDate == null && values.dueKm == null) {

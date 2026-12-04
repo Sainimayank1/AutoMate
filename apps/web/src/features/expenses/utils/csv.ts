@@ -3,6 +3,7 @@ import { type Expense, ExpenseKind } from "@automate/shared";
 import { SOURCE_LABELS } from "@/features/expenses/constants";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { toCsv } from "@/utils/csv";
+import { currencyCode } from "@/utils/format";
 
 /** Expenses as CSV. Refunds are negative, so a column sum is net spending. Dates stay ISO. */
 export function expensesToCsv(expenses: Expense[], vehicleLabel: (id: string) => string): string {
@@ -12,7 +13,7 @@ export function expensesToCsv(expenses: Expense[], vehicleLabel: (id: string) =>
     "Category",
     "Subcategory",
     "Vehicle",
-    "Amount (INR)",
+    `Amount (${currencyCode()})`,
     "Payment method",
     "Vendor",
     "Source",

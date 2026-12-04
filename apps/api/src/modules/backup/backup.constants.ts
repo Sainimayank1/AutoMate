@@ -14,7 +14,7 @@ const issues: Schema = {
     properties: {
       section: { type: "string", enum: [...BACKUP_SECTIONS, "vehicle"] },
       index: { type: "integer" },
-      message: { type: "string", example: "Enter the odometer reading in km, e.g. 8450" },
+      message: { type: "string", example: "Enter the odometer reading, e.g. 8450" },
     },
   },
 };
@@ -26,6 +26,7 @@ export const BACKUP_SCHEMA: Schema = {
     format: { type: "string", enum: [BACKUP_FORMAT] },
     version: { type: "integer", example: 1 },
     exportedAt: { type: "string", format: "date-time" },
+    currency: { type: "string", example: "INR", description: "Absent in older backups: INR" },
     vehicles: {
       type: "array",
       items: {

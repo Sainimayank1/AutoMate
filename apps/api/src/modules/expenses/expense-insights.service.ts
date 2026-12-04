@@ -4,13 +4,15 @@ import {
   EXPENSE_INSIGHT_LIMIT,
   type ExpenseInsights,
   type ExpenseInsightsQuery,
-  istToday,
+  todayIn,
 } from "@automate/shared";
 import { Injectable } from "@nestjs/common";
 
+import { textFormat } from "@/common/format";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { ExpenseBudgetsService } from "./expense-budgets.service";
 import { ExpenseFiguresService } from "./expense-figures.service";
@@ -39,11 +41,14 @@ export class ExpenseInsightsService {
     private readonly vehicles: VehiclesService,
     private readonly figures: ExpenseFiguresService,
     private readonly budgets: ExpenseBudgetsService,
+    private readonly regional: RegionalService,
   ) {}
 
   async insights(userId: string, { vehicleId }: ExpenseInsightsQuery): Promise<ExpenseInsights> {
     await this.vehicles.findOwned(userId, vehicleId);
-    const today = istToday(new Date());
+    const regional = await this.regional.of(userId);
+    const today = todayIn(regional.timeZone);
+    const text = textFormat(regional);
     const monthStart = `${today.slice(0, 7)}-01`;
     const [budgets, monthly, pairs, large] = await Promise.all([
       this.budgets.list(userId, { vehicleId, page: 1, pageSize: 100 }),
@@ -56,13 +61,13 @@ export class ExpenseInsightsService {
       this.duplicates(userId, vehicleId, addDays(today, -DUPLICATE_DAYS)),
       this.large(userId, vehicleId, monthStart, today),
     ]);
-    const above = aboveUsual(monthly, today, vehicleId);
+    const above = aboveUsual(monthly, today, vehicleId, text);
     return {
       items: [
-        ...budgetInsights(budgets.items, vehicleId),
+        ...budgetInsights(budgets.items, vehicleId, text),
         ...above.items,
-        ...duplicateInsights(pairs),
-        ...largeInsights(large.candidates, large.typical),
+        ...duplicateInsights(pairs, text),
+        ...largeInsights(large.candidates, large.typical, text),
       ].slice(0, EXPENSE_INSIGHT_LIMIT),
       monthsOfHistory: above.monthsOfHistory,
     };

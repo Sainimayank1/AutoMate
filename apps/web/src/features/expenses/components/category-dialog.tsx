@@ -38,6 +38,7 @@ import {
   useUpdateExpenseCategory,
 } from "@/features/expenses/hooks/use-expenses";
 import { applyServerErrors } from "@/lib/forms";
+import { distanceName } from "@/utils/format";
 
 type CategoryForm = {
   name: string;
@@ -193,7 +194,7 @@ export function CategoryDialog({
               control={control}
               name="costClass"
               label="Cost type"
-              description="Decides where it counts: running cost (cost per km), ownership cost, loan or upgrade."
+              description={`Decides where it counts: running cost (cost per ${distanceName()}), ownership cost, loan or upgrade.`}
               render={(field) => (
                 <Select value={field.value} onValueChange={field.onChange}>
                   <SelectTrigger

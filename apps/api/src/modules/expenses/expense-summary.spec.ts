@@ -1,3 +1,4 @@
+import { todayIn } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
 import { Prisma } from "@/generated/prisma/client";
@@ -10,7 +11,8 @@ import {
   type YearReadings,
 } from "./expense-summary";
 
-const NOW = new Date("2026-11-27T06:00:00.000Z"); // 27 Nov 2026, 11:30 IST
+/** Today for an Indian account at 27 Nov 2026, 11:30 IST. */
+const NOW = todayIn("Asia/Kolkata", new Date("2026-11-27T06:00:00.000Z"));
 const A = "vehicle-a";
 const B = "vehicle-b";
 const D = (value: string) => new Prisma.Decimal(value);
@@ -39,7 +41,9 @@ describe("overviewPeriods", () => {
       from: "2026-01-01",
     });
     // 31 Dec 2026, 23:30 UTC is already 1 Jan 2027 in India.
-    expect(overviewPeriods(new Date("2026-12-31T23:30:00.000Z"))).toMatchObject({
+    expect(
+      overviewPeriods(todayIn("Asia/Kolkata", new Date("2026-12-31T23:30:00.000Z"))),
+    ).toMatchObject({
       today: "2027-01-01",
       month: "2027-01",
       lastMonth: "2026-12",

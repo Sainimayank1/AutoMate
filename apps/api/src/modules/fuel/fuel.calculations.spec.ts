@@ -5,6 +5,8 @@ import { Prisma } from "@/generated/prisma/client";
 
 import { computeMileage, type FuelFill, fuelInWindow, summarize } from "./fuel.calculations";
 
+const IST = "Asia/Kolkata";
+
 let sequence = 0;
 /** A fill-up; `quantity` in litres, `price` per litre, at the given day of 2026 (UTC noon). */
 function fill(
@@ -143,7 +145,7 @@ describe("summarize", () => {
       fill("2026-09-15", 1300, "20", { price: "100" }), // 15.00 km/L
       fill("2026-09-30", 1500, "10", { price: "110" }), // 20.00 km/L
     ];
-    const summary = summarize(fills, FuelType.PETROL, now);
+    const summary = summarize(fills, FuelType.PETROL, IST, now);
 
     // (300 + 200) km / (20 + 10) L = 16.67, not the mean of 15 and 20 (17.50).
     expect(summary.averageMileage).toBe("16.67");
@@ -160,7 +162,7 @@ describe("summarize", () => {
     // (2000 + 1100) / 500 km; the baseline's 4000 isn't fuel used in a measured sequence.
     expect(summary.costPerKm).toBe("6.20");
     expect(summary.totalSpend).toBe("7100.00");
-    expect(summary.averagePrice).toBe("101.43"); // 7100 / 70 L
+    expect(summary.averagePrice).toBe("101.4286"); // 7100 / 70 L, to 4 decimals
     expect(summary.trend.map((point) => point.mileage)).toEqual(["15.00", "20.00"]);
   });
 
@@ -169,7 +171,7 @@ describe("summarize", () => {
       { ...fill("2026-10-31", 1000, "10"), filledAt: new Date("2026-10-31T19:00:00.000Z") }, // 1 Nov, 00:30 IST
       { ...fill("2026-10-31", 900, "5"), filledAt: new Date("2026-10-31T18:00:00.000Z") }, // 31 Oct, 23:30 IST
     ];
-    expect(summarize(fills, FuelType.PETROL, now).thisMonth).toEqual({
+    expect(summarize(fills, FuelType.PETROL, IST, now).thisMonth).toEqual({
       spend: "1000.00",
       fillCount: 1,
       quantity: "10.000",
@@ -182,7 +184,7 @@ describe("summarize", () => {
       fill("2026-11-10", 1200, "8", { fuelType: FuelType.CNG, price: "90" }),
       fill("2026-11-12", 1250, "5", { fuelType: FuelType.PETROL, isFullTank: false, price: "100" }),
     ];
-    const summary = summarize(fills, FuelType.CNG, now);
+    const summary = summarize(fills, FuelType.CNG, IST, now);
     expect(summary).toMatchObject({
       fuelType: FuelType.CNG,
       totalQuantity: "16.000",
@@ -194,7 +196,7 @@ describe("summarize", () => {
   });
 
   it("reports nothing it can't support on an empty or unmeasured history", () => {
-    expect(summarize([], FuelType.PETROL, now)).toMatchObject({
+    expect(summarize([], FuelType.PETROL, IST, now)).toMatchObject({
       fillCount: 0,
       totalSpend: "0.00",
       averagePrice: null,
@@ -206,7 +208,7 @@ describe("summarize", () => {
       trend: [],
     });
     expect(
-      summarize([fill("2026-11-01", 1000, "30")], FuelType.PETROL, now).averageMileage,
+      summarize([fill("2026-11-01", 1000, "30")], FuelType.PETROL, IST, now).averageMileage,
     ).toBeNull();
   });
 });
@@ -235,7 +237,12 @@ describe("fuelInWindow", () => {
       fill("2026-11-20", 7900, "20", { isFullTank: false }), // partial: rolls into the next
       fill("2026-12-02", 8200, "30"), // closes 7400 → 8200 in December, outside the window
     ];
-    const november = fuelInWindow(fills, FuelType.PETROL, { from: "2026-11-01", to: "2026-11-30" });
+    const november = fuelInWindow(
+      fills,
+      FuelType.PETROL,
+      { from: "2026-11-01", to: "2026-11-30" },
+      IST,
+    );
     expect(november.mileage?.toFixed(2)).toBe("16.00");
     expect(november.cycles).toBe(1);
     expect(november.quantity.toFixed(2)).toBe("45.00"); // bought in November: 25 + 20 L
@@ -244,7 +251,12 @@ describe("fuelInWindow", () => {
     // The latest cycle by the end of November, and the trend up to then (not December's).
     expect(november.latest?.mileage).toBe("16.00");
     expect(november.trend.map((point) => point.mileage)).toEqual(["16.00"]);
-    const october = fuelInWindow(fills, FuelType.PETROL, { from: "2026-10-01", to: "2026-10-31" });
+    const october = fuelInWindow(
+      fills,
+      FuelType.PETROL,
+      { from: "2026-10-01", to: "2026-10-31" },
+      IST,
+    );
     expect(october).toMatchObject({ mileage: null, cycles: 0 });
   });
 
@@ -253,10 +265,15 @@ describe("fuelInWindow", () => {
       ...fill("2026-10-31", 7400, "25"),
       filledAt: new Date("2026-10-31T19:00:00.000Z"),
     };
-    const window = fuelInWindow([fill("2026-10-20", 7000, "30"), late], FuelType.PETROL, {
-      from: "2026-11-01",
-      to: "2026-11-30",
-    });
+    const window = fuelInWindow(
+      [fill("2026-10-20", 7000, "30"), late],
+      FuelType.PETROL,
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+      },
+      IST,
+    );
     expect(window.cycles).toBe(1);
   });
 });

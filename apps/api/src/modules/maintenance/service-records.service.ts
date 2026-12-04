@@ -29,6 +29,7 @@ import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { toDbDate } from "./maintenance.mapper";
 import { toMaintenanceExpense } from "./maintenance-expense";
@@ -40,8 +41,6 @@ import {
 } from "./service-record.mapper";
 
 const NOT_FOUND = "Service record not found";
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 /** Newest first; undated readings last within a day; stable for paging. */
 const ORDER: Prisma.ServiceRecordOrderByWithRelationInput[] = [
@@ -118,6 +117,7 @@ export class ServiceRecordsService {
     private readonly vehicles: VehiclesService,
     private readonly linked: LinkedExpensesService,
     private readonly odometer: OdometerHistoryService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(
@@ -284,7 +284,7 @@ export class ServiceRecordsService {
     const items = values.items ?? [];
     await this.assertSchedules(tx, vehicle, id, values);
     if (values.odometerKm != null) {
-      await this.assertOdometerInOrder(tx, vehicle.id, values.serviceDate, values.odometerKm, id);
+      await this.assertOdometerInOrder(tx, vehicle, values.serviceDate, values.odometerKm, id);
     }
     const provider = values.providerName
       ? await this.providerNamed(tx, vehicle.userId, values.providerName)
@@ -439,7 +439,7 @@ export class ServiceRecordsService {
    */
   private async assertOdometerInOrder(
     tx: Prisma.TransactionClient,
-    vehicleId: string,
+    vehicle: Vehicle,
     serviceDate: string,
     odometerKm: number,
     recordId: string,
@@ -447,17 +447,16 @@ export class ServiceRecordsService {
     const date = toDbDate(serviceDate)!;
     const { before, after } = await this.odometer.around(
       tx,
-      vehicleId,
+      vehicle.id,
       { from: date, to: date },
       { serviceRecordId: recordId },
     );
-    const clash =
-      before && odometerKm < before.km
-        ? `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`
-        : after && odometerKm > after.km
-          ? `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`
-          : null;
-    if (clash) {
+    const low = before && odometerKm < before.km;
+    if (low || (after && odometerKm > after.km)) {
+      const { distance, day } = await this.regional.text(vehicle.userId);
+      const clash = low
+        ? `Lower than ${distance(before.km)}, recorded on ${day(before.date)}. Check the reading or the date.`
+        : `Higher than ${distance(after!.km)}, recorded later on ${day(after!.date)}. Check the reading or the date.`;
       throw new ConflictException({
         message: "This odometer reading is out of order with your other records.",
         details: [{ field: "odometerKm", message: clash }],

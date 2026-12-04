@@ -23,6 +23,7 @@ import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
+import { accountToday } from "@/utils/account-time";
 
 const victoris = testVehicle();
 const ID_FUEL = "0190d4a2-0000-7000-8000-0000000c0001";
@@ -357,7 +358,7 @@ describe("dashboard", () => {
     });
     // No dates: this month's are filled in (nothing waits forever for them).
     renderApp("/dashboard?period=custom");
-    const month = customWindow(undefined, undefined, new Date());
+    const month = customWindow(undefined, undefined, accountToday());
     await waitFor(() =>
       expect(paramsOf(overviewCalls(calls)[0])).toMatchObject({ period: "custom", ...month }),
     );

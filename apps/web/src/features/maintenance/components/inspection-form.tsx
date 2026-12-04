@@ -27,8 +27,8 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Badge } from "@/components/ui/badge";
@@ -70,7 +70,7 @@ import {
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDistance, formatNumber } from "@/utils/format";
+import { datePattern, distanceValue, formatDistance, formatNumber } from "@/utils/format";
 
 const NONE = "none";
 /** A part a finding can name (id and name are all the form needs). */
@@ -278,7 +278,7 @@ function InspectionFields({
                     field.onChange(next ? format(next, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                   disabledDates={{ after: new Date() }}
                 />
               )}
@@ -289,10 +289,9 @@ function InspectionFields({
               label="Odometer"
               optional
               render={(field) => (
-                <NumberInput
+                <DistanceInput
                   {...field}
-                  suffix="km"
-                  placeholder={formatNumber(vehicle.odometerKm)}
+                  placeholder={formatNumber(distanceValue(vehicle.odometerKm, 0))}
                 />
               )}
             />
@@ -417,7 +416,7 @@ function InspectionFields({
                     field.onChange(next ? format(next, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                 />
               )}
             />

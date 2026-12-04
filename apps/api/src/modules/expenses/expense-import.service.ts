@@ -2,6 +2,7 @@ import {
   CostClass,
   createExpenseSchema,
   type CreateExpenseValues,
+  type DateFormat,
   type ExpenseImportPreview,
   type ExpenseImportResult,
   type ExpenseImportRow,
@@ -10,15 +11,19 @@ import {
   IMPORT_MAX_ROWS,
   IMPORT_PREVIEW_ROWS,
   type ImportRowStatus,
-  istToday,
   parseCsv,
+  todayIn,
 } from "@automate/shared";
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 
+import { textFormat } from "@/common/format";
 import { PrismaService } from "@/database/prisma.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
+  dateHint,
+  fileCurrency,
   isLinkedSource,
   parseAmount,
   parseDate,
@@ -45,6 +50,7 @@ export class ExpenseImportService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly expenses: ExpensesService,
+    private readonly regional: RegionalService,
   ) {}
 
   async preview(userId: string, values: ExpenseImportValues): Promise<ExpenseImportPreview> {
@@ -84,7 +90,15 @@ export class ExpenseImportService {
   private async evaluate(userId: string, { vehicleId, csv }: ExpenseImportValues) {
     await this.vehicles.findOwned(userId, vehicleId);
     const table = parseCsv(csv);
-    const read = readRows(table);
+    const regional = await this.regional.of(userId);
+    // Amounts are taken as they are, never converted: only a file in the account's currency.
+    const currency = fileCurrency(table);
+    if (currency && currency !== regional.currency) {
+      throw csvError(
+        `This file's amounts are in ${currency} and your account uses ${regional.currency}. AutoMate doesn't convert currencies, so only amounts in ${regional.currency} can be imported.`,
+      );
+    }
+    const read = readRows(table, regional.currency);
     if (!Array.isArray(read)) {
       throw csvError(`The file needs these columns: ${read.missing.join(", ")}.`);
     }
@@ -111,8 +125,14 @@ export class ExpenseImportService {
           category.parentId === parentId && category.name.toLowerCase() === name.toLowerCase(),
       );
 
-    const today = istToday(new Date());
-    const evaluated = read.map((raw) => this.check(raw, vehicleId, today, findTop, findSub));
+    const today = todayIn(regional.timeZone);
+    const money = {
+      code: regional.currency,
+      symbol: textFormat(regional).formatter.currencySymbol,
+    };
+    const evaluated = read.map((raw) =>
+      this.check(raw, vehicleId, { today, format: regional.dateFormat, money }, findTop, findSub),
+    );
 
     // Alike in date, amount and category: one already recorded, or earlier in the file.
     const candidates = evaluated.filter(({ row }) => row.status === "ready");
@@ -151,7 +171,11 @@ export class ExpenseImportService {
   private check(
     raw: RawRow,
     vehicleId: string,
-    today: string,
+    {
+      today,
+      format,
+      money,
+    }: { today: string; format: DateFormat; money: { code: string; symbol: string } },
     findTop: (
       name: string,
     ) =>
@@ -160,7 +184,7 @@ export class ExpenseImportService {
   ): Evaluated {
     const row: ExpenseImportRow = {
       line: raw.line,
-      date: parseDate(raw.date),
+      date: parseDate(raw.date, format),
       title: raw.title,
       amount: null,
       category: raw.category || null,
@@ -173,13 +197,13 @@ export class ExpenseImportService {
     if (isLinkedSource(raw.source)) {
       return fail(`From ${raw.source}: it's linked there, so it isn't imported again.`, "skipped");
     }
-    const amount = parseAmount(raw.amount);
+    const amount = parseAmount(raw.amount, money);
     if (amount === "refund") {
       return fail("Refunds aren't imported: record them on their expense.", "skipped");
     }
     if (!amount) return fail("Enter the amount, e.g. 850.");
     row.amount = amount.amount;
-    if (!row.date) return fail("Enter the date as DD/MM/YYYY or YYYY-MM-DD.");
+    if (!row.date) return fail(`Enter the date as ${dateHint(format)}.`);
     if (row.date > today) return fail("This date is in the future.");
     const category = findTop(raw.category);
     if (!category) return fail(`No category called "${raw.category}".`);

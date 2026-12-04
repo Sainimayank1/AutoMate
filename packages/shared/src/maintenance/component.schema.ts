@@ -101,10 +101,10 @@ const pastDate = z.iso
 const partFields = {
   brand: optionalText(60),
   partNumber: optionalText(60),
-  expectedLifeKm: optionalInt(100, 1_000_000, "Enter a lifespan in km, e.g. 40000"),
+  expectedLifeKm: optionalInt(100, 1_000_000, "Enter a lifespan, e.g. 40000"),
   expectedLifeMonths: optionalInt(1, 240, "Enter a lifespan in months, e.g. 48"),
   warrantyUntil: optionalDate({ pastOnly: false }),
-  warrantyKm: odometer("Enter the warranty limit in km"),
+  warrantyKm: odometer("Enter the warranty limit, e.g. 40000"),
 };
 
 export const componentFieldsSchema = z.object({

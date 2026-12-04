@@ -9,8 +9,7 @@ import type {
 } from "@automate/shared";
 import { ScheduleStatus } from "@automate/shared";
 
-import { day, km, rupees } from "@/common/format";
-import { Prisma } from "@/generated/prisma/client";
+import type { TextFormat } from "@/common/format";
 
 import type { CalendarEvent } from "./ics";
 
@@ -30,6 +29,8 @@ export interface CalendarContext {
   link: (path: string) => string;
   /** DTSTAMP for sources without an updatedAt (payments are worked out, not stored). */
   now: Date;
+  /** The account's dates, units and currency for event text. */
+  text: TextFormat;
 }
 
 /** Stable and opaque: the same item keeps its UID across refreshes, and no id is shown. */
@@ -45,7 +46,7 @@ export function calendarEvents(
   sources: CalendarSources,
   context: CalendarContext,
 ): CalendarEvent[] {
-  const { vehicles, link, now } = context;
+  const { vehicles, link, now, text } = context;
   const shown = (vehicleId: string | null) => vehicleId === null || vehicles.has(vehicleId);
   const suffix = (vehicleId: string | null) => {
     const name = vehicleId ? vehicles.get(vehicleId) : undefined;
@@ -73,7 +74,7 @@ export function calendarEvents(
       uid: uid(`maintenance:${schedule.id}`),
       summary: `${schedule.name} due${suffix(schedule.vehicleId)}`,
       description: distance
-        ? `Due on ${day(date.nextDue)} or at ${km(distance.nextDueKm)}, whichever comes first.`
+        ? `Due on ${text.day(date.nextDue)} or at ${text.distance(distance.nextDueKm)}, whichever comes first.`
         : undefined,
       start: date.nextDue,
       url: link(`/maintenance/schedules/${schedule.id}`),
@@ -83,7 +84,7 @@ export function calendarEvents(
 
   for (const payment of sources.payments) {
     if (!shown(payment.vehicleId)) continue;
-    const amount = rupees(new Prisma.Decimal(payment.amount));
+    const amount = text.money(payment.amount);
     const what = payment.loan ? "EMI" : payment.title;
     events.push({
       // A payment is its schedule plus its due date; postponing moves it, so `date` is the day.

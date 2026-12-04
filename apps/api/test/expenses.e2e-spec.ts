@@ -17,6 +17,7 @@ import type {
   PageMeta,
   Vehicle,
 } from "@automate/shared";
+import { todayIn } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -440,7 +441,7 @@ describe("Expenses (e2e)", () => {
 
   it("sums the overview: operating cost net of refunds, loan cash apart, cost per km", async () => {
     const car = await vehicle(arjun);
-    const { today, lastMonth, month } = overviewPeriods(new Date());
+    const { today, lastMonth, month } = overviewPeriods(todayIn("Asia/Kolkata"));
     const sameYear = lastMonth.startsWith(month.slice(0, 4));
     await as(arjun)
       .post(EXPENSES, toll(car.id, { amount: "800", date: `${lastMonth}-01`, odometerKm: 8100 }))

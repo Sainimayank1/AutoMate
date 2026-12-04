@@ -4,7 +4,8 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { DatePicker } from "@/components/common/date-picker";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -32,7 +33,15 @@ import {
 } from "@/features/maintenance/hooks/use-history-filters";
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { formatCurrency, formatDate, formatDistance } from "@/utils/format";
+import {
+  currencySymbol,
+  datePattern,
+  distanceLabel,
+  formatCurrency,
+  formatCurrencyCompact,
+  formatDate,
+  formatDistance,
+} from "@/utils/format";
 
 type Filters = ReturnType<typeof useHistoryFilters>;
 type Draft = Partial<Record<HistoryFilterKey, string>>;
@@ -60,7 +69,7 @@ function FilterFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Dra
         id={`history-${key}`}
         value={field(key) ? parseISO(field(key)) : undefined}
         onChange={(value) => update(key, value ? format(value, "yyyy-MM-dd") : "")}
-        placeholder="DD/MM/YYYY"
+        placeholder={datePattern()}
       />
     </Control>
   );
@@ -91,13 +100,21 @@ function FilterFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Dra
   );
   const number = (key: "min" | "max" | "minKm" | "maxKm", label: string, money: boolean) => (
     <Control label={label} id={`history-${key}`}>
-      <NumberInput
-        id={`history-${key}`}
-        value={field(key)}
-        onChange={(value) => update(key, value)}
-        {...(money ? { prefix: "₹", decimals: 2 } : { suffix: "km" })}
-        placeholder="0"
-      />
+      {money ? (
+        <MoneyInput
+          id={`history-${key}`}
+          value={field(key)}
+          onChange={(value) => update(key, value)}
+          placeholder="0"
+        />
+      ) : (
+        <DistanceInput
+          id={`history-${key}`}
+          value={field(key)}
+          onChange={(value) => update(key, value)}
+          placeholder="0"
+        />
+      )}
     </Control>
   );
   return (
@@ -127,10 +144,10 @@ function FilterFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Dra
           providers.map((provider) => ({ value: provider.id, label: provider.name })),
         )}
       </div>
-      {number("min", "₹ min", true)}
-      {number("max", "₹ max", true)}
-      {number("minKm", "km min", false)}
-      {number("maxKm", "km max", false)}
+      {number("min", `${currencySymbol()} min`, true)}
+      {number("max", `${currencySymbol()} max`, true)}
+      {number("minKm", `${distanceLabel()} min`, false)}
+      {number("maxKm", `${distanceLabel()} max`, false)}
     </div>
   );
 }
@@ -229,13 +246,13 @@ export function HistoryFilterChips({ filters }: { filters: Filters }) {
   }
   if (applied.minAmount || applied.maxAmount) {
     chips.push({
-      label: `Cost: ${applied.minAmount ? formatCurrency(applied.minAmount) : "₹0"} – ${applied.maxAmount ? formatCurrency(applied.maxAmount) : "any"}`,
+      label: `Cost: ${applied.minAmount ? formatCurrency(applied.minAmount) : formatCurrencyCompact(0)} – ${applied.maxAmount ? formatCurrency(applied.maxAmount) : "any"}`,
       keys: ["min", "max"],
     });
   }
   if (applied.minKm != null || applied.maxKm != null) {
     chips.push({
-      label: `Odometer: ${applied.minKm != null ? formatDistance(applied.minKm) : "0 km"} – ${applied.maxKm != null ? formatDistance(applied.maxKm) : "any"}`,
+      label: `Odometer: ${formatDistance(applied.minKm ?? 0)} – ${applied.maxKm != null ? formatDistance(applied.maxKm) : "any"}`,
       keys: ["minKm", "maxKm"],
     });
   }

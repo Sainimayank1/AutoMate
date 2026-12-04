@@ -7,6 +7,8 @@ import type {
 } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
+
 import { calendarEvents, type CalendarSources } from "./calendar-events";
 import { toIcs } from "./ics";
 
@@ -19,6 +21,7 @@ const context = {
   vehicles: new Map([[CAR, "Hyundai Creta"]]),
   link: (path: string) => `https://app.example.in${path}`,
   now: NOW,
+  text: INDIA_TEXT,
 };
 const none: CalendarSources = {
   documents: [],

@@ -4,7 +4,7 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 
 import { DatePicker } from "@/components/common/date-picker";
-import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/select";
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { TRIP_FILTER_KEYS, type useTripHistory } from "@/features/trips/hooks/use-trip-history";
-import { formatDate, formatDistance } from "@/utils/format";
+import { datePattern, formatDate, formatDistance } from "@/utils/format";
 
 type History = ReturnType<typeof useTripHistory>;
 type Draft = Record<(typeof TRIP_FILTER_KEYS)[number], string>;
@@ -56,18 +56,17 @@ export function TripFilters({ history }: { history: History }) {
         value={draft[key] ? parseISO(draft[key]) : undefined}
         onChange={(next) => field(key).onChange(next ? format(next, "yyyy-MM-dd") : "")}
         disabledDates={{ after: new Date() }}
-        placeholder="DD/MM/YYYY"
+        placeholder={datePattern()}
       />
     </div>
   );
   const km = (key: "minKm" | "maxKm", label: string) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`trip-filter-${key}`}>{label}</Label>
-      <NumberInput
+      <DistanceInput
         id={`trip-filter-${key}`}
         value={draft[key]}
-        onChange={(value) => field(key).onChange(value.replace(/,/g, ""))}
-        suffix="km"
+        onChange={(value) => field(key).onChange(value)}
         decimals={1}
         placeholder="0"
       />

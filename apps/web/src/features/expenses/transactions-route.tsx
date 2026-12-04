@@ -1,12 +1,12 @@
 import { CostClass, type Expense, type Vehicle } from "@automate/shared";
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "cn";
-import { format } from "date-fns";
-import { Download, ReceiptIndianRupee, Tags, Trash2, Upload } from "lucide-react";
+import { Download, Tags, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { DataTable } from "@/components/common/data-table";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
@@ -52,6 +52,7 @@ import {
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { accountToday } from "@/utils/account-time";
 import { downloadCsv } from "@/utils/csv";
 import { formatDate, formatNumber } from "@/utils/format";
 
@@ -124,10 +125,7 @@ export function Component() {
     if (page && filters.page > lastPage) filters.setPage(lastPage);
   }, [page, lastPage]); // eslint-disable-line react-hooks/exhaustive-deps -- filters is new each render
   const exportCsv = async (expenses: Expense[]) =>
-    downloadCsv(
-      `automate-expenses-${format(new Date(), "yyyy-MM-dd")}.csv`,
-      expensesToCsv(expenses, vehicleLabel),
-    );
+    downloadCsv(`automate-expenses-${accountToday()}.csv`, expensesToCsv(expenses, vehicleLabel));
 
   const columns: ColumnDef<Expense>[] = [
     {
@@ -240,7 +238,7 @@ export function Component() {
       ) : empty && !filters.narrowed ? (
         <EmptyState
           className="rounded-xl border border-dashed"
-          icon={ReceiptIndianRupee}
+          icon={ReceiptCurrencyIcon}
           title="No expenses yet"
           description="Log tolls, servicing, insurance and every other cost to see where your money goes."
           action={

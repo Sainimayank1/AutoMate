@@ -48,7 +48,13 @@ import {
 import { useComponent, useDeleteComponent } from "@/features/maintenance/hooks/use-maintenance";
 import { kindGroup, lifeText, warrantyText } from "@/features/maintenance/utils/component-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceLabel,
+  distanceValue,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const HISTORY_LABELS: Record<ComponentHistoryEntry["type"], string> = {
   INSTALLED: "Installed",
@@ -342,12 +348,14 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function LifeCard({ part }: { part: VehicleComponentDetail }) {
   const { life } = part;
   const tone = COMPONENT_STATUS_META[part.status].tone;
+  const show = (value: number, unit: string) =>
+    formatNumber(unit === "km" ? distanceValue(value, 0) : value);
   const track = (label: string, used: number, total: number, unit: string) => (
     <div className="flex flex-col gap-1.5">
       <div className="flex justify-between text-sm">
         <span className="text-muted-foreground">{label}</span>
         <span className="tabular-nums">
-          {formatNumber(used)} of {formatNumber(total)} {unit}
+          {show(used, unit)} of {show(total, unit)} {unit === "km" ? distanceLabel() : unit}
         </span>
       </div>
       <Progress

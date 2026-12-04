@@ -89,6 +89,17 @@ model UserPreference {
   serviceLeadDays        Int             @default(30) @map("service_lead_days")
   serviceLeadKm          Int             @default(1000) @map("service_lead_km")
   paymentReminderDays    Int             @default(3) @map("payment_reminder_days")
+  /// Regional preferences (`RegionalPreferences`, @automate/shared): how values are shown and typed,
+  /// never how they're stored (km, litres, the account's currency, UTC). India until changed.
+  locale                 String          @default("en-IN") @db.VarChar(35)
+  /// What every amount on the account is in. Changing it relabels amounts; nothing is converted.
+  currency               String          @default("INR") @db.Char(3)
+  distanceUnit           DistanceUnit    @default(KM) @map("distance_unit")
+  volumeUnit             VolumeUnit      @default(L) @map("volume_unit")
+  efficiencyUnit         EfficiencyUnit  @default(KM_PER_L) @map("efficiency_unit")
+  dateFormat             DateFormat      @default(DMY) @map("date_format")
+  /// IANA zone, e.g. "Asia/Kolkata".
+  timeZone               String          @default("Asia/Kolkata") @map("time_zone") @db.VarChar(64)
   /// Dashboard action-centre items the user dismissed ("<vehicleId>:<itemId>"); information only.
   dashboardDismissed     String[]        @default([]) @map("dashboard_dismissed")
   /// The private calendar feed (.ics): SHA-256 of its link's token, never the token. Null: off.
@@ -109,6 +120,30 @@ enum ThemePreference {
   DARK
   LIGHT
   SYSTEM
+}
+
+enum DistanceUnit {
+  KM
+  MI
+}
+
+enum VolumeUnit {
+  L
+  US_GAL
+  IMP_GAL
+}
+
+enum EfficiencyUnit {
+  KM_PER_L
+  MPG_US
+  MPG_UK
+  L_PER_100KM
+}
+
+enum DateFormat {
+  DMY
+  MDY
+  YMD
 }
 
 /// One signed-in device. Holds only the SHA-256 hash of its refresh token, which rotates on every refresh.
@@ -214,7 +249,8 @@ model Vehicle {
   transmission           Transmission
   engineCapacityCc       Int?            @map("engine_capacity_cc")
   engineConfiguration    String?         @map("engine_configuration")
-  fuelTankCapacityL      Int?            @map("fuel_tank_capacity_l") @db.SmallInt
+  /// Litres, to 0.1 L (a tank size in gallons converts without drifting).
+  fuelTankCapacityL      Decimal?        @map("fuel_tank_capacity_l") @db.Decimal(4, 1)
   colour                 String?
   ownershipType          OwnershipType   @map("ownership_type")
   purchaseDate           DateTime?       @map("purchase_date") @db.Date
@@ -280,7 +316,8 @@ model FuelEntry {
   fuelType       FuelType       @map("fuel_type")
   /// Litres, kg (CNG) or kWh (electric).
   quantity       Decimal        @db.Decimal(10, 3)
-  pricePerUnit   Decimal        @map("price_per_unit") @db.Decimal(10, 3)
+  /// Per litre (kg, kWh), to 6 decimals: a price per gallon converts without drifting.
+  pricePerUnit   Decimal        @map("price_per_unit") @db.Decimal(13, 6)
   /// What was paid (may differ from quantity × price by pump rounding).
   totalAmount    Decimal        @map("total_amount") @db.Decimal(12, 2)
   isFullTank     Boolean        @map("is_full_tank")
@@ -1053,8 +1090,8 @@ model Trip {
   /// estimates. Never spending.
   plannedDistanceKm      Decimal?   @map("planned_distance_km") @db.Decimal(6, 1)
   plannedDurationMinutes Int?       @map("planned_duration_minutes")
-  estMileage             Decimal?   @map("est_mileage") @db.Decimal(5, 2)
-  estFuelPrice           Decimal?   @map("est_fuel_price") @db.Decimal(7, 2)
+  estMileage             Decimal?   @map("est_mileage") @db.Decimal(7, 4)
+  estFuelPrice           Decimal?   @map("est_fuel_price") @db.Decimal(11, 6)
   estToll                Decimal?   @map("est_toll") @db.Decimal(12, 2)
   estParking             Decimal?   @map("est_parking") @db.Decimal(12, 2)
   estAccommodation       Decimal?   @map("est_accommodation") @db.Decimal(12, 2)

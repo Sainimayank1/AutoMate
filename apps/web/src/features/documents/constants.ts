@@ -11,11 +11,11 @@ import {
   LifeBuoy,
   type LucideIcon,
   Minus,
-  ReceiptIndianRupee,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import type { StatusTone } from "@/components/common/status-badge";
 
 export const DOCUMENT_TYPES: Record<
@@ -36,7 +36,7 @@ export const DOCUMENT_TYPES: Record<
   [DocumentType.SERVICE_INVOICE]: { label: "Service invoice", icon: Wrench, number: "Invoice no." },
   [DocumentType.PURCHASE_INVOICE]: {
     label: "Purchase invoice",
-    icon: ReceiptIndianRupee,
+    icon: ReceiptCurrencyIcon,
     number: "Invoice no.",
   },
   [DocumentType.OTHER]: { label: "Other", icon: FileText, number: "Number" },

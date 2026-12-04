@@ -11,7 +11,7 @@ import { type Control, type Resolver, useForm } from "react-hook-form";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Segmented } from "@/components/common/segmented";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { REFUND_REASON_LABELS } from "@/features/expenses/constants";
 import { useRefundExpense } from "@/features/expenses/hooks/use-expenses";
 import { applyServerErrors } from "@/lib/forms";
+import { accountToday } from "@/utils/account-time";
 import { formatCurrency } from "@/utils/format";
 
 type RefundForm = { amount: string; date: string; reason: RefundReason; notes: string };
@@ -53,7 +54,7 @@ export function RefundDialog({
     >,
     defaultValues: {
       amount: "",
-      date: format(new Date(), "yyyy-MM-dd"),
+      date: accountToday(),
       reason: RefundReason.REFUND,
       notes: "",
     },
@@ -89,7 +90,7 @@ export function RefundDialog({
             name="amount"
             label="Amount"
             description={`Up to ${formatCurrency(remaining)} not yet refunded`}
-            render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="200" />}
+            render={(field) => <MoneyInput {...field} placeholder="200" />}
           />
           <FormField
             control={control}

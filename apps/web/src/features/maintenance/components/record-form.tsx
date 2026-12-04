@@ -25,7 +25,8 @@ import { Link, useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
+import { DistanceInput } from "@/components/common/unit-input";
 import { UnsavedChangesGuard } from "@/components/common/unsaved-changes-guard";
 import { TaskPage } from "@/components/layout/task-page";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,15 @@ import { RECORD_TYPE_LABELS, SCHEDULE_STATUS_META } from "@/features/maintenance
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
-import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
+import {
+  currencySymbol,
+  datePattern,
+  distanceValue,
+  formatCurrency,
+  formatDate,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 import {
   type RecordFormOutput,
@@ -188,7 +197,7 @@ function RecordFields({
       control={control}
       name={name}
       label={label}
-      render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+      render={(field) => <MoneyInput {...field} placeholder="0" />}
     />
   );
 
@@ -277,7 +286,7 @@ function RecordFields({
                     field.onChange(date ? format(date, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                   disabledDates={{ after: new Date() }}
                 />
               )}
@@ -288,10 +297,9 @@ function RecordFields({
               label="Odometer"
               description={`Vehicle odometer: ${formatDistance(vehicle.odometerKm)}`}
               render={(field) => (
-                <NumberInput
+                <DistanceInput
                   {...field}
-                  suffix="km"
-                  placeholder={formatNumber(vehicle.odometerKm)}
+                  placeholder={formatNumber(distanceValue(vehicle.odometerKm, 0))}
                 />
               )}
             />
@@ -480,9 +488,7 @@ function RecordFields({
                 name="totalAmount"
                 label="Total"
                 description="Or enter the breakdown above"
-                render={(field) => (
-                  <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />
-                )}
+                render={(field) => <MoneyInput {...field} placeholder="0" />}
               />
             )}
             <FormField
@@ -511,8 +517,8 @@ function RecordFields({
             />
           </div>
           <p className="text-sm text-muted-foreground">
-            Saved to Expenses as Maintenance &amp; servicing (or Repairs for repair types). ₹0
-            records create no expense.
+            Saved to Expenses as Maintenance &amp; servicing (or Repairs for repair types).{" "}
+            {currencySymbol()}0 records create no expense.
           </p>
         </FormSection>
 
@@ -533,7 +539,7 @@ function RecordFields({
                     field.onChange(date ? format(date, "yyyy-MM-dd") : "");
                     field.onBlur();
                   }}
-                  placeholder="DD/MM/YYYY"
+                  placeholder={datePattern()}
                 />
               )}
             />
@@ -576,7 +582,7 @@ function RecordFields({
           <span className="text-sm text-muted-foreground tabular-nums">
             {[
               values.serviceDate && formatDate(values.serviceDate),
-              values.odometerKm && `${values.odometerKm} km`,
+              values.odometerKm && formatDistance(values.odometerKm),
             ]
               .filter(Boolean)
               .join(" · ") || "—"}

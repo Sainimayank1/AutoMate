@@ -4,7 +4,6 @@ import {
   createExpenseSchema,
   createRecurringExpenseSchema,
   type CreateRecurringExpenseValues,
-  istToday,
   pageMeta,
   PaymentState,
   type PayRecurringValues,
@@ -30,6 +29,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { ExpenseCategoriesService } from "./expense-categories.service";
 import { toDbDate, toRef } from "./expenses.mapper";
@@ -72,6 +72,7 @@ export class RecurringExpensesService {
     private readonly categories: ExpenseCategoriesService,
     private readonly expenses: ExpensesService,
     private readonly loans: VehicleLoansService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, query: RecurringListQuery): Promise<Paginated<RecurringExpense>> {
@@ -91,15 +92,16 @@ export class RecurringExpensesService {
       this.prisma.recurringExpense.count({ where }),
     ]);
     const plans = await this.plansFor(userId, rows);
+    const today = await this.regional.today(userId);
     return new Paginated(
-      rows.map((row) => this.present(row, plans)),
+      rows.map((row) => this.present(row, plans, today)),
       pageMeta(query, total),
     );
   }
 
   async get(userId: string, id: string): Promise<RecurringExpense> {
     const row = await this.owned(userId, id);
-    return this.present(row, await this.plansFor(userId, [row]));
+    return this.present(row, await this.plansFor(userId, [row]), await this.regional.today(userId));
   }
 
   async create(userId: string, values: CreateRecurringExpenseValues): Promise<RecurringExpense> {
@@ -110,7 +112,7 @@ export class RecurringExpensesService {
         data: {
           userId,
           ...scheduleData(values),
-          activeFrom: toDbDate(trackedFrom(values.startDate)),
+          activeFrom: toDbDate(trackedFrom(values.startDate, await this.regional.today(userId))),
         },
       });
       return created.id;
@@ -159,7 +161,10 @@ export class RecurringExpensesService {
         status === RecurringStatus.ACTIVE && current.status !== RecurringStatus.ACTIVE;
       await tx.recurringExpense.update({
         where: { id },
-        data: { status, ...(resumed ? { activeFrom: toDbDate(istToday(new Date())) } : {}) },
+        data: {
+          status,
+          ...(resumed ? { activeFrom: toDbDate(await this.regional.today(userId)) } : {}),
+        },
       });
     });
     this.logger.log(`Recurring payment ${id} → ${status}`);
@@ -199,7 +204,7 @@ export class RecurringExpensesService {
       include: WITH,
     });
     const plans = await this.plansFor(userId, rows);
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const all = rows
       .flatMap((row) => this.openPayments(row, plans.get(row.loanId ?? ""), today))
       .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
@@ -317,7 +322,7 @@ export class RecurringExpensesService {
       schedule,
       dueDate,
       occurrence && actedOf(occurrence),
-      istToday(new Date()),
+      await this.regional.today(userId),
       plan,
       occurrence?.expense?.amount,
     );
@@ -345,7 +350,7 @@ export class RecurringExpensesService {
       userId,
       rows.map((row) => row.recurring),
     );
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     return new Paginated(
       rows.map((row) =>
         toPayment(
@@ -385,8 +390,7 @@ export class RecurringExpensesService {
       .filter((payment) => OPEN.includes(payment.state));
   }
 
-  private present(row: ScheduleRow, plans: Map<string, LoanPlan>): RecurringExpense {
-    const today = istToday(new Date());
+  private present(row: ScheduleRow, plans: Map<string, LoanPlan>, today: string): RecurringExpense {
     const open = this.openPayments(row, plans.get(row.loanId ?? ""), today).sort((a, b) =>
       a.date.localeCompare(b.date),
     );

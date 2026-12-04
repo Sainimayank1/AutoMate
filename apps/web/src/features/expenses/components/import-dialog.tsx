@@ -35,7 +35,7 @@ import {
 import { useImportExpenses, usePreviewImport } from "@/features/expenses/hooks/use-expenses";
 import { vehicleName } from "@/features/garage/constants";
 import { normalizeApiError } from "@/lib/api-error";
-import { formatCurrency } from "@/utils/format";
+import { currencyCode, formatCurrency } from "@/utils/format";
 
 const STATUS: Record<ImportRowStatus, { label: string; tone: StatusTone; icon: typeof Copy }> = {
   ready: { label: "Ready", tone: "success", icon: CircleCheck },
@@ -102,8 +102,7 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle>Import expenses</DialogTitle>
           <DialogDescription>
-            A CSV with the columns the export writes: Date, Title, Category, Amount (INR), and
-            optionally Subcategory, Payment method, Vendor and Notes. Up to 500 rows.
+            {`A CSV with the columns the export writes: Date, Title, Category, Amount (${currencyCode()}), and optionally Subcategory, Payment method, Vendor and Notes. Up to 500 rows.`}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">

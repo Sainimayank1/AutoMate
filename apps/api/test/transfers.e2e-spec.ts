@@ -11,8 +11,8 @@ import {
   addDays,
   type ApiSuccessResponse,
   type Expense,
-  istToday,
   type NotificationSummary,
+  todayIn,
   type UploadSlot,
   type Vehicle,
   type VehicleTransfer,
@@ -43,7 +43,7 @@ describe("Vehicle transfers (e2e)", () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

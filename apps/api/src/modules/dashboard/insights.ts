@@ -6,14 +6,14 @@ import {
   type InsightConfidence,
   type InsightNeed,
   type InsightTone,
-  istToday,
   type MileagePoint,
   type PeriodWindow,
   SpendGroup,
   spendGroupOf,
+  todayIn,
 } from "@automate/shared";
 
-import { km, monthName, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 import type { WindowFigures } from "./metrics";
@@ -25,6 +25,8 @@ type Decimal = Prisma.Decimal;
 export const THRESHOLDS = {
   /** Spending: this share and this much money. */
   spendPercent: 10,
+  // shortcut: an amount in the account's currency, sized for rupees; scale it per currency if
+  // small-unit currencies (e.g. USD, EUR) report too few spending changes.
   spendRupees: 500,
   fuelCostPercent: 10,
   mileagePercent: 5,
@@ -71,15 +73,15 @@ const soFar = (window: PeriodWindow) => (window.endsToday ? " so far" : "");
  * already have, never AI and never a number of its own. Costs and worse running rank first, then
  * improvements, then the rest, the biggest change first, one per topic.
  */
-export function buildInsights(inputs: InsightInputs): DashboardInsights {
+export function buildInsights(inputs: InsightInputs, text: TextFormat): DashboardInsights {
   if (!inputs.figures) return { items: [], needs: ["expenses", "fuel_cycles", "odometer"] };
   const outcomes: Outcome[] = [
-    spendingChange(inputs),
-    fuelCost(inputs),
-    mileageChange(inputs),
-    mileageRun(inputs),
-    distanceChange(inputs),
-    maintenanceRun(inputs),
+    spendingChange(inputs, text),
+    fuelCost(inputs, text),
+    mileageChange(inputs, text),
+    mileageRun(inputs, text),
+    distanceChange(inputs, text),
+    maintenanceRun(inputs, text),
   ];
   const found = outcomes
     .filter((outcome): outcome is Found => typeof outcome === "object" && outcome !== null)
@@ -103,7 +105,11 @@ const NEED_TOPIC: Record<InsightNeed, Insight["topic"]> = {
  * Spent (net, no loan principal) vs the comparison window, and the category that moved most. Only
  * once records cover that whole window: one that starts before them isn't "spending less".
  */
-function spendingChange({ figures, spending, window, vehicleId }: InsightInputs): Outcome {
+function spendingChange(
+  { figures, spending, window, vehicleId }: InsightInputs,
+  text: TextFormat,
+): Outcome {
+  const { money } = text;
   const { now, before, since } = figures!;
   if (
     since > window.previous.from ||
@@ -126,14 +132,14 @@ function spendingChange({ figures, spending, window, vehicleId }: InsightInputs)
     tone: up ? "negative" : "positive",
     title: `Spending is ${up ? "up" : "down"} ${Math.abs(by)}%`,
     explanation:
-      `${rupees(now.totals.spent)}${soFar(window)} against ${rupees(before.totals.spent)}.` +
+      `${money(now.totals.spent)}${soFar(window)} against ${money(before.totals.spent)}.` +
       (mover
-        ? ` ${mover.name} ${up ? "rose" : "fell"} the most: ${up ? "+" : "−"}${rupees(mover.by.abs())}.`
+        ? ` ${mover.name} ${up ? "rose" : "fell"} the most: ${up ? "+" : "−"}${money(mover.by.abs())}.`
         : ""),
     metric: {
       label: "Spent",
-      value: rupees(now.totals.spent),
-      previous: rupees(before.totals.spent),
+      value: money(now.totals.spent),
+      previous: money(before.totals.spent),
     },
     comparedWith: window.previous,
     confidence: null,
@@ -163,7 +169,8 @@ function biggestMove(now: CategoryRow[], before: CategoryRow[], up: boolean) {
 }
 
 /** Fuel cost per km over full-tank cycles (immune to when the tank was filled), with why. */
-function fuelCost({ figures, window }: InsightInputs): Outcome {
+function fuelCost({ figures, window }: InsightInputs, text: TextFormat): Outcome {
+  const { perDistance, distanceName, formatter } = text;
   const { now, before } = figures!;
   const [a, b] = [now.fuel.costPerKm, before.fuel.costPerKm];
   if (!a || !b || !b.greaterThan(0)) return "fuel_cycles";
@@ -177,14 +184,20 @@ function fuelCost({ figures, window }: InsightInputs): Outcome {
     id: "fuel_cost_per_km",
     topic: "fuel",
     tone: by > 0 ? "negative" : "positive",
-    title: `Fuel costs ${Math.abs(by)}% ${by > 0 ? "more" : "less"} per km`,
+    title: `Fuel costs ${Math.abs(by)}% ${by > 0 ? "more" : "less"} per ${distanceName}`,
     explanation:
-      `${rupees(a)} a km against ${rupees(b)}, over full-tank cycles. Mileage ` +
-      `${now.fuel.mileage!.toFixed(1)} against ${before.fuel.mileage!.toFixed(1)} km/${unit}` +
+      `${perDistance(a)} a ${distanceName} against ${perDistance(b)}, over full-tank cycles. Mileage ` +
+      `${formatter.efficiencyValue(now.fuel.mileage!.toFixed(), unit)} against ` +
+      `${formatter.efficiency(before.fuel.mileage!.toFixed(), unit)}` +
       (priceNow && priceBefore
-        ? `; you paid ${rupees(priceNow)} against ${rupees(priceBefore)} per ${unit}.`
+        ? `; you paid ${formatter.pricePerVolume(priceNow.toFixed(), unit)} against ` +
+          `${formatter.pricePerVolume(priceBefore.toFixed(), unit)} per ${formatter.volumeLabel(unit)}.`
         : "."),
-    metric: { label: "Fuel cost / km", value: rupees(a), previous: rupees(b) },
+    metric: {
+      label: `Fuel cost / ${formatter.distanceLabel}`,
+      value: perDistance(a),
+      previous: perDistance(b),
+    },
     comparedWith: window.previous,
     confidence: confidence(Math.min(now.fuel.cycles, before.fuel.cycles), 3),
     action: { label: "View fuel", href: "/fuel" },
@@ -193,25 +206,26 @@ function fuelCost({ figures, window }: InsightInputs): Outcome {
 }
 
 /** Average mileage over the full-tank cycles that closed in each window. */
-function mileageChange({ figures, window }: InsightInputs): Outcome {
+function mileageChange({ figures, window }: InsightInputs, text: TextFormat): Outcome {
   const { now, before } = figures!;
   const [a, b] = [now.fuel.mileage, before.fuel.mileage];
   if (!a || !b) return "fuel_cycles";
   const by = percent(a, b);
   if (Math.abs(by) < THRESHOLDS.mileagePercent) return null;
-  const unit = `km/${FUEL_UNIT[now.fuel.fuelType]}`;
+  const economy = (value: Decimal) =>
+    text.formatter.efficiency(value.toFixed(), FUEL_UNIT[now.fuel.fuelType]);
   return {
     id: "mileage_change",
     topic: "fuel",
     tone: by > 0 ? "positive" : "negative",
     title: `Mileage ${by > 0 ? "improved" : "dropped"} ${Math.abs(by)}%`,
     explanation:
-      `${a.toFixed(1)} ${unit} over ${cycles(now.fuel.cycles)} against ` +
-      `${b.toFixed(1)} ${unit} over ${cycles(before.fuel.cycles)}.`,
+      `${economy(a)} over ${cycles(now.fuel.cycles)} against ` +
+      `${economy(b)} over ${cycles(before.fuel.cycles)}.`,
     metric: {
       label: "Average mileage",
-      value: `${a.toFixed(1)} ${unit}`,
-      previous: `${b.toFixed(1)} ${unit}`,
+      value: economy(a),
+      previous: economy(b),
     },
     comparedWith: window.previous,
     confidence: confidence(Math.min(now.fuel.cycles, before.fuel.cycles), 3),
@@ -221,10 +235,10 @@ function mileageChange({ figures, window }: InsightInputs): Outcome {
 }
 
 /** Mileage falling over the latest full tanks, the last of them in the period. */
-function mileageRun({ figures, window }: InsightInputs): Outcome {
+function mileageRun({ figures, window }: InsightInputs, text: TextFormat): Outcome {
   const { trend, fuelType } = figures!.now.fuel;
   const last = trend.at(-1);
-  if (!last || istToday(new Date(last.date)) < window.from) return null;
+  if (!last || todayIn(text.regional.timeZone, new Date(last.date)) < window.from) return null;
   let run: MileagePoint[] = [last];
   for (let i = trend.length - 2; i >= 0; i--) {
     if (!new Prisma.Decimal(trend[i]!.mileage).greaterThan(run[0]!.mileage)) break;
@@ -234,18 +248,19 @@ function mileageRun({ figures, window }: InsightInputs): Outcome {
   const [first, latest] = [new Prisma.Decimal(run[0]!.mileage), new Prisma.Decimal(last.mileage)];
   const by = percent(latest, first);
   if (-by < THRESHOLDS.runDropPercent) return null;
-  const unit = `km/${FUEL_UNIT[fuelType]}`;
-  const values = run.map((point) => new Prisma.Decimal(point.mileage).toFixed(1));
+  const { formatter } = text;
+  const unit = FUEL_UNIT[fuelType];
+  const values = run.map((point) => formatter.efficiencyValue(point.mileage, unit));
   return {
     id: "mileage_falling",
     topic: "fuel",
     tone: "negative",
     title: `Mileage fell over the last ${run.length} full tanks`,
-    explanation: `${values.slice(0, -1).join(", ")} then ${values.at(-1)} ${unit}: ${-by}% lower.`,
+    explanation: `${values.slice(0, -1).join(", ")} then ${formatter.efficiency(last.mileage, unit)}: ${-by}% lower.`,
     metric: {
       label: "Latest mileage",
-      value: `${latest.toFixed(1)} ${unit}`,
-      previous: `${first.toFixed(1)} ${unit}`,
+      value: formatter.efficiency(latest.toFixed(), unit),
+      previous: formatter.efficiency(first.toFixed(), unit),
     },
     comparedWith: null,
     confidence: "medium",
@@ -255,7 +270,8 @@ function mileageRun({ figures, window }: InsightInputs): Outcome {
 }
 
 /** Odometer distance vs the comparison window, once readings cover all of it. */
-function distanceChange({ figures, window, vehicleId }: InsightInputs): Outcome {
+function distanceChange({ figures, window, vehicleId }: InsightInputs, text: TextFormat): Outcome {
+  const { distance } = text;
   const { now, before, since } = figures!;
   const [a, b] = [now.usage.distanceKm, before.usage.distanceKm];
   if (a === null || b === null || since > window.previous.from) return "odometer";
@@ -269,8 +285,8 @@ function distanceChange({ figures, window, vehicleId }: InsightInputs): Outcome 
     topic: "usage",
     tone: "neutral",
     title: `You drove ${Math.abs(by)}% ${by > 0 ? "more" : "less"}`,
-    explanation: `${km(a)}${soFar(window)} against ${km(b)}, from odometer readings.`,
-    metric: { label: "Distance", value: km(a), previous: km(b) },
+    explanation: `${distance(a)}${soFar(window)} against ${distance(b)}, from odometer readings.`,
+    metric: { label: "Distance", value: distance(a), previous: distance(b) },
     comparedWith: window.previous,
     confidence: confidence(Math.min(now.usage.readings, before.usage.readings), 4),
     action: { label: "View vehicle", href: `/garage/${vehicleId}` },
@@ -279,7 +295,8 @@ function distanceChange({ figures, window, vehicleId }: InsightInputs): Outcome 
 }
 
 /** Maintenance and repairs spending rising month after month, up to the period's month. */
-function maintenanceRun({ spending, window }: InsightInputs): Outcome {
+function maintenanceRun({ spending, window }: InsightInputs, text: TextFormat): Outcome {
+  const { monthName, money } = text;
   if (!spending) return null;
   const months = spending.months.slice(-THRESHOLDS.run);
   const totals = months.map((month) =>
@@ -292,14 +309,14 @@ function maintenanceRun({ spending, window }: InsightInputs): Outcome {
   if (totals.length < THRESHOLDS.run || !totals[0]!.greaterThan(0)) return null;
   if (!totals.every((total, i) => i === 0 || total.greaterThan(totals[i - 1]!))) return null;
   const [first, last] = [totals[0]!, totals.at(-1)!];
-  const parts = months.map((month, i) => `${rupees(totals[i]!)} in ${monthName(month)}`);
+  const parts = months.map((month, i) => `${money(totals[i]!)} in ${monthName(month)}`);
   return {
     id: "maintenance_rising",
     topic: "maintenance",
     tone: "negative",
     title: `Maintenance costs rose ${months.length} months running`,
     explanation: `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}${soFar(window)}.`,
-    metric: { label: "Maintenance & repairs", value: rupees(last), previous: rupees(first) },
+    metric: { label: "Maintenance & repairs", value: money(last), previous: money(first) },
     comparedWith: null,
     confidence: null,
     action: { label: "View maintenance", href: "/maintenance" },

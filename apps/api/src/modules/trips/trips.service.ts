@@ -5,7 +5,6 @@ import {
   type CreateTripValues,
   type DateWindow,
   type DrivingTrips,
-  istToday,
   pageMeta,
   type PaginationQuery,
   planBudget,
@@ -45,6 +44,7 @@ import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.servic
 import { RoutingService } from "@/modules/geocoding/routing.service";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   asTripInput,
@@ -58,8 +58,6 @@ import {
 import { bucketStart, bucketStarts, chooseGranularity, tripsPerWeek } from "./trip-overview";
 
 const NOT_FOUND = "Trip not found";
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 const ORDER: Prisma.TripOrderByWithRelationInput[] = [
   { date: "desc" },
@@ -102,6 +100,7 @@ export class TripsService {
     private readonly odometer: OdometerHistoryService,
     private readonly linked: LinkedExpensesService,
     private readonly routing: RoutingService,
+    private readonly regional: RegionalService,
   ) {}
 
   /** The history: filtered and sorted on the server, then paged. */
@@ -265,7 +264,7 @@ export class TripsService {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
     const custom =
       query.period === ReportingPeriod.CUSTOM ? { from: query.from!, to: query.to! } : undefined;
-    const period = resolvePeriod(query.period, new Date(), custom);
+    const period = resolvePeriod(query.period, await this.regional.today(userId), custom);
     const where: Prisma.TripWhereInput = {
       userId,
       status: "COMPLETED",
@@ -366,7 +365,7 @@ export class TripsService {
       status: "COMPLETED",
       date: { gte: toDbDate(window.from)!, lte: toDbDate(window.to)! },
     };
-    const today = toDbDate(istToday(new Date()))!;
+    const today = toDbDate(await this.regional.today(userId))!;
     const [any, totals, longest, groups, next] = await Promise.all([
       this.prisma.trip.findFirst({
         where: { userId, vehicleId, status: "COMPLETED" },
@@ -662,19 +661,22 @@ export class TripsService {
     const from = toDbDate(values.date)!;
     const to = toDbDate(values.endDate ?? values.date)!;
     const { before, after } = await this.odometer.around(tx, vehicle.id, { from, to }, { tripId });
+    const text = () => this.regional.text(vehicle.userId);
     if (before && values.startKm < before.km) {
+      const { distance, numericDay } = await text();
       throw new ConflictException(
         fieldError(
           "startKm",
-          `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`,
+          `Lower than ${distance(before.km)}, recorded on ${numericDay(before.date)}. Check the reading or the date.`,
         ),
       );
     }
     if (after && values.endKm > after.km) {
+      const { distance, numericDay } = await text();
       throw new ConflictException(
         fieldError(
           "endKm",
-          `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`,
+          `Higher than ${distance(after.km)}, recorded later on ${numericDay(after.date)}. Check the reading or the date.`,
         ),
       );
     }
@@ -688,10 +690,15 @@ export class TripsService {
       select: { date: true, startKm: true, endKm: true },
     });
     if (overlap) {
+      const { distance, numericDay, formatter } = await text();
+      // The start without its unit, as the end carries it: "12,000 → 12,250 km".
+      const start = formatter.number(formatter.distanceValue(overlap.startKm), {
+        maxFractionDigits: 1,
+      });
       throw new ConflictException(
         fieldError(
           "startKm",
-          `Overlaps your trip on ${day.format(overlap.date)} (${km.format(overlap.startKm!)} → ${km.format(overlap.endKm!)} km).`,
+          `Overlaps your trip on ${numericDay(overlap.date)} (${start} → ${distance(overlap.endKm!)}).`,
         ),
       );
     }

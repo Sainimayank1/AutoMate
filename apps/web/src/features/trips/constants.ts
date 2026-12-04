@@ -10,6 +10,7 @@ import {
 import { CalendarClock, type LucideIcon, PencilLine, XCircle } from "lucide-react";
 
 import type { StatusTone } from "@/components/common/status-badge";
+import { distanceLabel, distanceValue, formatNumber } from "@/utils/format";
 
 /** The trip types' colours (color-system.md "Charts"); the user's own share the neutral one. */
 const TYPE_COLORS: Record<SystemTripCategoryKey, string> = {
@@ -74,13 +75,23 @@ export const PLAN_STATUS: Record<
   CANCELLED: { label: "Cancelled", tone: "warning", icon: XCircle },
 };
 
-export const LENGTH_BAND_LABELS: Record<TripLengthBand, string> = {
-  UNDER_10: "Under 10 km",
-  "10_50": "10–50 km",
-  "50_100": "50–100 km",
-  "100_300": "100–300 km",
-  "300_PLUS": "300+ km",
+/** The API's length bands, in km. */
+const LENGTH_BANDS: Record<TripLengthBand, [number | null, number | null]> = {
+  UNDER_10: [null, 10],
+  "10_50": [10, 50],
+  "50_100": [50, 100],
+  "100_300": [100, 300],
+  "300_PLUS": [300, null],
 };
+
+/** "Under 10 km", "10–50 km", "300+ km" (in miles: "Under 6 mi", "6–31 mi"). */
+export function lengthBandLabel(band: TripLengthBand): string {
+  const [from, to] = LENGTH_BANDS[band];
+  const number = (km: number) => formatNumber(distanceValue(km, 0));
+  const unit = distanceLabel();
+  if (from === null) return `Under ${number(to!)} ${unit}`;
+  return to === null ? `${number(from)}+ ${unit}` : `${number(from)}–${number(to)} ${unit}`;
+}
 
 export const TIME_OF_DAY_LABELS: Record<TimeOfDay, string> = {
   MORNING: "Morning",

@@ -4,11 +4,20 @@ import { Link } from "react-router";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MileageChart } from "@/features/fuel/components/mileage-chart";
-import { formatCurrency, formatEfficiency, formatNumber, formatVolume } from "@/utils/format";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatEfficiency,
+  formatNumber,
+  formatPricePerVolume,
+  formatVolume,
+  volumeLabel,
+} from "@/utils/format";
 
 /**
  * Stitch "Dashboard" fuel & mileage: the full-tank engine's cycles (the Fuel module's own
- * calculation) and the period's fill-ups. Units follow the fuel (km/L, km/kg, km/kWh).
+ * calculation) and the period's fill-ups. Units follow the fuel and the account (km/L, MPG, km/kg).
  */
 export function FuelSection({ fuel, range }: { fuel: FuelOverview; range: string }) {
   const rows: { label: string; value: string; note?: string }[] = [
@@ -28,9 +37,11 @@ export function FuelSection({ fuel, range }: { fuel: FuelOverview; range: string
     { label: "Fuel spend", value: formatCurrency(fuel.spend) },
     {
       label: "Average price",
-      value: fuel.averagePrice ? `${formatCurrency(fuel.averagePrice)}/${fuel.unit}` : "—",
+      value: fuel.averagePrice
+        ? `${formatPricePerVolume(fuel.averagePrice, fuel.unit)}/${volumeLabel(fuel.unit)}`
+        : "—",
     },
-    { label: "Fuel cost per km", value: formatCurrency(fuel.costPerKm) },
+    { label: `Fuel cost per ${distanceName()}`, value: formatCostPerDistance(fuel.costPerKm) },
   ];
   return (
     <div className="grid gap-6 lg:grid-cols-12">

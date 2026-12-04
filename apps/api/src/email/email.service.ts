@@ -2,6 +2,7 @@ import { RESET_LINK_MINUTES, VERIFICATION_CODE_MINUTES } from "@automate/shared"
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
+import type { TextFormat } from "@/common/format";
 import type { Env } from "@/config/env.validation";
 
 import { EMAIL_PROVIDER, type EmailProvider } from "./email.provider";
@@ -58,8 +59,8 @@ export class EmailService {
   }
 
   /** To the old address, after the change: the owner hears about it even if someone else did it. */
-  emailChanged(to: string, newEmail: string, at: Date) {
-    return this.deliver(to, templates.emailChanged({ newEmail, at }));
+  emailChanged(to: string, newEmail: string, at: Date, text: TextFormat) {
+    return this.deliver(to, templates.emailChanged({ newEmail, at, text }));
   }
 
   welcome(to: string) {
@@ -78,22 +79,23 @@ export class EmailService {
     );
   }
 
-  passwordChanged(to: string, at: Date, everywhere: boolean) {
+  passwordChanged(to: string, at: Date, text: TextFormat, everywhere: boolean) {
     return this.deliver(
       to,
       templates.passwordChanged({
         email: to,
         at,
+        text,
         everywhere,
         resetUrl: this.link("/forgot-password"),
       }),
     );
   }
 
-  newSignIn(to: string, device: string, at: Date) {
+  newSignIn(to: string, device: string, at: Date, text: TextFormat) {
     return this.deliver(
       to,
-      templates.newSignIn({ device, at, resetUrl: this.link("/forgot-password") }),
+      templates.newSignIn({ device, at, text, resetUrl: this.link("/forgot-password") }),
     );
   }
 
@@ -114,7 +116,7 @@ export class EmailService {
    */
   reminderDigest(
     to: string,
-    digest: Pick<ReminderDigest, "items" | "more">,
+    digest: Pick<ReminderDigest, "items" | "more" | "timeZone">,
     unsubscribeToken: string,
   ) {
     const headers = this.oneClickUrl

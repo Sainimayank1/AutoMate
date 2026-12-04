@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { DEFAULT_REGIONAL } from "@automate/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { lengthBandLabel } from "@/features/trips/constants";
+import { useRegionalStore } from "@/stores/regional-store";
 import {
+  datePattern,
+  distanceLabel,
+  distanceValue,
+  efficiencyLabel,
   EMPTY_VALUE,
+  formatCostPerDistance,
   formatCurrency,
   formatCurrencyCompact,
   formatDate,
@@ -11,8 +19,11 @@ import {
   formatEfficiency,
   formatFileSize,
   formatNumber,
+  formatPricePerVolume,
   formatRegistration,
   formatVolume,
+  numberSeparators,
+  volumeLabel,
 } from "@/utils/format";
 
 describe("Indian formatters", () => {
@@ -45,10 +56,20 @@ describe("Indian formatters", () => {
     expect(formatEfficiency("24.18", "km/kg")).toBe("24.2 km/kg");
   });
 
-  it("formats dates as DD/MM/YYYY", () => {
-    expect(formatDate(new Date(2026, 10, 27))).toBe("27/11/2026");
-    expect(formatDate("2026-01-05T10:00:00")).toBe("05/01/2026");
-    expect(formatDateTime(new Date(2026, 10, 27, 9, 30))).toBe("27/11/2026, 9:30 AM");
+  it("formats dates as DD/MM/YYYY, instants in the account's zone (India)", () => {
+    expect(formatDate("2026-11-27")).toBe("27/11/2026");
+    expect(formatDate("2026-01-05T10:00:00Z")).toBe("05/01/2026");
+    expect(formatDate(new Date("2026-11-26T19:00:00Z"))).toBe("27/11/2026");
+    expect(formatDateTime(new Date("2026-11-27T04:00:00Z"))).toBe("27/11/2026, 9:30 AM");
+  });
+
+  it("shows a date-only value on its own day west of UTC", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    try {
+      expect(formatDate("2026-08-18")).toBe("18/08/2026");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("shows a dash for missing or invalid values instead of crashing", () => {
@@ -58,6 +79,47 @@ describe("Indian formatters", () => {
     }
     expect(formatDate("not a date")).toBe(EMPTY_VALUE);
     expect(formatDate(null)).toBe(EMPTY_VALUE);
+  });
+});
+
+describe("an account's regional preferences", () => {
+  afterEach(() => useRegionalStore.setState({ regional: DEFAULT_REGIONAL }));
+
+  it("formats with them once stored, and number inputs group digits their way", () => {
+    expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "lakh" });
+    expect(datePattern()).toBe("DD/MM/YYYY");
+    useRegionalStore.getState().setRegional({
+      locale: "en-US",
+      currency: "USD",
+      distanceUnit: "MI",
+      volumeUnit: "US_GAL",
+      efficiencyUnit: "MPG_US",
+      dateFormat: "MDY",
+      timeZone: "America/New_York",
+    });
+    expect(formatCurrency(1234.56)).toBe("$1,234.56");
+    expect(formatDistance("160.9344")).toBe("100 mi");
+    expect(formatVolume("37.854")).toBe("10 US gal");
+    expect(formatEfficiency("12.1")).toBe("28.5 MPG (US)");
+    expect(formatDate("2026-04-12")).toBe("04/12/2026");
+    expect(datePattern()).toBe("MM/DD/YYYY");
+    expect(numberSeparators()).toEqual({ group: ",", decimal: ".", groupStyle: "thousand" });
+    expect([distanceLabel(), volumeLabel(), efficiencyLabel("km/L")]).toEqual([
+      "mi",
+      "US gal",
+      "MPG (US)",
+    ]);
+    expect(formatCostPerDistance("0.25")).toBe("$0.40");
+    expect(formatPricePerVolume("0.913771")).toBe("$3.46");
+    expect(distanceValue(100, 0)).toBe(62);
+    expect(lengthBandLabel("10_50")).toBe("6–31 mi");
+  });
+
+  it("India keeps km, litres and km/L", () => {
+    expect([distanceLabel(), volumeLabel(), efficiencyLabel()]).toEqual(["km", "L", "km/L"]);
+    expect(formatCostPerDistance("6.5")).toBe("₹6.50");
+    expect(lengthBandLabel("UNDER_10")).toBe("Under 10 km");
+    expect(lengthBandLabel("300_PLUS")).toBe("300+ km");
   });
 });
 

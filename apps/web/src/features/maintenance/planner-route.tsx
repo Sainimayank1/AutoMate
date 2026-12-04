@@ -12,6 +12,7 @@ import { Link, useNavigate } from "react-router";
 
 import { NumberInput } from "@/components/common/number-input";
 import { Pager } from "@/components/common/pager";
+import { DistanceInput } from "@/components/common/unit-input";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -330,10 +331,9 @@ function ReviewTemplate({
                   </label>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <div className="w-28">
-                      <NumberInput
+                      <DistanceInput
                         value={row.intervalKm}
                         onChange={(intervalKm) => set(index, { intervalKm })}
-                        suffix="km"
                         disabled={!row.checked}
                         aria-invalid={!!errors[index]}
                         placeholder="—"

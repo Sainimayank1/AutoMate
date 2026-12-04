@@ -119,7 +119,7 @@ export const expenseFieldsSchema = z.object({
     .preprocess(blankToNull, z.enum(PaymentMethod, { error: "Choose a payment method" }).nullable())
     .optional(),
   vendor: optionalText(120),
-  odometerKm: optionalInt(0, ODOMETER_MAX_KM, "Enter the odometer reading in km"),
+  odometerKm: optionalInt(0, ODOMETER_MAX_KM, "Enter the odometer reading, e.g. 8450"),
   description: optionalText(500),
   notes: optionalText(1000),
   // Finance: required for Finance categories, and they must add up to the amount.
@@ -180,7 +180,7 @@ export function checkExpense(values: ExpenseRuleInput, ctx: z.RefinementCtx) {
         ctx.addIssue({
           code: "custom",
           path: ["allocation", "vehicles"],
-          message: "Every share must be more than ₹0; leave out a vehicle that pays nothing",
+          message: "Every share must be more than 0; leave out a vehicle that pays nothing",
         });
       } else if (shares.reduce((sum, share) => sum + paise(share), 0) !== toPaise(total)) {
         ctx.addIssue({

@@ -10,8 +10,8 @@ import {
   type ApiSuccessResponse,
   type DashboardOverview,
   type FileLink,
-  istToday,
   type PageMeta,
+  todayIn,
   type Trip,
   type TripAnalytics,
   type TripAttachment,
@@ -71,7 +71,7 @@ describe("Trips (e2e)", () => {
   let arjun: string;
   let priya: string;
   let types: TripCategory[];
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
   const typeId = (key: string) => types.find((type) => type.key === key)!.id;
 
   beforeAll(async () => {
@@ -1163,7 +1163,7 @@ describe("Trips (e2e)", () => {
         costIds: [[expect.any(String), expect.any(String)], [], [], null, null],
         skipped: [
           { index: 3, reason: "Made by a newer version of AutoMate" },
-          { index: 4, reason: "Enter the distance in km" },
+          { index: 4, reason: "Enter the distance, e.g. 120.5" },
         ],
       });
       // Each input row's new id; the toll's new id is where a receipt's costIndex points.

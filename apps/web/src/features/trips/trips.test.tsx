@@ -1,7 +1,6 @@
 import {
   addDays,
   type FuelSummary,
-  istToday,
   type Trip,
   type TripAnalytics,
   type TripAttachment,
@@ -19,6 +18,7 @@ import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
+import { accountToday } from "@/utils/account-time";
 
 const downloads = vi.hoisted(() => [] as { filename: string; csv: string }[]);
 vi.mock("@/utils/csv", async (original) => ({
@@ -856,7 +856,7 @@ describe("planner", () => {
 });
 
 describe("road trips", () => {
-  const today = istToday(new Date());
+  const today = accountToday();
   const stop = (label: string, extra: object = {}) => ({
     id: `0190d4a2-0000-7000-8000-${label.charCodeAt(0).toString(16).padStart(12, "0")}`,
     label,

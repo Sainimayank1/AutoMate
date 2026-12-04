@@ -13,8 +13,8 @@ import {
   type ExpenseImportPreview,
   type ExpenseImportResult,
   type ExpenseReport,
-  istToday,
   type OwnershipCost,
+  todayIn,
   type Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -39,7 +39,7 @@ describe("Ownership cost and CSV import (e2e)", () => {
   let arjun: string;
   let priya: string;
   const keyed = new Map<string, string>();
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();

@@ -1,4 +1,4 @@
-import { istToday, tripDays, tripLabel } from "@automate/shared";
+import { tripDays, tripLabel } from "@automate/shared";
 import { ArrowLeft, Info, SearchX } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -22,6 +22,7 @@ import type { MapPlace } from "@/features/trips/components/trip-map";
 import { PLAN_STATUS } from "@/features/trips/constants";
 import { useTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { durationText, planTimingText } from "@/features/trips/utils/trip-text";
+import { accountToday } from "@/utils/account-time";
 import { formatDate, formatDistance } from "@/utils/format";
 
 /**
@@ -65,7 +66,7 @@ export function Component() {
 
   const vehicle = vehicles.find((item) => item.id === plan.vehicleId);
   const status = PLAN_STATUS[plan.status as keyof typeof PLAN_STATUS];
-  const today = istToday(new Date());
+  const today = accountToday();
   const multiDay = tripDays(plan.date, plan.endDate) > 1;
   const pinned = [
     plan.originPoint && { label: plan.origin ?? "From", ...plan.originPoint },

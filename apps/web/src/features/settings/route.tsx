@@ -1,4 +1,5 @@
 import {
+  clockName,
   EMAIL_DIGEST_TIME,
   type NotificationPreferences,
   type ReminderTiming,
@@ -42,6 +43,7 @@ import {
   EditProfileDialog,
 } from "@/features/settings/components/account-dialogs";
 import { CalendarFeedCard } from "@/features/settings/components/calendar-feed-card";
+import { RegionalCard } from "@/features/settings/components/regional-card";
 import {
   usePreferences,
   useRemoveAvatar,
@@ -51,8 +53,11 @@ import {
   useUpdatePreferences,
   useUploadAvatar,
 } from "@/features/settings/hooks/use-settings";
+import { useRegionalStore } from "@/stores/regional-store";
 import { useSessionStore } from "@/stores/session-store";
-import { formatDate, formatDateTime } from "@/utils/format";
+import { accountTimeZone } from "@/utils/account-time";
+import { distanceLabel, formatDate, formatDateTime } from "@/utils/format";
+import { distanceConversion } from "@/utils/unit-conversion";
 
 const FIRST_VEHICLE = "first";
 const initials = (name: string) =>
@@ -93,7 +98,7 @@ const REMINDERS: {
 ];
 
 /**
- * `/settings` (Stitch "Settings — Security & Preferences"): the profile and photo, preferences
+ * `/settings` (Stitch "Settings — Security & Preferences", "Settings — Regional"): the profile and photo, preferences
  * that follow the account, reminder switches (Notifications reads them), security and the
  * account. Deviations: switches instead of the design's checkboxes, each reminder with a line on
  * when it fires; no plan badge or phone number (we keep neither).
@@ -126,6 +131,7 @@ export function Component() {
       ) : (
         <>
           <PreferencesCard />
+          <RegionalCard />
           <RemindersCard />
           <CalendarFeedCard />
         </>
@@ -269,14 +275,6 @@ function PreferencesCard() {
   const update = useUpdatePreferences();
   const vehicles = useVehicles();
   const { setTheme } = useTheme();
-  const regional = [
-    { label: "Currency", value: "₹ Indian rupee" },
-    { label: "Distance", value: "Kilometres" },
-    { label: "Fuel", value: "Litres, kg or kWh by fuel" },
-    { label: "Dates", value: "DD/MM/YYYY" },
-    { label: "Time zone", value: "India (IST)" },
-    { label: "Language", value: "English (India)" },
-  ];
   return (
     <Card>
       <CardHeader>
@@ -325,20 +323,6 @@ function PreferencesCard() {
               </SelectContent>
             </Select>
           </div>
-        </div>
-        <div className="flex flex-col gap-2 rounded-lg border bg-elevated p-4">
-          <h3 className="text-sm font-medium">Regional format</h3>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3">
-            {regional.map((row) => (
-              <div key={row.label}>
-                <dt className="text-xs text-muted-foreground">{row.label}</dt>
-                <dd>{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="border-t pt-2 text-xs text-muted-foreground">
-            AutoMate is built for India; these are fixed for now.
-          </p>
         </div>
       </CardContent>
     </Card>
@@ -438,8 +422,8 @@ function EmailRow({ disabled }: { disabled: boolean }) {
       <div>
         <p className="text-sm font-medium">Daily email</p>
         <p className="text-xs text-muted-foreground">
-          One email around {EMAIL_DIGEST_TIME} India time when something urgent or due is new.
-          Starts from when you turn it on.
+          One email around {EMAIL_DIGEST_TIME} {clockName(accountTimeZone())} when something urgent
+          or due is new. Starts from when you turn it on.
         </p>
         {notifications.email && (
           <p className="text-xs text-muted-foreground tabular-nums">
@@ -457,7 +441,7 @@ function EmailRow({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** No pushes between two times (India time); they arrive when it ends. */
+/** No pushes between two times on the account's clock; they arrive when it ends. */
 function QuietHoursRow() {
   const { quietHours } = usePreferences().data!;
   const update = useUpdatePreferences();
@@ -515,30 +499,41 @@ function ReminderTimingRow() {
   const { reminderTiming } = usePreferences().data!;
   const update = useUpdatePreferences();
   const save = (change: Partial<ReminderTiming>) => update.mutate({ reminderTiming: change });
+  const regional = useRegionalStore((state) => state.regional);
   const whole = (value: string) => (/^\d+$/.test(value.trim()) ? Number(value) : null);
   const field = (
     label: string,
     key: "serviceLeadDays" | "serviceLeadKm" | "paymentDays",
     unit: string,
-  ) => (
-    <Label className="flex flex-col items-start gap-1.5 text-xs font-normal text-muted-foreground">
-      {label}
-      <span className="flex w-full items-center gap-2">
-        <Input
-          key={reminderTiming[key]}
-          inputMode="numeric"
-          defaultValue={reminderTiming[key]}
-          className="h-10 tabular-nums"
-          onBlur={(event) => {
-            const value = whole(event.target.value);
-            if (value === null) event.target.value = String(reminderTiming[key]);
-            else if (value !== reminderTiming[key]) save({ [key]: value });
-          }}
-        />
-        <span className="shrink-0">{unit}</span>
-      </span>
-    </Label>
-  );
+  ) => {
+    // The lead distance is kept in km and shown in the account's unit.
+    const conversion = key === "serviceLeadKm" ? distanceConversion(regional, 0, 0) : null;
+    const shown = String(reminderTiming[key]);
+    const text = conversion ? (conversion.show(shown) ?? shown) : shown;
+    return (
+      <Label className="flex flex-col items-start gap-1.5 text-xs font-normal text-muted-foreground">
+        {label}
+        <span className="flex w-full items-center gap-2">
+          <Input
+            key={reminderTiming[key]}
+            inputMode="numeric"
+            defaultValue={text}
+            className="h-10 tabular-nums"
+            onBlur={(event) => {
+              // Untouched: nothing to save (miles to km and back could round).
+              if (event.target.value.trim() === text) return;
+              const value = whole(event.target.value);
+              const stored =
+                value !== null && conversion ? whole(conversion.store(String(value)) ?? "") : value;
+              if (stored === null) event.target.value = text;
+              else if (stored !== reminderTiming[key]) save({ [key]: stored });
+            }}
+          />
+          <span className="shrink-0">{unit}</span>
+        </span>
+      </Label>
+    );
+  };
   const days = reminderTiming.documentDays.join(", ");
   return (
     <div className="flex flex-col gap-3 px-4 py-3">
@@ -568,7 +563,7 @@ function ReminderTimingRow() {
         </Label>
         {field("Payments due", "paymentDays", "days before")}
         {field("Service due", "serviceLeadDays", "days before")}
-        {field("or", "serviceLeadKm", "km before")}
+        {field("or", "serviceLeadKm", `${distanceLabel()} before`)}
       </div>
     </div>
   );

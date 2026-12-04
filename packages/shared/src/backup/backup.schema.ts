@@ -7,6 +7,7 @@ import type { CreateExpenseInput, createRefundSchema } from "../expenses/expense
 import type { createDocumentSchema } from "../documents/document.schema.js";
 import type { CreateFuelEntryInput } from "../fuel/fuel.schema.js";
 import type { CreateServiceRecordInput } from "../maintenance/maintenance.schema.js";
+import { SUPPORTED_CURRENCIES, type SupportedCurrency } from "../settings/regional.schema.js";
 import type { CreateVehicleInput } from "../vehicles/vehicle.schema.js";
 
 /**
@@ -112,6 +113,8 @@ export interface Backup {
   format: typeof BACKUP_FORMAT;
   version: number;
   exportedAt: string;
+  /** The account's currency: every amount in the file is in it. */
+  currency: SupportedCurrency;
   vehicles: BackupVehicle[];
   /** Papers that aren't a vehicle's (a driving licence). */
   documents: BackupDocumentRow[];
@@ -150,6 +153,10 @@ export const restoreBackupSchema = z.object({
     .min(1, "This isn't an AutoMate backup file")
     .max(BACKUP_VERSION, "Made by a newer version of AutoMate: update the app, then restore"),
   exportedAt: z.iso.datetime({ offset: true, error: "This isn't an AutoMate backup file" }),
+  /** Absent from backups made before currencies other than the rupee: those are in INR. */
+  currency: z
+    .enum(SUPPORTED_CURRENCIES, { error: "This isn't an AutoMate backup file" })
+    .optional(),
   vehicles: z
     .array(
       z.object({

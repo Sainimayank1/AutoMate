@@ -190,7 +190,8 @@ describe("Fuel (e2e)", () => {
       .post(entries(car.id), { ...fillUp, totalAmount: "4380" })
       .expect(400);
     expect(errorOf(mismatch).details).toEqual([
-      { field: "totalAmount", message: expect.stringContaining("₹3,379.97") as string },
+      // Digits only: the API validates the body before it knows the account's currency.
+      { field: "totalAmount", message: "Doesn't match quantity × price (3379.97)" },
     ]);
 
     const wrongFuel = await as(arjun)

@@ -9,7 +9,6 @@ import {
   createComponentSchema,
   type CreateComponentValues,
   type InspectComponentValues,
-  istToday,
   type MaintenanceSchedule,
   type RemoveComponentValues,
   type ReplaceComponentValues,
@@ -30,6 +29,7 @@ import { Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { componentLife, componentStatus, warrantyActive } from "./component-life";
 import { toDbDate } from "./maintenance.mapper";
@@ -98,6 +98,7 @@ export class ComponentsService {
     private readonly vehicles: VehiclesService,
     private readonly maintenance: MaintenanceService,
     private readonly records: ServiceRecordsService,
+    private readonly regional: RegionalService,
   ) {}
 
   /**
@@ -120,9 +121,10 @@ export class ComponentsService {
       orderBy: [{ removedAt: "desc" }, { name: "asc" }, { id: "asc" }],
     });
     const schedules = await this.maintenance.schedulesOf(vehicle);
+    const today = await this.regional.today(vehicle.userId);
     const needle = search?.toLowerCase();
     const parts = rows
-      .map((row) => this.present(row, vehicle, schedules))
+      .map((row) => this.present(row, vehicle, schedules, today))
       .filter(
         (part) =>
           !needle ||
@@ -166,7 +168,12 @@ export class ComponentsService {
       },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const part = this.present(row, vehicle, await this.maintenance.schedulesOf(vehicle));
+    const part = this.present(
+      row,
+      vehicle,
+      await this.maintenance.schedulesOf(vehicle),
+      await this.regional.today(vehicle.userId),
+    );
     const history: ComponentHistoryEntry[] = [];
     if (part.installedAt) {
       history.push({
@@ -486,8 +493,8 @@ export class ComponentsService {
     row: ComponentRow,
     vehicle: Vehicle,
     schedules: MaintenanceSchedule[],
+    today: string,
   ): VehicleComponent {
-    const today = istToday(new Date());
     const fitted = row.state === "INSTALLED";
     const part = {
       installedAt: isoDate(row.installedAt),

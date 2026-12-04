@@ -15,11 +15,11 @@ import {
   type DashboardOverview,
   DEFAULT_DASHBOARD_LAYOUT,
   type FuelOverview,
-  istToday,
   type PageMeta,
   ReportingPeriod,
   resolvePeriod,
   type SpendingOverview,
+  todayIn,
   type Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -115,7 +115,9 @@ describe("Dashboard (e2e)", () => {
       await get(arjun, `${OVERVIEW}?vehicleId=${car.id}`).expect(200),
     );
     expect(overview.vehicle).toMatchObject({ id: car.id, odometerKm: 8450 });
-    expect(overview.period).toEqual(resolvePeriod(ReportingPeriod.THIS_MONTH, new Date()));
+    expect(overview.period).toEqual(
+      resolvePeriod(ReportingPeriod.THIS_MONTH, todayIn("Asia/Kolkata")),
+    );
     expect(overview.period.endsToday).toBe(true);
 
     const custom = dataOf<DashboardOverview>(
@@ -138,7 +140,10 @@ describe("Dashboard (e2e)", () => {
       warrantyExpiryDate: "2028-03-14",
       warrantyKmLimit: 100000,
     });
-    const { from, to, previous } = resolvePeriod(ReportingPeriod.THIS_MONTH, new Date());
+    const { from, to, previous } = resolvePeriod(
+      ReportingPeriod.THIS_MONTH,
+      todayIn("Asia/Kolkata"),
+    );
     const fill = (filledAt: string, odometerKm: number, quantity: string) =>
       post(arjun, `/api/v1/vehicles/${car.id}/fuel-entries`, {
         filledAt,
@@ -168,7 +173,7 @@ describe("Dashboard (e2e)", () => {
       title: "ICICI Lombard renewal",
       amount: "15000",
       date: previous.from,
-      policyEnd: addDays(istToday(new Date()), 24),
+      policyEnd: addDays(todayIn("Asia/Kolkata", new Date()), 24),
     }).expect(201);
 
     const overview = dataOf<DashboardOverview>(
@@ -305,7 +310,7 @@ describe("Dashboard (e2e)", () => {
         categoryKey: "ENGINE.ENGINE_OIL",
         intervalKm: "1,000",
         intervalMonths: 12,
-        lastDoneDate: addDays(istToday(new Date()), -30),
+        lastDoneDate: addDays(todayIn("Asia/Kolkata", new Date()), -30),
         lastDoneKm: 7000,
       }).expect(201),
     );
@@ -329,7 +334,7 @@ describe("Dashboard (e2e)", () => {
 
   it("lists what happened, newest first, a page at a time, never a service twice", async () => {
     const car = await vehicle(arjun, { odometerKm: 8000 });
-    const today = istToday(new Date());
+    const today = todayIn("Asia/Kolkata", new Date());
     await post(arjun, `/api/v1/vehicles/${car.id}/fuel-entries`, {
       filledAt: `${addDays(today, -3)}T00:01:00.000+05:30`,
       odometerKm: 8100,
@@ -388,7 +393,7 @@ describe("Dashboard (e2e)", () => {
 
   it("puts overdue recurring payments in the action centre, with the action to record them", async () => {
     const car = await vehicle(arjun);
-    const due = addMonths(istToday(new Date()), -1);
+    const due = addMonths(todayIn("Asia/Kolkata", new Date()), -1);
     const schedule = await post(arjun, "/api/v1/recurring-expenses", {
       vehicleId: car.id,
       title: "Society parking pass",
@@ -425,7 +430,7 @@ describe("Dashboard (e2e)", () => {
     });
 
     // A loan's next EMI is a key figure, whatever the period (once there are figures).
-    const first = addMonths(istToday(new Date()), 1);
+    const first = addMonths(todayIn("Asia/Kolkata", new Date()), 1);
     const loan = dataOf<{ id: string }>(
       await post(arjun, "/api/v1/vehicle-loans", {
         vehicleId: car.id,
@@ -442,7 +447,7 @@ describe("Dashboard (e2e)", () => {
       subcategoryId: keyed.get("DAILY_USAGE.TOLL"),
       title: "Toll",
       amount: "100",
-      date: istToday(new Date()),
+      date: todayIn("Asia/Kolkata", new Date()),
     }).expect(201);
     const after = dataOf<DashboardOverview>(
       await get(arjun, `${OVERVIEW}?vehicleId=${car.id}`).expect(200),
@@ -489,7 +494,7 @@ describe("Dashboard (e2e)", () => {
       `${OVERVIEW}?vehicleId=${car.id}&period=custom&from=2026-10-10&to=2026-10-01`,
     ).expect(400);
     expect(errorOf(backwards).details).toEqual([{ field: "to", message: "Ends before it starts" }]);
-    const tomorrow = addDays(istToday(new Date()), 1);
+    const tomorrow = addDays(todayIn("Asia/Kolkata", new Date()), 1);
     const future = await get(
       arjun,
       `${OVERVIEW}?vehicleId=${car.id}&period=custom&from=2026-10-01&to=${tomorrow}`,

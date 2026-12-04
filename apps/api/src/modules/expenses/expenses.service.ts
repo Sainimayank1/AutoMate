@@ -18,7 +18,6 @@ import {
   type ExpenseSummary,
   type ExpenseSummaryQuery,
   type ExpenseTrend,
-  istToday,
   LINKED_EXPENSE_SOURCES,
   pageMeta,
   splitEqually,
@@ -34,11 +33,13 @@ import {
 } from "@nestjs/common";
 import { ZodValidationException } from "nestjs-zod";
 
+import type { TextFormat } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import { type Expense as ExpenseRow, Prisma } from "@/generated/prisma/client";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { ExpenseCategoriesService } from "./expense-categories.service";
 import { ExpenseFiguresService } from "./expense-figures.service";
@@ -65,7 +66,6 @@ const ORDER: Record<ExpenseSort, Prisma.ExpenseOrderByWithRelationInput[]> = {
   [ExpenseSort.AMOUNT_ASC]: [{ amount: "asc" }, { date: "desc" }, { id: "asc" }],
 };
 
-const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 
 type Share = { vehicleId: string; amount: string };
@@ -86,6 +86,7 @@ export class ExpensesService {
     private readonly categories: ExpenseCategoriesService,
     private readonly figures: ExpenseFiguresService,
     private readonly odometer: OdometerHistoryService,
+    private readonly regional: RegionalService,
   ) {}
 
   async list(userId: string, query: ExpenseListQuery): Promise<Paginated<Expense>> {
@@ -103,13 +104,13 @@ export class ExpensesService {
   }
 
   /**
-   * The Overview figures for the current IST month and year: two grouped queries (totals by month,
+   * The Overview figures for the account's current month and year: two grouped queries (totals by month,
    * vehicle and category; odometer readings by vehicle), then `summarizeExpenses`.
    */
   /** The Overview's monthly trend (shared ExpenseTrend): 12 months beside the year before. */
   async trend(userId: string, { vehicleId }: ExpenseSummaryQuery): Promise<ExpenseTrend> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const today = istToday(new Date());
+    const today = await this.regional.today(userId);
     const from = addMonths(`${today.slice(0, 7)}-01`, -11);
     const yearAgo = { from: addMonths(from, -12), to: addMonths(today, -12) };
     const [rows, before, first] = await Promise.all([
@@ -122,8 +123,9 @@ export class ExpensesService {
 
   async summary(userId: string, { vehicleId }: ExpenseSummaryQuery): Promise<ExpenseSummary> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const now = new Date(); // one clock for the queries and the figures (month boundaries)
-    const period = overviewPeriods(now);
+    // One today for the queries and the figures (month boundaries).
+    const today = await this.regional.today(userId);
+    const period = overviewPeriods(today);
     const vehicle = vehicleId ? Prisma.sql`AND e.vehicle_id = ${vehicleId}::uuid` : Prisma.empty;
     const [totals, readings, [lastMonthSoFar]] = await Promise.all([
       this.prisma.$queryRaw<
@@ -163,7 +165,7 @@ export class ExpensesService {
         total: new Prisma.Decimal(row.total),
       })),
       readings,
-      now,
+      today,
       new Prisma.Decimal(lastMonthSoFar!.total),
     );
     const categories = await this.prisma.expenseCategory.findMany({
@@ -198,7 +200,7 @@ export class ExpensesService {
   }
 
   /**
-   * Net spending (refunds subtracted) of one vehicle in system categories, by IST month and
+   * Net spending (refunds subtracted) of one vehicle in system categories, by month (account time zone) and
    * top-level category key. For modules that report their own money (Maintenance), so their
    * figures are always the ones Expenses shows. The caller checks the vehicle is the user's.
    */
@@ -384,7 +386,7 @@ export class ExpensesService {
         throw new BadRequestException(
           fieldError(
             "amount",
-            `Up to ${rupees.format(remaining.toNumber())} can still be refunded`,
+            `Up to ${(await this.regional.text(userId)).money(remaining)} can still be refunded`,
           ),
         );
       }
@@ -525,6 +527,7 @@ export class ExpensesService {
         toDbDate(values.date),
         values.odometerKm,
         ownIds[0],
+        await this.regional.text(userId),
       );
     }
 
@@ -570,7 +573,7 @@ export class ExpensesService {
           throw new ConflictException(
             fieldError(
               "amount",
-              `${rupees.format(already.toNumber())} was refunded; the amount can't go below it`,
+              `${(await this.regional.text(userId)).money(already)} was refunded; the amount can't go below it`,
             ),
           );
         }
@@ -751,9 +754,6 @@ export class ExpensesService {
 
 // ---------------------------------------------------------------- rules
 
-const km = new Intl.NumberFormat("en-IN");
-const day = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
-
 /**
  * One odometer history per vehicle (fill-ups included, through their expenses): a reading can't be
  * below one from an earlier day or above one from a later day. Same-day readings aren't ordered.
@@ -769,6 +769,7 @@ async function assertOdometerInOrder(
   date: Date,
   odometerKm: number,
   exceptId: string | undefined,
+  { distance, day }: TextFormat,
 ) {
   const { before, after } = await history.around(
     tx,
@@ -778,9 +779,9 @@ async function assertOdometerInOrder(
   );
   const clash =
     before && odometerKm < before.km
-      ? `Lower than ${km.format(before.km)} km, recorded on ${day.format(before.date)}. Check the reading or the date.`
+      ? `Lower than ${distance(before.km)}, recorded on ${day(before.date)}. Check the reading or the date.`
       : after && odometerKm > after.km
-        ? `Higher than ${km.format(after.km)} km, recorded later on ${day.format(after.date)}. Check the reading or the date.`
+        ? `Higher than ${distance(after.km)}, recorded later on ${day(after.date)}. Check the reading or the date.`
         : null;
   if (clash) {
     throw new ConflictException({

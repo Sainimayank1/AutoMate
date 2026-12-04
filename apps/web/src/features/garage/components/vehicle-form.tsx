@@ -7,7 +7,9 @@ import { useFormContext, useWatch } from "react-hook-form";
 
 import { DatePicker } from "@/components/common/date-picker";
 import { FormField } from "@/components/common/form-field";
+import { MoneyInput } from "@/components/common/money-input";
 import { NumberInput } from "@/components/common/number-input";
+import { DistanceInput, VolumeInput } from "@/components/common/unit-input";
 import {
   Field,
   FieldContent,
@@ -218,7 +220,7 @@ export function SpecificationsFields({ compact }: SectionProps) {
           <NumberField
             name="fuelTankCapacityL"
             label="Fuel tank capacity"
-            suffix="L"
+            measure="volume"
             placeholder="45"
             optional
           />
@@ -268,15 +270,14 @@ export function OwnershipFields({
         name="purchasePrice"
         label="Purchase price"
         optional
-        prefix="₹"
+        measure="money"
         placeholder="11,45,000"
-        decimals={2}
       />
       <div className="flex flex-col gap-1.5 sm:col-span-2">
         <NumberField
           name="odometerKm"
           label="Current odometer"
-          suffix="km"
+          measure="distance"
           placeholder="8,450"
           description="The reading on your instrument cluster today."
           warning={lowered}
@@ -342,7 +343,7 @@ export function VehicleInfoFields() {
         <NumberField
           name="warrantyKmLimit"
           label="Warranty limit"
-          suffix="km"
+          measure="distance"
           placeholder="1,00,000"
           optional
         />
@@ -520,10 +521,11 @@ function ChoiceField({
 type NumberFieldName =
   "engineCapacityCc" | "fuelTankCapacityL" | "purchasePrice" | "odometerKm" | "warrantyKmLimit";
 
-/** Numbers typed with Indian grouping (1,00,000); the schema strips the commas. */
+/** Numbers typed with the account's grouping (1,00,000 in India); the schema strips the commas. */
 function NumberField({
   name,
   label,
+  measure,
   prefix,
   suffix,
   placeholder,
@@ -534,6 +536,8 @@ function NumberField({
 }: {
   name: NumberFieldName;
   label: string;
+  /** Stored in km or litres, typed in the account's unit; money in the account's currency. */
+  measure?: "distance" | "volume" | "money";
   prefix?: string;
   suffix?: string;
   placeholder?: string;
@@ -551,21 +555,29 @@ function NumberField({
       label={label}
       optional={optional}
       description={description}
-      render={(field) => (
-        <NumberInput
-          {...field}
-          prefix={prefix}
-          suffix={suffix}
-          placeholder={placeholder}
-          decimals={decimals}
-          warning={warning}
-        />
-      )}
+      render={(field) =>
+        measure === "distance" ? (
+          <DistanceInput {...field} placeholder={placeholder} warning={warning} />
+        ) : measure === "money" ? (
+          <MoneyInput {...field} placeholder={placeholder} />
+        ) : measure === "volume" ? (
+          <VolumeInput {...field} fuelUnit="L" decimals={1} placeholder={placeholder} />
+        ) : (
+          <NumberInput
+            {...field}
+            prefix={prefix}
+            suffix={suffix}
+            placeholder={placeholder}
+            decimals={decimals}
+            warning={warning}
+          />
+        )
+      }
     />
   );
 }
 
-/** DatePicker on an ISO (YYYY-MM-DD) form value; shows DD/MM/YYYY. */
+/** DatePicker on an ISO (YYYY-MM-DD) form value; shows the account's date format. */
 function DateField({
   name,
   label,

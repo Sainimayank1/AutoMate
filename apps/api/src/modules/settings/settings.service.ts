@@ -5,13 +5,13 @@ import {
   type ChangePasswordValues,
   type ConfirmEmailChangeValues,
   type CreateAvatarUploadValues,
+  DEFAULT_REGIONAL,
   DEFAULT_REMINDER_TIMING,
   type DeleteAccountValues,
   MAX_AVATAR_BYTES,
   type NotificationPreferences,
   pageMeta,
   type PaginationQuery,
-  REGIONAL_FORMAT,
   type SessionInfo,
   ThemePreference,
   type UpdatePreferencesValues,
@@ -51,6 +51,8 @@ import { PasswordService } from "@/modules/auth/password.service";
 import { PwnedPasswordsService } from "@/modules/auth/pwned-passwords.service";
 import { UsersService } from "@/modules/users/users.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { toRegional } from "@/regional/regional.service";
+import { RegionalService } from "@/regional/regional.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
 import { STORAGE_PROVIDER, type StorageProvider } from "@/storage/storage.provider";
 import { StorageSweepService } from "@/storage/storage-sweep.service";
@@ -87,6 +89,7 @@ export class SettingsService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
     private readonly email: EmailService,
+    private readonly regional: RegionalService,
   ) {}
 
   /** The name. The email changes with a code from the new inbox (requestEmailChange). */
@@ -150,7 +153,7 @@ export class SettingsService {
       });
     });
     this.logger.log(`Email of user ${userId} changed`);
-    void this.email.emailChanged(user.email, email, new Date());
+    void this.email.emailChanged(user.email, email, new Date(), await this.regional.text(userId));
     return this.users.profile(updated);
   }
 
@@ -260,6 +263,7 @@ export class SettingsService {
     const data = {
       theme: values.theme,
       defaultVehicleId: values.defaultVehicleId,
+      ...values.regional,
       notifyEnabled: notifications.enabled,
       notifyDocuments: notifications.documents,
       notifyMaintenance: notifications.maintenance,
@@ -321,7 +325,12 @@ export class SettingsService {
       this.prisma.session.deleteMany({ where: { userId, id: { not: sessionId } } }),
     ]);
     this.logger.log(`Password of user ${userId} changed; other sessions signed out`);
-    void this.email.passwordChanged(user.email, new Date(), false);
+    void this.email.passwordChanged(
+      user.email,
+      new Date(),
+      await this.regional.text(userId),
+      false,
+    );
   }
 
   async sessions(
@@ -433,7 +442,7 @@ function toPreferences(row: UserPreference | null, lastEmail: Date | null): User
           email: row.notifyEmail,
         }
       : DEFAULT_NOTIFICATIONS,
-    regional: REGIONAL_FORMAT,
+    regional: row ? toRegional(row) : DEFAULT_REGIONAL,
     quietHours:
       row?.quietStart && row.quietEnd ? { start: row.quietStart, end: row.quietEnd } : null,
     reminderTiming: row

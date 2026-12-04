@@ -1,4 +1,5 @@
 import {
+  FUEL_UNIT,
   type FuelEntry,
   maintenanceCategoryName,
   type ServiceRecord,
@@ -14,9 +15,14 @@ import {
 } from "@/features/garage/constants";
 import { RECORD_TYPE_LABELS } from "@/features/maintenance/constants";
 import { toCsv } from "@/utils/csv";
+import { currencyCode } from "@/utils/format";
 
-/** Fill-ups as CSV, oldest first. Times stay ISO; mileage only where a full-tank sequence gives one. */
+/**
+ * Fill-ups as CSV, oldest first, as stored: km, the fuel's own unit (L, kg or kWh, in its column)
+ * and the account's currency. Times stay ISO; mileage only where a full-tank sequence gives one.
+ */
 export function fillsToCsv(fills: FuelEntry[]): string {
+  const currency = currencyCode();
   const rows = [...fills]
     .sort((a, b) => a.filledAt.localeCompare(b.filledAt))
     .map((fill) => [
@@ -24,6 +30,7 @@ export function fillsToCsv(fills: FuelEntry[]): string {
       fill.odometerKm,
       FUEL_TYPE_LABELS[fill.fuelType],
       fill.quantity,
+      FUEL_UNIT[fill.fuelType],
       fill.pricePerUnit,
       fill.totalAmount,
       fill.isFullTank ? "Full" : "Partial",
@@ -40,11 +47,12 @@ export function fillsToCsv(fills: FuelEntry[]): string {
       "Odometer (km)",
       "Fuel",
       "Quantity",
-      "Price per unit (INR)",
-      "Amount (INR)",
+      "Unit",
+      `Price per unit (${currency})`,
+      `Amount (${currency})`,
       "Tank",
       "Distance (km)",
-      "Mileage",
+      "Mileage (km per unit)",
       "Station",
       "Location",
       "Payment method",
@@ -56,6 +64,7 @@ export function fillsToCsv(fills: FuelEntry[]): string {
 
 /** Service records as CSV, oldest first; items joined with "; ". */
 export function serviceRecordsToCsv(records: ServiceRecord[]): string {
+  const currency = currencyCode();
   const rows = [...records]
     .sort((a, b) => a.serviceDate.localeCompare(b.serviceDate))
     .map((record) => [
@@ -84,12 +93,12 @@ export function serviceRecordsToCsv(records: ServiceRecord[]): string {
       "Category",
       "Odometer (km)",
       "Workshop",
-      "Labour (INR)",
-      "Parts (INR)",
-      "Other (INR)",
-      "Tax (INR)",
-      "Discount (INR)",
-      "Total (INR)",
+      `Labour (${currency})`,
+      `Parts (${currency})`,
+      `Other (${currency})`,
+      `Tax (${currency})`,
+      `Discount (${currency})`,
+      `Total (${currency})`,
       "Payment method",
       "Items",
       "Warranty until",
@@ -118,7 +127,7 @@ export function vehicleToCsv(vehicle: Vehicle): string {
     ["Colour", vehicle.colour],
     ["Ownership", OWNERSHIP_LABELS[vehicle.ownershipType]],
     ["Purchase date", vehicle.purchaseDate],
-    ["Purchase price (INR)", vehicle.purchasePrice],
+    [`Purchase price (${currencyCode()})`, vehicle.purchasePrice],
     ["Odometer (km)", vehicle.odometerKm],
     ["VIN", vehicle.vin],
     ["Engine number", vehicle.engineNumber],

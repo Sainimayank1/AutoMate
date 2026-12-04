@@ -41,6 +41,7 @@ import {
   formatDistance,
   formatNumber,
   formatRegistration,
+  formatVolume,
 } from "@/utils/format";
 
 const STEPS = [
@@ -265,7 +266,10 @@ function ReviewStep({
               label: "Engine",
               value: join(number(values.engineCapacityCc, "cc"), values.engineConfiguration),
             },
-            { label: "Fuel tank", value: number(values.fuelTankCapacityL, "L") },
+            {
+              label: "Fuel tank",
+              value: values.fuelTankCapacityL && formatVolume(values.fuelTankCapacityL),
+            },
           ]),
       { label: "Colour", value: values.colour },
     ],
@@ -292,7 +296,10 @@ function ReviewStep({
       { label: "Battery", value: values.batteryType },
       {
         label: "Warranty",
-        value: join(date(values.warrantyExpiryDate), number(values.warrantyKmLimit, "km")),
+        value: join(
+          date(values.warrantyExpiryDate),
+          values.warrantyKmLimit && formatDistance(values.warrantyKmLimit),
+        ),
       },
       { label: "Notes", value: values.notes },
     ],

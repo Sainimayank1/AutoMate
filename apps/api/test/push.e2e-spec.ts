@@ -7,10 +7,10 @@ import { randomUUID } from "node:crypto";
 import {
   addDays,
   type ApiSuccessResponse,
-  istToday,
   type PushConfig,
   type PushPayload,
   type Reminder,
+  todayIn,
   type UserPreferences,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -36,7 +36,7 @@ describe("Push (e2e)", () => {
   let push: PushService;
   const sent: { endpoint: string; payload: PushPayload }[] = [];
   let outcome: "sent" | "gone" = "sent";
-  const today = istToday(new Date());
+  const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
     const keys = webpush.generateVAPIDKeys();

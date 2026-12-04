@@ -4,7 +4,7 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { DatePicker } from "@/components/common/date-picker";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -176,7 +176,7 @@ function AmountFilter({
     const timer = setTimeout(() => onCommit(text || undefined), AMOUNT_DELAY_MS);
     return () => clearTimeout(timer);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps -- debounce on the text only
-  return <NumberInput id={id} prefix="₹" decimals={2} value={text} onChange={setText} />;
+  return <MoneyInput id={id} value={text} onChange={setText} />;
 }
 
 export function SortSelect({ filters }: { filters: Filters }) {

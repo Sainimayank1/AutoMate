@@ -1,3 +1,4 @@
+import { distanceFromKm, distanceToKm } from "@automate/shared";
 import { Camera as CameraIcon, Fuel, Gauge, ImageUp, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { useRegionalStore } from "@/stores/regional-store";
 import { formatCurrency, formatDistance, formatVolume } from "@/utils/format";
 
 import { type PumpReading, readOdometer, readPump, scanPhoto } from "../scan";
@@ -46,6 +48,10 @@ type FuelScanProps = {
  * Not in Stitch yet (to design): two outline buttons above the fields, a camera dialog, a status line.
  */
 export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
+  const { currency, distanceUnit, volumeUnit } = useRegionalStore((state) => state.regional);
+  // The pump reader knows Indian rupee rates per litre (kg, kWh); elsewhere only the odometer.
+  const readsPump = currency === "INR" && (unit !== "L" || volumeUnit === "L");
+  const photos: Photo[] = readsPump ? ["pump", "odometer"] : ["odometer"];
   const [reading, setReading] = useState<Photo | null>(null);
   const [result, setResult] = useState<{ text: string; failed: boolean } | null>(null);
   const [shooting, setShooting] = useState<Photo>("pump");
@@ -70,7 +76,10 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
               },
         );
       } else {
-        const km = await scanPhoto(file, (text) => readOdometer(text, lastKm));
+        // The dashboard shows the account's unit (miles or km); the form takes km.
+        const lastShown = Math.floor(Number(distanceFromKm(lastKm, distanceUnit, 1)));
+        const shown = await scanPhoto(file, (text) => readOdometer(text, lastShown));
+        const km = shown && distanceToKm(shown, distanceUnit, 0);
         if (km) onOdometer(km);
         setResult(
           km
@@ -104,12 +113,14 @@ export function FuelScan({ lastKm, unit, onPump, onOdometer }: FuelScanProps) {
       <div>
         <p className="text-sm font-medium">Scan instead of typing</p>
         <p className="text-sm text-muted-foreground">
-          Photograph the pump display and the odometer. The photos stay on this device; the first
-          scan downloads the reader (about 17 MB) once.
+          {readsPump
+            ? "Photograph the pump display and the odometer. The photos stay on this device;"
+            : "Photograph the odometer. The photo stays on this device;"}{" "}
+          the first scan downloads the reader (about 17 MB) once.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {(["pump", "odometer"] as const).map((photo) => (
+        {photos.map((photo) => (
           <Button
             key={photo}
             type="button"

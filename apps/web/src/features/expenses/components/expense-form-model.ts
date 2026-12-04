@@ -11,8 +11,9 @@ import {
   INSURANCE_POLICY_KEYS,
   type PaymentMethod,
 } from "@automate/shared";
-import { format } from "date-fns";
 import { z } from "zod";
+
+import { accountToday } from "@/utils/account-time";
 
 /**
  * Form state for adding and editing an expense: inputs hold strings; `expenseFormSchema` (the
@@ -141,7 +142,7 @@ export function toExpensePayload(
   };
 }
 
-const today = () => format(new Date(), "yyyy-MM-dd");
+const today = accountToday;
 const text = (value: string | number | null | undefined) =>
   value === null || value === undefined ? "" : String(value);
 /** "16684.00" → "16684": what a person would type. */

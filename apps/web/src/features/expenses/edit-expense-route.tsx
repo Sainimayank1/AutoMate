@@ -1,7 +1,7 @@
 import { ExpenseKind } from "@automate/shared";
-import { ReceiptIndianRupee } from "lucide-react";
 import { Link, useParams } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -32,7 +32,7 @@ export function Component() {
     return error?.status === 404 || error?.status === 400 ? (
       <EmptyState
         className="min-h-svh"
-        icon={ReceiptIndianRupee}
+        icon={ReceiptCurrencyIcon}
         title="Expense not found"
         description="It may have been deleted, or it isn't yours."
         action={
@@ -56,7 +56,7 @@ export function Component() {
     return (
       <EmptyState
         className="min-h-svh"
-        icon={ReceiptIndianRupee}
+        icon={ReceiptCurrencyIcon}
         title="Refunds can't be edited"
         description="Delete the refund and record it again on its expense."
         action={
@@ -72,7 +72,7 @@ export function Component() {
     return (
       <EmptyState
         className="min-h-svh"
-        icon={ReceiptIndianRupee}
+        icon={ReceiptCurrencyIcon}
         title="Edit this in its own module"
         description="It comes from another module, which owns the record. Changes made there update the expense."
         action={

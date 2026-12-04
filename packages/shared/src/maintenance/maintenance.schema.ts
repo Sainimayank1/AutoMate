@@ -75,7 +75,7 @@ export const scheduleFieldsSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(80, "Use 80 characters or fewer"),
   categoryKey: z.enum(MAINTENANCE_CATEGORY_KEYS, { error: "Choose what it's for" }),
   // Repeats: every intervalKm and/or intervalMonths, whichever comes first.
-  intervalKm: optionalInt(100, 500_000, "Enter the interval in km, e.g. 10000"),
+  intervalKm: optionalInt(100, 500_000, "Enter the interval, e.g. 10000"),
   intervalMonths: optionalInt(1, 240, "Enter the interval in months, e.g. 12"),
   // Or happens once: at dueDate and/or dueKm, whichever comes first.
   dueDate: optionalDate({ pastOnly: false }),
@@ -85,14 +85,14 @@ export const scheduleFieldsSchema = z.object({
   lastDoneKm: odometer("Enter the odometer reading when it was last done"),
   remindersEnabled: z.boolean().optional(),
   leadDays: optionalInt(0, 365, "Enter 0 to 365 days"),
-  leadKm: optionalInt(0, 50_000, "Enter 0 to 50,000 km"),
+  leadKm: optionalInt(0, 50_000, "Enter a lead distance, e.g. 1000"),
   priority: z.enum(SchedulePriority, { error: "Choose a priority" }).optional(),
   /** The tracked part it watches (e.g. "Battery inspection" → the battery). */
   componentId: z.preprocess(blankToNull, z.uuid("Choose a component").nullable()).optional(),
   /** Create only: the inspection finding this schedule follows up (linked both ways). */
   inspectionItemId: z.uuid().optional(),
   /** What the work should cost (a planned job's estimate); never counted as spend. */
-  estimatedCost: optionalDecimal(10, 2, "Enter the estimate in rupees, e.g. 5200"),
+  estimatedCost: optionalDecimal(10, 2, "Enter the estimate, e.g. 5200"),
   notes: optionalText(1000),
 });
 
@@ -111,7 +111,7 @@ export function checkSchedule(values: ScheduleRuleInput, ctx: z.RefinementCtx) {
     ctx.addIssue({
       code: "custom",
       path: ["intervalKm"],
-      message: "Set an interval in km or months, or a one-time due date or reading",
+      message: "Set an interval by distance or months, or a one-time due date or reading",
     });
   }
   if (repeats && once) {
@@ -203,7 +203,7 @@ export const serviceRecordFieldsSchema = z.object({
   serviceDate: z.iso
     .date("Enter the service date")
     .refine((date) => date <= latestAllowedDate(), "This date is in the future"),
-  odometerKm: odometer("Enter the odometer reading in km"),
+  odometerKm: odometer("Enter the odometer reading, e.g. 8450"),
   /** A workshop by name: an existing one of the user's, or a new one saved to their workshops. */
   providerName: optionalText(120),
   technician: optionalText(80),
@@ -267,7 +267,7 @@ export function checkServiceRecord(values: RecordRuleInput, ctx: z.RefinementCtx
     ctx.addIssue({
       code: "custom",
       path: ["totalAmount"],
-      message: `Doesn't match the breakdown (₹${fromPaise(computed)})`,
+      message: `Doesn't match the breakdown (${fromPaise(computed)})`,
     });
   }
   if (values.warrantyUntil && values.serviceDate && values.warrantyUntil < values.serviceDate) {
@@ -305,8 +305,8 @@ const serviceRecordFilterFields = {
   providerId: z.uuid().optional(),
   minAmount: money("Enter an amount, e.g. 1000"),
   maxAmount: money("Enter an amount, e.g. 10000"),
-  minKm: odometer("Enter a reading in km"),
-  maxKm: odometer("Enter a reading in km"),
+  minKm: odometer("Enter a reading, e.g. 8450"),
+  maxKm: odometer("Enter a reading, e.g. 8450"),
 };
 
 type FilterRange = Partial<Record<"from" | "to" | "minAmount" | "maxAmount", string | null>> &

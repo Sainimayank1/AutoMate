@@ -1,7 +1,10 @@
+import { DEFAULT_REGIONAL } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT, textFormat } from "@/common/format";
+
 import { escapeHtml } from "./layout";
-import { formatIst, templates } from "./templates";
+import { formatAt, templates } from "./templates";
 
 describe("email templates", () => {
   it("puts the code in both versions and the subject the spec asks for", () => {
@@ -28,11 +31,20 @@ describe("email templates", () => {
     expect(escapeHtml(`<a href='x'>&</a>`)).toBe("&lt;a href=&#39;x&#39;&gt;&amp;&lt;/a&gt;");
   });
 
-  it("dates security notices in IST", () => {
-    expect(formatIst(new Date("2026-12-01T04:00:00Z"))).toBe("01/12/2026, 09:30 IST");
+  it("dates security notices on the account's clock, with its zone", () => {
+    const at = new Date("2026-12-01T04:00:00Z");
+    expect(formatAt(at, INDIA_TEXT)).toBe("01/12/2026, 09:30 IST");
+    const newYork = textFormat({
+      ...DEFAULT_REGIONAL,
+      locale: "en-US",
+      dateFormat: "MDY",
+      timeZone: "America/New_York",
+    });
+    expect(formatAt(at, newYork)).toBe("11/30/2026, 23:00 GMT-5");
     const email = templates.passwordChanged({
       email: "arjun.mehta@example.in",
-      at: new Date("2026-12-01T04:00:00Z"),
+      at,
+      text: INDIA_TEXT,
       everywhere: true,
       resetUrl: "https://app.example.in/forgot-password",
     });
@@ -45,6 +57,7 @@ describe("email templates", () => {
       appUrl: "https://app.example.in/notifications",
       settingsUrl: "https://app.example.in/settings",
       unsubscribeUrl: "https://app.example.in/unsubscribe#token=abc",
+      timeZone: "Asia/Kolkata",
     };
     const item = (title: string, vehicle: string | null, urgent = false) => ({
       title,
@@ -86,6 +99,13 @@ describe("email templates", () => {
       expect(email.subject).toBe("1 reminder needs your attention");
       expect(email.text).toContain("1 new reminder in AutoMate.");
       expect(email.text).not.toContain("General");
+    });
+
+    it("says when it comes on the account's clock", () => {
+      const digest = (timeZone: string) =>
+        templates.reminderDigest({ ...base, timeZone, items: [], more: 1 }).text;
+      expect(digest("Asia/Kolkata")).toContain("around 8:00 AM India time");
+      expect(digest("America/New_York")).toContain("around 8:00 AM New York time");
     });
 
     it("escapes the user's own text", () => {

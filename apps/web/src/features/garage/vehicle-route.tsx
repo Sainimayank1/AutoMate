@@ -57,6 +57,7 @@ import {
   formatDistance,
   formatNumber,
   formatRegistration,
+  formatVolume,
 } from "@/utils/format";
 
 /** Stitch "Vehicle Details" (desktop and mobile) and its "Specifications" tab. */
@@ -351,8 +352,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
                         {
                           label: "Fuel tank",
                           value:
-                            vehicle.fuelTankCapacityL &&
-                            `${formatNumber(vehicle.fuelTankCapacityL)} L`,
+                            vehicle.fuelTankCapacityL && formatVolume(vehicle.fuelTankCapacityL),
                           field: "fuelTankCapacityL",
                         },
                       ]),
@@ -444,7 +444,7 @@ function SpecificationsCard({ vehicle, editHref }: { vehicle: Vehicle; editHref:
               },
               {
                 label: "Fuel tank",
-                value: vehicle.fuelTankCapacityL && `${formatNumber(vehicle.fuelTankCapacityL)} L`,
+                value: vehicle.fuelTankCapacityL && formatVolume(vehicle.fuelTankCapacityL),
                 field: "fuelTankCapacityL",
               },
             ]),

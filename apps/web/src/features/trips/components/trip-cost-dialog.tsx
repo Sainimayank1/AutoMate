@@ -14,7 +14,7 @@ import { FormProvider, type Resolver, useForm, useFormContext, useWatch } from "
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
+import { MoneyInput } from "@/components/common/money-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +42,7 @@ import {
 import { COST_LABELS, isVehicleCost } from "@/features/trips/constants";
 import { useSaveTripCost } from "@/features/trips/hooks/use-trips";
 import { applyServerErrors } from "@/lib/forms";
+import { datePattern } from "@/utils/format";
 
 const schema = tripCostFieldsSchema.omit({ id: true });
 type Output = Omit<CreateTripCostValues, "id">;
@@ -145,7 +146,7 @@ function CostFields() {
         control={control}
         name="amount"
         label="Amount"
-        render={(field) => <NumberInput {...field} prefix="₹" decimals={2} placeholder="0" />}
+        render={(field) => <MoneyInput {...field} placeholder="0" />}
       />
       <FormField
         control={control}
@@ -161,7 +162,7 @@ function CostFields() {
               field.onChange(next ? format(next, "yyyy-MM-dd") : "");
               field.onBlur();
             }}
-            placeholder="DD/MM/YYYY"
+            placeholder={datePattern()}
             disabledDates={{ after: new Date() }}
           />
         )}

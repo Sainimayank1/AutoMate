@@ -7,6 +7,7 @@ import {
   otpSchema,
   PASSWORD_MAX_LENGTH,
 } from "../auth/auth.schema.js";
+import { type RegionalPreferences, regionalPreferencesSchema } from "./regional.schema.js";
 
 /**
  * Settings & personalisation (M11, docs/architecture/settings.md): the profile, preferences that
@@ -70,7 +71,7 @@ export interface NotificationPreferences {
   /** A full tank's mileage well below the vehicle's average. */
   fuel: boolean;
   monthlySummary: boolean;
-  /** The daily reminder email (EMAIL_DIGEST_TIME, India time). Off until the user turns it on. */
+  /** The daily reminder email (EMAIL_DIGEST_TIME on the account's clock). Off until the user turns it on. */
   email: boolean;
 }
 
@@ -119,10 +120,10 @@ export const updatePreferencesSchema = z.object({
         .max(5, "Choose up to 5 reminders"),
       serviceLeadDays: wholeDays(365),
       serviceLeadKm: z.coerce
-        .number({ error: "Enter a distance in km" })
-        .int("Use whole km")
-        .min(0, "Use 0 to 50,000 km")
-        .max(50_000, "Use 0 to 50,000 km"),
+        .number({ error: "Enter a distance, e.g. 1000" })
+        .int("Enter a distance, e.g. 1000")
+        .min(0, "Enter a distance, e.g. 1000")
+        .max(50_000, "Enter a shorter distance"),
       paymentDays: wholeDays(60),
     })
     .partial()
@@ -138,6 +139,8 @@ export const updatePreferencesSchema = z.object({
     .nullable()
     .optional(),
   defaultVehicleId: z.uuid("Choose a vehicle").nullable().optional(),
+  /** Only the fields sent change. */
+  regional: regionalPreferencesSchema.partial().optional(),
   notifications: z
     .object({
       enabled: z.boolean(),
@@ -154,21 +157,12 @@ export const updatePreferencesSchema = z.object({
 });
 export type UpdatePreferencesValues = z.output<typeof updatePreferencesSchema>;
 
-/** Fixed for India today; shown so users know what the app assumes. */
-export const REGIONAL_FORMAT = {
-  currency: "INR",
-  distanceUnit: "km",
-  dateFormat: "DD/MM/YYYY",
-  timeZone: "Asia/Kolkata",
-  language: "en-IN",
-} as const;
-
 export interface UserPreferences {
   theme: ThemePreference;
   /** Opened first on sign-in; null: the first vehicle. */
   defaultVehicleId: string | null;
   notifications: NotificationPreferences;
-  regional: typeof REGIONAL_FORMAT;
+  regional: RegionalPreferences;
   quietHours: QuietHours | null;
   reminderTiming: ReminderTiming;
   calendarFeed: CalendarFeedStatus;

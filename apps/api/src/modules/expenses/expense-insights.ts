@@ -8,10 +8,14 @@ import {
   ExpenseInsightKind,
 } from "@automate/shared";
 
-import { day, monthName, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
-/** Below these a difference is noise, not news. */
+/**
+ * Below these a difference is noise, not news.
+ * shortcut: the money floors are in the account's currency but sized for rupees; scale them per
+ * currency if accounts in USD, EUR etc. see too few insights.
+ */
 export const INSIGHT_RULES = {
   /** A category this month against its usual month: this share and this much money above. */
   abovePercent: 25,
@@ -30,7 +34,12 @@ type Decimal = Prisma.Decimal;
 const D = (value: string | number) => new Prisma.Decimal(value);
 
 /** Budgets over their limit, then those past their warning. */
-export function budgetInsights(budgets: Budget[], vehicleId: string): ExpenseInsight[] {
+export function budgetInsights(
+  budgets: Budget[],
+  vehicleId: string,
+  text: TextFormat,
+): ExpenseInsight[] {
+  const { money } = text;
   const flagged = budgets.filter((budget) => budget.state !== BudgetState.ON_TRACK);
   flagged.sort(
     (a, b) =>
@@ -47,12 +56,12 @@ export function budgetInsights(budgets: Budget[], vehicleId: string): ExpenseIns
       tone: "negative",
       title: over ? `${name} is over budget` : `${name} is near its limit`,
       explanation: over
-        ? `${rupees(D(budget.spent))} spent ${period} against a limit of ${rupees(D(budget.amount))}: over by ${rupees(D(budget.remaining).abs())}.`
-        : `${rupees(D(budget.spent))} spent ${period}, ${budget.percent}% of the ${rupees(D(budget.amount))} limit. ${rupees(D(budget.remaining))} left.`,
+        ? `${money(D(budget.spent))} spent ${period} against a limit of ${money(D(budget.amount))}: over by ${money(D(budget.remaining).abs())}.`
+        : `${money(D(budget.spent))} spent ${period}, ${budget.percent}% of the ${money(D(budget.amount))} limit. ${money(D(budget.remaining))} left.`,
       metric: {
         label: `Spent ${period}`,
-        value: rupees(D(budget.spent)),
-        compared: `of ${rupees(D(budget.amount))}`,
+        value: money(D(budget.spent)),
+        compared: `of ${money(D(budget.amount))}`,
       },
       action: { label: "View budgets", href: `/expenses/budgets?vehicle=${vehicleId}` },
     };
@@ -70,7 +79,9 @@ export function aboveUsual(
   rows: MonthRow[],
   today: string,
   vehicleId: string,
+  text: TextFormat,
 ): { items: ExpenseInsight[]; monthsOfHistory: number } {
+  const { monthName, money } = text;
   const current = today.slice(0, 7);
   const monthStart = `${current}-01`;
   const previous = Array.from({ length: INSIGHT_RULES.usualMonths }, (_, i) =>
@@ -111,11 +122,11 @@ export function aboveUsual(
       kind: ExpenseInsightKind.CATEGORY_ABOVE_USUAL,
       tone: "negative",
       title: `${category.name} is above its usual`,
-      explanation: `${rupees(now)} so far this month against ${rupees(usual)} a month on average over ${span}.`,
+      explanation: `${money(now)} so far this month against ${money(usual)} a month on average over ${span}.`,
       metric: {
         label: "This month so far",
-        value: rupees(now),
-        compared: `${rupees(usual)} a month usually`,
+        value: money(now),
+        compared: `${money(usual)} a month usually`,
       },
       action: {
         label: "View transactions",
@@ -144,13 +155,14 @@ export type DuplicatePair = {
  * Two entered expenses alike in vehicle, category, amount and day. Days apart are left alone: a
  * daily parking fee repeats on purpose.
  */
-export function duplicateInsights(pairs: DuplicatePair[]): ExpenseInsight[] {
+export function duplicateInsights(pairs: DuplicatePair[], text: TextFormat): ExpenseInsight[] {
+  const { day, money } = text;
   return pairs.map((pair) => ({
     id: `duplicate:${pair.id}:${pair.otherId}`,
     kind: ExpenseInsightKind.POSSIBLE_DUPLICATE,
     tone: "neutral",
     title: `Possible duplicate: ${pair.title}`,
-    explanation: `Two ${rupees(pair.amount)} ${pair.category} expenses on ${day(pair.date)}. If one was entered twice, delete it.`,
+    explanation: `Two ${money(pair.amount)} ${pair.category} expenses on ${day(pair.date)}. If one was entered twice, delete it.`,
     metric: null,
     action: { label: "Review", href: `/expenses/transactions/${pair.otherId}` },
   }));
@@ -162,7 +174,9 @@ export type LargeCandidate = { id: string; title: string; amount: Decimal; date:
 export function largeInsights(
   candidates: LargeCandidate[],
   typical: Decimal | null,
+  text: TextFormat,
 ): ExpenseInsight[] {
+  const { day, money } = text;
   if (!typical || typical.lte(0)) return [];
   const floor = Prisma.Decimal.max(
     typical.times(INSIGHT_RULES.largeFactor),
@@ -176,14 +190,14 @@ export function largeInsights(
       kind: ExpenseInsightKind.LARGE_EXPENSE,
       tone: "neutral",
       title: `A large one-off: ${expense.title}`,
-      explanation: `${rupees(expense.amount)} on ${day(expense.date)}, about ${expense.amount
+      explanation: `${money(expense.amount)} on ${day(expense.date)}, about ${expense.amount
         .div(typical)
         .floor()
-        .toNumber()}× your typical expense of ${rupees(typical)}.`,
+        .toNumber()}× your typical expense of ${money(typical)}.`,
       metric: {
         label: "Amount",
-        value: rupees(expense.amount),
-        compared: `${rupees(typical)} typical`,
+        value: money(expense.amount),
+        compared: `${money(typical)} typical`,
       },
       action: { label: "Review", href: `/expenses/transactions/${expense.id}` },
     }));

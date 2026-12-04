@@ -2,10 +2,10 @@ import { type Expense, type ExpenseSummary } from "@automate/shared";
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "cn";
 import { format, parseISO } from "date-fns";
-import { ReceiptIndianRupee } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { DataTable } from "@/components/common/data-table";
 import { StatCard } from "@/components/common/stat-card";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -36,6 +36,8 @@ import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import {
+  distanceLabel,
+  formatCostPerDistance,
   formatCurrency,
   formatDate,
   formatDateRange,
@@ -153,7 +155,7 @@ export function Component() {
       ) : nothingYet ? (
         <EmptyState
           className="rounded-xl border border-dashed"
-          icon={ReceiptIndianRupee}
+          icon={ReceiptCurrencyIcon}
           title="No expenses yet"
           description="Log tolls, servicing, insurance and every other cost to see where your money goes."
           action={
@@ -381,9 +383,9 @@ function Kpis({ summary }: { summary: ExpenseSummary | undefined }) {
         hint={year}
       />
       <StatCard
-        label="Running cost / km"
+        label={`Running cost / ${distanceLabel()}`}
         loading={loading}
-        value={formatCurrency(summary?.costPerKm)}
+        value={formatCostPerDistance(summary?.costPerKm)}
         hint={
           summary &&
           (summary.distanceKm

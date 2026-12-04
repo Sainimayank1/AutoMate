@@ -115,7 +115,7 @@ Rules:
 
 **Expense overview (`/expenses`, Stitch "Expenses — Desktop / Mobile", built):**
 
-- Tabs Overview · Transactions · Recurring · Budgets · Ownership · Insights · Categories; a vehicle scope (supports All vehicles) and the IST month.
+- Tabs Overview · Transactions · Recurring · Budgets · Ownership · Insights · Categories; a vehicle scope (supports All vehicles) and the month on the account's clock.
 - **KPI strip** (5 `StatCard`s, two across on phones): Operating (Nov) with the change vs last month (cost ↑ `warning`, ↓ `success`), Operating (2026) with its months, Monthly average, Running cost / km with the km it's priced over, Loan EMI outflow "of ₹… paid this month". Then the one-line operating-cost definition.
 - **Category breakdown:** this month's running cost per category, amount, % and a `Progress h-2` bar in the category colour.
 - **Recent expenses:** 5 rows (table on desktop, list on phones), chips for the most used categories, "Showing 5 of N" and "View all" into Transactions with the same scope.
@@ -280,7 +280,7 @@ Use a vertical stepped layout or 3 tiles connected by "+"/"−" operators so the
 **As built** (`/settings`, from the Stitch "Settings — Security & Preferences" screens; rules in `docs/architecture/settings.md`): one scrolling page of Cards in this order, `max-w-5xl`.
 
 - **Profile:** avatar (photo or initials) with "Add/Change photo" and "Remove" links, name, email with a neutral "Verified" badge and a "Change email" link, member since, and "Edit profile" (a dialog for the name). "Change email" (Stitch "Change Email Dialog") has two steps: the new email and the current password ("Send code"), then the 6-digit code sent to the new address ("Confirm email", "Resend code in 0:45", Back); the email changes only when the code is confirmed, and the old address is told.
-- **Preferences:** theme as a `Segmented` (Dark, Light, System) and the default vehicle `Select`, both saving immediately; below them a read-only regional format panel (₹, km, L/kg/kWh, DD/MM/YYYY, IST, English (India)) explaining it's fixed for India.
+- **Preferences:** theme as a `Segmented` (Dark, Light, System) and the default vehicle `Select`, both saving immediately; then a **Regional format** card (Stitch "Settings — Regional"): selects for number format, currency, distance, fuel volume, economy and date format, a searchable time zone, language as text, a live preview of sample values, "Reset to India defaults" and "Save changes" (disabled with "No changes"); a new currency is confirmed first, as amounts are never converted.
 - **Reminders & alerts:** a master "Notifications" `Switch` in the header and one row per reminder (label + description left, `Switch` right). Off: the rows disable and a line says no reminders are sent.
 - **Security:** a "Change password" row (dialog), then signed-in devices (device name, "This device" badge, last active, signed-in date, per-device "Sign out") with `Pager` and "Sign out of all other devices".
 - **Your data:** a link to Backup & Export.

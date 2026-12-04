@@ -8,7 +8,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { formatDistance, formatNumber } from "@/utils/format";
+import { distanceValue, formatDistance, formatNumber } from "@/utils/format";
 
 const config = { distance: { label: "Distance", color: "var(--chart-1)" } } satisfies ChartConfig;
 
@@ -24,8 +24,11 @@ const label = (start: string, granularity: Series["granularity"]) =>
 
 /** Stitch "Trips Overview" distance card: km per day, week or month, from the API's buckets. */
 export function DistanceChart({ series }: { series: Series }) {
-  // Numbers for plotting only; the tooltip shows the API's figures.
-  const data = series.points.map((point) => ({ ...point, distance: Number(point.distanceKm) }));
+  // Numbers in the account's unit for plotting only; the tooltip shows the API's figures.
+  const data = series.points.map((point) => ({
+    ...point,
+    distance: distanceValue(point.distanceKm) ?? 0,
+  }));
   const first = series.points[0]!.start;
   const last = series.points.at(-1)!.start;
   return (

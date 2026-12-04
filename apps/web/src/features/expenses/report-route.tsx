@@ -15,6 +15,7 @@ import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { useLightPage } from "@/hooks/use-light-page";
+import { accountToday } from "@/utils/account-time";
 import { formatCurrency, formatDate, formatRegistration } from "@/utils/format";
 
 const PERIOD_LABELS: Record<OwnershipPeriod, string> = {
@@ -101,7 +102,7 @@ export function Component() {
                 </div>
                 <p className="text-sm text-muted-foreground tabular-nums">
                   {formatDate(data.ownership.window.from)} to {formatDate(data.ownership.window.to)}{" "}
-                  · generated {formatDate(format(new Date(), "yyyy-MM-dd"))}
+                  · generated {formatDate(accountToday())}
                 </p>
               </div>
             </header>

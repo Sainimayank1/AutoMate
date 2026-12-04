@@ -65,7 +65,7 @@ export function Component() {
         },
         { icon: BellRing, text: "Service, PUC and insurance reminders before they're due" },
       ]}
-      footer="Defaults to ₹ (INR), km and km/L"
+      footer="Defaults to ₹ (INR), km and km/L; change them in Settings"
     >
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <FormError message={errors.root?.server?.message} />

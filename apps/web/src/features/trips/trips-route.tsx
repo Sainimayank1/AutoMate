@@ -34,7 +34,14 @@ import { TRIP_PERIODS, type TripPeriod, typeColor } from "@/features/trips/const
 import { useTripOverview, useTrips } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatCurrency, formatDistance, formatNumber } from "@/utils/format";
+import { accountToday } from "@/utils/account-time";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const ALL = "all";
 const GRANULARITIES: { value: TripGranularity; label: string }[] = [
@@ -62,7 +69,7 @@ export function Component() {
     : ReportingPeriod.THIS_MONTH;
   const custom =
     period === ReportingPeriod.CUSTOM
-      ? customWindow(params.get("from") ?? undefined, params.get("to") ?? undefined, new Date())
+      ? customWindow(params.get("from") ?? undefined, params.get("to") ?? undefined, accountToday())
       : undefined;
   const granularityParam = params.get("by");
   const granularity = GRANULARITIES.some((item) => item.value === granularityParam)
@@ -147,7 +154,7 @@ export function Component() {
             if (next !== ReportingPeriod.CUSTOM) {
               return update({ period: next, from: undefined, to: undefined });
             }
-            const start = customWindow(data?.period.from, data?.period.to, new Date());
+            const start = customWindow(data?.period.from, data?.period.to, accountToday());
             update({ period: next, ...start });
           }}
         >
@@ -275,7 +282,7 @@ function Overview({
           caption={
             data.cost.total
               ? data.cost.perKm
-                ? `${formatCurrency(data.cost.perKm)} per km`
+                ? `${formatCostPerDistance(data.cost.perKm)} per ${distanceName()}`
                 : "Actual costs recorded"
               : "Add costs on a trip to see them"
           }

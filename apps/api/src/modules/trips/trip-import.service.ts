@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   createTripSchema,
   type CreateTripValues,
+  DistanceUnit,
   IMPORT_MAX_ROWS,
   IMPORT_PREVIEW_ROWS,
   type ImportRowStatus,
@@ -19,9 +20,10 @@ import { BadRequestException, HttpException, Injectable, Logger } from "@nestjs/
 
 import { PrismaService } from "@/database/prisma.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { toDbDate } from "./trip.mapper";
-import { mapRows, parseDate, parseKm, parseTime } from "./trip-import";
+import { dateHint, mapRows, parseDate, parseKm, parseTime, unitOfColumn } from "./trip-import";
 import { assertActive, columns, TripsService } from "./trips.service";
 
 type Evaluated = { row: TripImportRow; input?: CreateTripValues };
@@ -50,6 +52,7 @@ export class TripImportService {
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
     private readonly trips: TripsService,
+    private readonly regional: RegionalService,
   ) {}
 
   async preview(userId: string, values: TripImportValues): Promise<TripImportPreview> {
@@ -153,7 +156,15 @@ export class TripImportService {
       select: { id: true, key: true, name: true },
     });
     const other = types.find((type) => type.key === "OTHER")!;
-    const dates = rows.map((row) => parseDate(row.date)).filter((date): date is string => !!date);
+    // Each distance column in the unit its header names (else the account's), read into km.
+    const { dateFormat: format, distanceUnit } = await this.regional.of(userId);
+    const unit = (field: "startKm" | "endKm" | "distanceKm") =>
+      unitOfColumn(mapping[field], distanceUnit);
+    const [startUnit, endUnit, distanceIn] = [unit("startKm"), unit("endKm"), unit("distanceKm")];
+    const unitName = (of: DistanceUnit) => (of === DistanceUnit.MI ? "miles" : "km");
+    const dates = rows
+      .map((row) => parseDate(row.date, format))
+      .filter((date): date is string => !!date);
     const recorded = dates.length
       ? await this.prisma.trip.findMany({
           where: {
@@ -187,7 +198,7 @@ export class TripImportService {
       });
       const row: TripImportRow = {
         line: raw.line,
-        date: parseDate(raw.date),
+        date: parseDate(raw.date, format),
         label,
         distanceKm: null,
         status: "ready",
@@ -196,20 +207,22 @@ export class TripImportService {
       const fail = (message: string): Evaluated => ({
         row: { ...row, status: "error", message },
       });
-      if (!row.date) return fail("Enter the date as DD/MM/YYYY or YYYY-MM-DD");
-      const endDate = raw.endDate ? parseDate(raw.endDate) : null;
-      if (raw.endDate && !endDate) return fail("Enter the end date as DD/MM/YYYY or YYYY-MM-DD");
+      if (!row.date) return fail(`Enter the date as ${dateHint(format)}`);
+      const endDate = raw.endDate ? parseDate(raw.endDate, format) : null;
+      if (raw.endDate && !endDate) return fail(`Enter the end date as ${dateHint(format)}`);
       if (!type)
         return fail(
           `No trip type called "${raw.type}". Add it in Trip types, or leave it empty for Other.`,
         );
-      const startKm = raw.startKm ? parseKm(raw.startKm) : null;
-      const endKm = raw.endKm ? parseKm(raw.endKm) : null;
-      const distance = raw.distanceKm ? parseKm(raw.distanceKm) : null;
+      const startKm = raw.startKm ? parseKm(raw.startKm, startUnit, 0) : null;
+      const endKm = raw.endKm ? parseKm(raw.endKm, endUnit, 0) : null;
+      const distance = raw.distanceKm ? parseKm(raw.distanceKm, distanceIn) : null;
       if ((raw.startKm && !startKm) || (raw.endKm && !endKm)) {
-        return fail("Enter odometer readings as whole km, e.g. 8,732");
+        return fail(`Enter odometer readings as whole ${unitName(startUnit)}, e.g. 8,732`);
       }
-      if (raw.distanceKm && !distance) return fail("Enter the distance in km, e.g. 268.5");
+      if (raw.distanceKm && !distance) {
+        return fail(`Enter the distance in ${unitName(distanceIn)}, e.g. 268.5`);
+      }
       const odometer = startKm !== null && endKm !== null;
       const parsed = createTripSchema.safeParse({
         vehicleId,

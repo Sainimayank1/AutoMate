@@ -16,7 +16,7 @@ import {
   type VehicleDocument,
 } from "@automate/shared";
 
-import { day, km, monthName, rupees } from "@/common/format";
+import type { TextFormat } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -49,7 +49,12 @@ export const MILEAGE_RECENT_DAYS = 30;
 const { HIGH, MEDIUM, LOW } = NotificationPriority;
 
 /** The nearest reminder day reached for an expiring document, or the remind-on date. */
-export function documentCandidates(documents: VehicleDocument[], today: string): Candidate[] {
+export function documentCandidates(
+  documents: VehicleDocument[],
+  today: string,
+  text: TextFormat,
+): Candidate[] {
+  const { day } = text;
   return documents.flatMap((document) => {
     const out: Candidate[] = [];
     const base = { category: NotificationCategory.DOCUMENTS, vehicleId: document.vehicleId };
@@ -102,7 +107,11 @@ const MAINTENANCE_STAGE = {
 } as const;
 
 /** Schedules with reminders on that are due soon, due or overdue (date or km, whichever first). */
-export function maintenanceCandidates(schedules: MaintenanceSchedule[]): Candidate[] {
+export function maintenanceCandidates(
+  schedules: MaintenanceSchedule[],
+  text: TextFormat,
+): Candidate[] {
+  const { day } = text;
   return schedules.flatMap((schedule) => {
     const status = schedule.due.status;
     if (!schedule.remindersEnabled || !(status in MAINTENANCE_STAGE)) return [];
@@ -110,11 +119,11 @@ export function maintenanceCandidates(schedules: MaintenanceSchedule[]): Candida
     const { date, distance } = schedule.due;
     const when =
       date && distance
-        ? `Due on ${day(date.nextDue)} or at ${km(distance.nextDueKm)}, whichever comes first`
+        ? `Due on ${day(date.nextDue)} or at ${text.distance(distance.nextDueKm)}, whichever comes first`
         : date
           ? `Due on ${day(date.nextDue)}`
           : distance
-            ? `Due at ${km(distance.nextDueKm)}`
+            ? `Due at ${text.distance(distance.nextDueKm)}`
             : null;
     return [
       {
@@ -132,11 +141,12 @@ export function maintenanceCandidates(schedules: MaintenanceSchedule[]): Candida
 }
 
 /** Recurring payments and EMIs in their reminder window, or overdue. */
-export function paymentCandidates(payments: RecurringPayment[]): Candidate[] {
+export function paymentCandidates(payments: RecurringPayment[], text: TextFormat): Candidate[] {
+  const { day, money } = text;
   return payments.flatMap((payment) => {
     const overdue = payment.state === PaymentState.OVERDUE;
     if (!overdue && payment.state !== PaymentState.DUE) return [];
-    const amount = rupees(new Prisma.Decimal(payment.amount));
+    const amount = money(new Prisma.Decimal(payment.amount));
     return [
       {
         dedupeKey: `payment:${payment.recurringId}:${payment.dueDate}:${payment.state}`,
@@ -157,7 +167,8 @@ export function paymentCandidates(payments: RecurringPayment[]): Candidate[] {
 }
 
 /** Trip plans leaving soon, past plans not marked done, recent trips without costs. */
-export function tripCandidates(reminders: TripReminder[]): Candidate[] {
+export function tripCandidates(reminders: TripReminder[], text: TextFormat): Candidate[] {
+  const { day } = text;
   return reminders.map((reminder) => ({
     dedupeKey: `trip:${reminder.tripId}:${reminder.kind}:${reminder.date}`,
     category: NotificationCategory.TRIPS,
@@ -185,7 +196,9 @@ export function mileageCandidate(
   vehicleId: string,
   summary: FuelSummary,
   today: string,
+  text: TextFormat,
 ): Candidate | null {
+  const { day } = text;
   const { lastMileage: last, averageMileage, mileageSequences } = summary;
   if (!last || !averageMileage || mileageSequences < MILEAGE_MIN_CYCLES) return null;
   const filled = last.date.slice(0, 10);
@@ -195,14 +208,15 @@ export function mileageCandidate(
   if (average.lte(0)) return null;
   const drop = average.minus(latest).div(average).times(100).toDecimalPlaces(0).toNumber();
   if (drop < MILEAGE_DROP_PERCENT) return null;
-  const unit = `km/${FUEL_UNIT[summary.fuelType]}`;
+  const unit = FUEL_UNIT[summary.fuelType];
+  const economy = (value: string) => text.formatter.efficiency(value, unit);
   return {
     dedupeKey: `fuel:${vehicleId}:${last.date}`,
     category: NotificationCategory.FUEL,
     kind: "fuel.mileage_drop",
     priority: MEDIUM,
-    title: `Mileage dropped to ${latest.toFixed(1)} ${unit}`,
-    body: `On the full tank of ${day(filled)}: ${drop}% below the average of ${average.toFixed(1)} ${unit}`,
+    title: `Mileage dropped to ${economy(last.mileage)}`,
+    body: `On the full tank of ${day(filled)}: ${drop}% below the average of ${economy(averageMileage)}`,
     href: "/fuel",
     vehicleId,
   };
@@ -212,7 +226,9 @@ export function mileageCandidate(
 export function summaryCandidate(
   month: string,
   totals: { spent: Prisma.Decimal; fuel: Prisma.Decimal; records: number; vehicles: number },
+  text: TextFormat,
 ): Candidate | null {
+  const { monthName, money } = text;
   if (!totals.records) return null;
   const across = totals.vehicles === 1 ? "1 vehicle" : `${totals.vehicles} vehicles`;
   return {
@@ -220,15 +236,16 @@ export function summaryCandidate(
     category: NotificationCategory.EXPENSES,
     kind: "summary.monthly",
     priority: LOW,
-    title: `${monthName(month)} ${month.slice(0, 4)}: ${rupees(totals.spent)} spent`,
-    body: `Fuel ${rupees(totals.fuel)} of it · across ${across}`,
+    title: `${monthName(month)} ${month.slice(0, 4)}: ${money(totals.spent)} spent`,
+    body: `Fuel ${money(totals.fuel)} of it · across ${across}`,
     href: "/expenses",
     vehicleId: null,
   };
 }
 
 /** The user's own reminders in their window or overdue. */
-export function reminderCandidates(reminders: Reminder[]): Candidate[] {
+export function reminderCandidates(reminders: Reminder[], text: TextFormat): Candidate[] {
+  const { day } = text;
   return reminders.flatMap((reminder) => {
     const overdue = reminder.state === ReminderState.OVERDUE;
     if (!overdue && reminder.state !== ReminderState.DUE) return [];
@@ -256,14 +273,16 @@ export function transferCandidates(
     expiresAt: Date;
     fromUser: { name: string };
   }[],
+  text: TextFormat,
 ): Candidate[] {
+  const { dayOf } = text;
   return transfers.map((transfer) => ({
     dedupeKey: `transfer:${transfer.id}`,
     category: NotificationCategory.REMINDERS,
     kind: "transfer.incoming",
     priority: NotificationPriority.HIGH,
     title: `${transfer.fromUser.name} wants to move ${transfer.vehicleName} to your garage`,
-    body: `${transfer.registrationNumber}, with all its records and files. Accept or decline by ${day(transfer.expiresAt.toISOString().slice(0, 10))}.`,
+    body: `${transfer.registrationNumber}, with all its records and files. Accept or decline by ${dayOf(transfer.expiresAt)}.`,
     href: `/garage?transfer=${transfer.id}`,
     // The vehicle is still the sender's: never linked to it.
     vehicleId: null,

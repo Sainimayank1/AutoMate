@@ -7,6 +7,8 @@ import {
 } from "@automate/shared";
 import { useSearchParams } from "react-router";
 
+import { accountToday } from "@/utils/account-time";
+
 const PERIODS: readonly string[] = DASHBOARD_PERIODS;
 
 /**
@@ -21,7 +23,7 @@ export function useDashboardPeriod() {
   const period = (PERIODS.includes(raw) ? raw : ReportingPeriod.THIS_MONTH) as DashboardPeriod;
   const custom =
     period === ReportingPeriod.CUSTOM
-      ? customWindow(params.get("from") ?? undefined, params.get("to") ?? undefined, new Date())
+      ? customWindow(params.get("from") ?? undefined, params.get("to") ?? undefined, accountToday())
       : undefined;
 
   const write = (next: Record<string, string | undefined>) =>
@@ -42,11 +44,11 @@ export function useDashboardPeriod() {
     setPeriod: (next: DashboardPeriod, current?: DateWindow) => {
       if (next === ReportingPeriod.THIS_MONTH) return write({});
       if (next !== ReportingPeriod.CUSTOM) return write({ period: next });
-      const start = customWindow(current?.from, current?.to, new Date());
+      const start = customWindow(current?.from, current?.to, accountToday());
       return write({ period: next, ...start });
     },
     setRange: (range: Partial<DateWindow>) => {
-      const next = customWindow(range.from ?? custom?.from, range.to ?? custom?.to, new Date());
+      const next = customWindow(range.from ?? custom?.from, range.to ?? custom?.to, accountToday());
       return write({ period: ReportingPeriod.CUSTOM, ...next });
     },
   };

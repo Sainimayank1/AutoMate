@@ -10,7 +10,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
-  IndianRupee,
   type LucideIcon,
   MapPin,
   PieChart,
@@ -21,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { CurrencyIcon } from "@/components/common/currency-icon";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,13 @@ import { TIME_OF_DAY_LABELS, TRIP_PERIODS, type TripPeriod } from "@/features/tr
 import { useTripAnalytics } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { formatCurrency, formatDistance, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDistance,
+  formatNumber,
+} from "@/utils/format";
 
 const ALL = "all";
 const PERIODS = TRIP_PERIODS.filter((period) => period !== ReportingPeriod.CUSTOM);
@@ -50,7 +56,7 @@ const INSIGHT_ICONS: Record<TripInsight["key"], LucideIcon> = {
   distance_change: TrendingUp,
   long_trips: Route,
   category_share: PieChart,
-  cost_per_km: IndianRupee,
+  cost_per_km: CurrencyIcon,
   weekdays: CalendarDays,
   trend: ChartNoAxesCombined,
 };
@@ -199,8 +205,8 @@ function Analytics({
           }
         />
         <Tile
-          label="Cost per km"
-          value={data.cost.perKm ? formatCurrency(data.cost.perKm) : "—"}
+          label={`Cost per ${distanceName()}`}
+          value={formatCostPerDistance(data.cost.perKm)}
           previous={
             data.cost.perKm
               ? `Over ${data.cost.tripsWithCost} trips with costs`
@@ -376,8 +382,8 @@ function Analytics({
               <Figure label="A trip">
                 {data.cost.perTrip ? formatCurrency(data.cost.perTrip) : "—"}
               </Figure>
-              <Figure label="A km">
-                {data.cost.perKm ? formatCurrency(data.cost.perKm) : "—"}
+              <Figure label={`A ${distanceName()}`}>
+                {formatCostPerDistance(data.cost.perKm)}
               </Figure>
             </dl>
             <p className="border-t border-dashed pt-3 text-sm text-muted-foreground">

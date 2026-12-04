@@ -5,22 +5,15 @@ import {
   ReminderState,
 } from "@automate/shared";
 import { formatDistanceToNowStrict } from "date-fns";
-import {
-  CalendarClock,
-  FileText,
-  Fuel,
-  type LucideIcon,
-  ReceiptIndianRupee,
-  Route,
-  Wrench,
-} from "lucide-react";
+import { CalendarClock, FileText, Fuel, type LucideIcon, Route, Wrench } from "lucide-react";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import type { StatusTone } from "@/components/common/status-badge";
 
 export const CATEGORY_META: Record<NotificationCategory, { label: string; icon: LucideIcon }> = {
   [NotificationCategory.MAINTENANCE]: { label: "Maintenance", icon: Wrench },
   [NotificationCategory.DOCUMENTS]: { label: "Documents", icon: FileText },
-  [NotificationCategory.EXPENSES]: { label: "Expenses", icon: ReceiptIndianRupee },
+  [NotificationCategory.EXPENSES]: { label: "Expenses", icon: ReceiptCurrencyIcon },
   [NotificationCategory.FUEL]: { label: "Fuel", icon: Fuel },
   [NotificationCategory.TRIPS]: { label: "Trips", icon: Route },
   [NotificationCategory.REMINDERS]: { label: "Reminders", icon: CalendarClock },

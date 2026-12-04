@@ -3,14 +3,17 @@ import {
   type MaintenanceAnalytics,
   type MaintenanceAnalyticsQuery,
   resolvePeriod,
+  todayIn,
 } from "@automate/shared";
 import { Injectable } from "@nestjs/common";
 
+import { textFormat } from "@/common/format";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { ExpenseFiguresService } from "@/modules/expenses/expense-figures.service";
 import { ExpensesService } from "@/modules/expenses/expenses.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import { toDbDate } from "./maintenance.mapper";
 import { buildAnalytics } from "./maintenance-analytics";
@@ -27,6 +30,7 @@ export class MaintenanceAnalyticsService {
     private readonly vehicles: VehiclesService,
     private readonly expenses: ExpensesService,
     private readonly figures: ExpenseFiguresService,
+    private readonly regional: RegionalService,
   ) {}
 
   async analytics(
@@ -35,7 +39,8 @@ export class MaintenanceAnalyticsService {
     { period }: MaintenanceAnalyticsQuery,
   ): Promise<MaintenanceAnalytics> {
     await this.vehicles.findOwned(userId, vehicleId);
-    const window = resolvePeriod(period, new Date());
+    const regional = await this.regional.of(userId);
+    const window = resolvePeriod(period, todayIn(regional.timeZone));
     const between = { gte: toDbDate(window.from)!, lte: toDbDate(window.to)! };
     const [current, previous, categories, records, replaced, distanceKm, comparison] =
       await Promise.all([
@@ -59,26 +64,29 @@ export class MaintenanceAnalyticsService {
         this.distance(userId, vehicleId, window),
         this.comparison(userId, window),
       ]);
-    return buildAnalytics({
-      window: { from: window.from, to: window.to },
-      current,
-      previous,
-      categories,
-      records: records.map((record) => ({
-        date: isoDate(record.serviceDate),
-        odometerKm: record.odometerKm,
-        type: record.type,
-      })),
-      replacements: replaced.map((part) => ({
-        name: part.name,
-        replacedOn: isoDate(part.removedAt!),
-        replacedKm: part.removedKm,
-        installedKm: part.installedKm,
-        expectedLifeKm: part.expectedLifeKm,
-      })),
-      distanceKm,
-      comparison,
-    });
+    return buildAnalytics(
+      {
+        window: { from: window.from, to: window.to },
+        current,
+        previous,
+        categories,
+        records: records.map((record) => ({
+          date: isoDate(record.serviceDate),
+          odometerKm: record.odometerKm,
+          type: record.type,
+        })),
+        replacements: replaced.map((part) => ({
+          name: part.name,
+          replacedOn: isoDate(part.removedAt!),
+          replacedKm: part.removedKm,
+          installedKm: part.installedKm,
+          expectedLifeKm: part.expectedLifeKm,
+        })),
+        distanceKm,
+        comparison,
+      },
+      textFormat(regional),
+    );
   }
 
   private async distance(userId: string, vehicleId: string, window: DateWindow) {

@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DueSummary, ScheduleStatusBadge } from "@/features/maintenance/components/schedule-due";
-import { formatDateRange, formatDistance, formatNumber } from "@/utils/format";
+import { distanceName, formatDateRange, formatDistance, formatNumber } from "@/utils/format";
 
 /**
  * Stitch "Dashboard" maintenance: overdue and due counts, the most urgent schedules (the
@@ -105,8 +105,8 @@ export function MaintenanceSetup() {
       <CardContent className="flex flex-1 flex-col items-start gap-3">
         <Wrench className="size-5 text-muted-foreground" aria-hidden />
         <p className="text-sm text-muted-foreground">
-          Add a service schedule and AutoMate will tell you when it&apos;s due, by date or km,
-          whichever comes first.
+          Add a service schedule and AutoMate will tell you when it&apos;s due, by date or{" "}
+          {distanceName(true)}, whichever comes first.
         </p>
         <Button asChild size="sm" variant="outline" className="max-md:h-10">
           <Link to="/maintenance/schedules/new">Add a schedule</Link>

@@ -1,4 +1,4 @@
-import { istToday, tripDistance, type TripPlan } from "@automate/shared";
+import { tripDistance, type TripPlan } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
 import { FormProvider, type Resolver, useForm, useFormContext, useWatch } from "react-hook-form";
@@ -7,8 +7,8 @@ import { useNavigate } from "react-router";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
 import { FormField } from "@/components/common/form-field";
-import { NumberInput } from "@/components/common/number-input";
 import { Segmented } from "@/components/common/segmented";
+import { DistanceInput } from "@/components/common/unit-input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,7 +29,8 @@ import {
 } from "@/features/trips/components/complete-plan-form-model";
 import { useCompleteTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { applyServerErrors } from "@/lib/forms";
-import { formatDistance } from "@/utils/format";
+import { accountToday } from "@/utils/account-time";
+import { datePattern, formatDistance } from "@/utils/format";
 
 const iso = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : "");
 
@@ -67,7 +68,7 @@ function CompleteForm({ plan, onClose }: { plan: TripPlan; onClose: () => void }
       unknown,
       CompletePlanOutput
     >,
-    defaultValues: completePlanForm(plan, istToday(new Date()), vehicle?.odometerKm),
+    defaultValues: completePlanForm(plan, accountToday(), vehicle?.odometerKm),
   });
 
   const submit = form.handleSubmit(async (values) => {
@@ -140,7 +141,7 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
             field.onChange(iso(next));
             field.onBlur();
           }}
-          placeholder="DD/MM/YYYY"
+          placeholder={datePattern()}
           disabledDates={{ after: new Date() }}
         />
       )}
@@ -186,13 +187,13 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
               control={control}
               name="startKm"
               label="Starting odometer"
-              render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+              render={(field) => <DistanceInput {...field} placeholder="0" />}
             />
             <FormField
               control={control}
               name="endKm"
               label="Ending odometer"
-              render={(field) => <NumberInput {...field} suffix="km" placeholder="0" />}
+              render={(field) => <DistanceInput {...field} placeholder="0" />}
             />
           </>
         )}
@@ -201,7 +202,7 @@ function CompleteFields({ plan }: { plan: TripPlan }) {
             control={control}
             name="distanceKm"
             label="Distance"
-            render={(field) => <NumberInput {...field} suffix="km" decimals={1} placeholder="0" />}
+            render={(field) => <DistanceInput {...field} decimals={1} placeholder="0" />}
           />
         )}
       </div>

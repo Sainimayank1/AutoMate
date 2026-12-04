@@ -59,7 +59,7 @@ describe("profileCompletion", () => {
       batteryType: "12V 45Ah",
       warrantyExpiryDate: new Date("2028-02-13"),
       engineCapacityCc: 1462,
-      fuelTankCapacityL: 45,
+      fuelTankCapacityL: new Prisma.Decimal("45.5"),
       engineOilSpecification: "0W-16",
     };
     expect(profileCompletion(full)).toBe(100);
@@ -76,8 +76,10 @@ describe("toVehicle / toVehicleData", () => {
       ...minimal,
       purchaseDate: new Date("2025-02-14T00:00:00.000Z"),
       purchasePrice: new Prisma.Decimal("1145000"),
+      fuelTankCapacityL: new Prisma.Decimal("45.5"),
     });
     expect(vehicle.purchaseDate).toBe("2025-02-14");
+    expect(vehicle.fuelTankCapacityL).toBe(45.5);
     expect(vehicle.purchasePrice).toBe("1145000.00");
     expect(vehicle).not.toHaveProperty("userId");
   });

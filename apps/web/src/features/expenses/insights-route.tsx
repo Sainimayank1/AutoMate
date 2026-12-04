@@ -1,16 +1,9 @@
 import { type ExpenseInsight, ExpenseInsightKind } from "@automate/shared";
 import { cn } from "cn";
-import {
-  ArrowRight,
-  Copy,
-  Lightbulb,
-  type LucideIcon,
-  ReceiptIndianRupee,
-  Target,
-  TrendingUp,
-} from "lucide-react";
+import { ArrowRight, Copy, Lightbulb, type LucideIcon, Target, TrendingUp } from "lucide-react";
 import { Link } from "react-router";
 
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -31,7 +24,7 @@ const KIND_ICON: Record<ExpenseInsightKind, LucideIcon> = {
   [ExpenseInsightKind.BUDGET]: Target,
   [ExpenseInsightKind.CATEGORY_ABOVE_USUAL]: TrendingUp,
   [ExpenseInsightKind.POSSIBLE_DUPLICATE]: Copy,
-  [ExpenseInsightKind.LARGE_EXPENSE]: ReceiptIndianRupee,
+  [ExpenseInsightKind.LARGE_EXPENSE]: ReceiptCurrencyIcon,
 };
 
 /** Amber for money over a limit or the usual, muted for what's worth a look (the dashboard's). */

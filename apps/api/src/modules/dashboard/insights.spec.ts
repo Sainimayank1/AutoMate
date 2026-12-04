@@ -6,6 +6,7 @@ import {
 } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { INDIA_TEXT } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
 
 import { buildInsights, type InsightInputs } from "./insights";
@@ -73,7 +74,10 @@ const ids = (result: ReturnType<typeof buildInsights>) => result.items.map((item
 describe("buildInsights", () => {
   it("says what's missing for a vehicle with no records", () => {
     expect(
-      buildInsights({ vehicleId: VEHICLE, window: PERIOD, figures: null, spending: null }),
+      buildInsights(
+        { vehicleId: VEHICLE, window: PERIOD, figures: null, spending: null },
+        INDIA_TEXT,
+      ),
     ).toEqual({
       items: [],
       needs: ["expenses", "fuel_cycles", "odometer"],
@@ -89,6 +93,7 @@ describe("buildInsights", () => {
     };
     const [item] = buildInsights(
       inputs({ records: 6, spent: "9368.21" }, { records: 4, spent: "6200" }, spending),
+      INDIA_TEXT,
     ).items;
     expect(item).toMatchObject({
       id: "spending_change",
@@ -107,25 +112,38 @@ describe("buildInsights", () => {
   it("ignores small changes and needs records in both windows", () => {
     // 8% is too small a share; +200% is only ₹200
     expect(
-      ids(buildInsights(inputs({ records: 3, spent: "10800" }, { records: 3, spent: "10000" }))),
+      ids(
+        buildInsights(
+          inputs({ records: 3, spent: "10800" }, { records: 3, spent: "10000" }),
+          INDIA_TEXT,
+        ),
+      ),
     ).toEqual([]);
     expect(
-      ids(buildInsights(inputs({ records: 3, spent: "300" }, { records: 3, spent: "100" }))),
+      ids(
+        buildInsights(
+          inputs({ records: 3, spent: "300" }, { records: 3, spent: "100" }),
+          INDIA_TEXT,
+        ),
+      ),
     ).toEqual([]);
-    const result = buildInsights(inputs({ records: 3, spent: "5000" }, {}));
+    const result = buildInsights(inputs({ records: 3, spent: "5000" }, {}), INDIA_TEXT);
     expect(result.items).toEqual([]);
     expect(result.needs).toEqual(["expenses", "fuel_cycles", "odometer"]);
     // Records start inside the earlier window: it isn't all on record, so no comparison.
     const partial = inputs({ records: 9, spent: "20000" }, { records: 1, spent: "4000" });
     expect(
-      buildInsights({ ...partial, figures: { ...partial.figures, since: "2026-10-05" } }).needs,
+      buildInsights(
+        { ...partial, figures: { ...partial.figures, since: "2026-10-05" } },
+        INDIA_TEXT,
+      ).needs,
     ).toContain("expenses");
   });
 
   it("reports fuel cost per km over cycles, with mileage and price behind it", () => {
     const now = { cycles: 3, mileage: "15.2", costPerKm: "6.95", quantity: "60", spend: "6600" };
     const before = { cycles: 2, mileage: "17.0", costPerKm: "6.00", quantity: "60", spend: "6120" };
-    const [item] = buildInsights(inputs(now, before)).items;
+    const [item] = buildInsights(inputs(now, before), INDIA_TEXT).items;
     expect(item).toMatchObject({
       id: "fuel_cost_per_km",
       topic: "fuel",
@@ -141,7 +159,7 @@ describe("buildInsights", () => {
   it("keeps one fuel insight: the worse news first", () => {
     const now = { cycles: 1, mileage: "18.0", costPerKm: "5.80" };
     const before = { cycles: 1, mileage: "16.0", costPerKm: "5.90" };
-    const result = buildInsights(inputs(now, before));
+    const result = buildInsights(inputs(now, before), INDIA_TEXT);
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
       id: "mileage_change",
@@ -160,7 +178,7 @@ describe("buildInsights", () => {
       ["2026-10-30T06:00:00.000Z", "16.80"],
       ["2026-11-24T06:00:00.000Z", "16.10"],
     ];
-    const [item] = buildInsights(inputs({ trend }, {})).items;
+    const [item] = buildInsights(inputs({ trend }, {}), INDIA_TEXT).items;
     expect(item).toMatchObject({
       id: "mileage_falling",
       title: "Mileage fell over the last 3 full tanks",
@@ -172,12 +190,13 @@ describe("buildInsights", () => {
       date.replace("2026-11-24", "2026-10-31"),
       mileage,
     ]);
-    expect(ids(buildInsights(inputs({ trend: old }, {})))).toEqual([]);
+    expect(ids(buildInsights(inputs({ trend: old }, {}), INDIA_TEXT))).toEqual([]);
   });
 
   it("reports a big change in distance as neutral", () => {
     const [item] = buildInsights(
       inputs({ distanceKm: 640, readings: 4 }, { distanceKm: 780, readings: 5 }),
+      INDIA_TEXT,
     ).items;
     expect(item).toMatchObject({
       id: "distance_change",
@@ -187,11 +206,16 @@ describe("buildInsights", () => {
       confidence: "high",
       action: { href: `/garage/${VEHICLE}` },
     });
-    expect(ids(buildInsights(inputs({ distanceKm: 150 }, { distanceKm: 100 })))).toEqual([]);
+    expect(
+      ids(buildInsights(inputs({ distanceKm: 150 }, { distanceKm: 100 }), INDIA_TEXT)),
+    ).toEqual([]);
     // Readings that start inside the earlier window don't cover it.
     const partial = inputs({ distanceKm: 640 }, { distanceKm: 300 });
     expect(
-      buildInsights({ ...partial, figures: { ...partial.figures, since: "2026-10-20" } }).needs,
+      buildInsights(
+        { ...partial, figures: { ...partial.figures, since: "2026-10-20" } },
+        INDIA_TEXT,
+      ).needs,
     ).toContain("odometer");
   });
 
@@ -207,14 +231,14 @@ describe("buildInsights", () => {
       ],
       months: ["2026-08", "2026-09", "2026-10", "2026-11"],
     };
-    const [item] = buildInsights(inputs({}, {}, spending)).items;
+    const [item] = buildInsights(inputs({}, {}, spending), INDIA_TEXT).items;
     expect(item).toMatchObject({
       id: "maintenance_rising",
       title: "Maintenance costs rose 3 months running",
       explanation: "₹800.00 in Sep, ₹1,500.00 in Oct and ₹2,650.00 in Nov so far.",
     });
     spending.monthly[1] = row(SERVICE, "800", "2026-10");
-    expect(ids(buildInsights(inputs({}, {}, spending)))).toEqual([]);
+    expect(ids(buildInsights(inputs({}, {}, spending), INDIA_TEXT))).toEqual([]);
   });
 
   it("ranks costs first, then improvements, then the rest", () => {
@@ -247,6 +271,7 @@ describe("buildInsights", () => {
           months: ["2026-09", "2026-10", "2026-11"],
         },
       ),
+      INDIA_TEXT,
     );
     expect(ids(result)).toEqual([
       "maintenance_rising",

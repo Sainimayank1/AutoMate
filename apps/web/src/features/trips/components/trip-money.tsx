@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { efficiencyUnit } from "@/features/fuel/constants";
 import { TripCostDialog } from "@/features/trips/components/trip-cost-dialog";
 import { COST_COLORS, COST_LABELS, isVehicleCost } from "@/features/trips/constants";
 import {
@@ -31,7 +30,17 @@ import {
   useUploadTripAttachment,
 } from "@/features/trips/hooks/use-trips";
 import { normalizeApiError } from "@/lib/api-error";
-import { formatCurrency, formatDate, formatDateTime, formatNumber } from "@/utils/format";
+import {
+  distanceName,
+  formatCostPerDistance,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatEfficiency,
+  formatPricePerVolume,
+  formatVolume,
+  volumeLabel,
+} from "@/utils/format";
 
 /**
  * A trip's actual spending (recorded costs and linked fill-ups) and, clearly apart, the fuel
@@ -53,7 +62,7 @@ export function SpendingCard({ trip }: { trip: Trip }) {
             </p>
             <p className="text-sm text-muted-foreground">
               {data.actual
-                ? `Recorded costs and linked fill-ups${data.perKm ? ` · ${formatCurrency(data.perKm)} per km` : ""}`
+                ? `Recorded costs and linked fill-ups${data.perKm ? ` · ${formatCostPerDistance(data.perKm)} per ${distanceName()}` : ""}`
                 : "Add a toll, parking or other cost, or link a fill-up."}
             </p>
           </div>
@@ -78,14 +87,14 @@ export function SpendingCard({ trip }: { trip: Trip }) {
           {data.estimate ? (
             <>
               <p className="font-medium tabular-nums">
-                ~{formatNumber(Number(data.estimate.quantity))} {FUEL_UNIT[data.estimate.fuelType]}
+                ~{formatVolume(data.estimate.quantity, FUEL_UNIT[data.estimate.fuelType])}
                 {data.estimate.cost && ` · ~${formatCurrency(data.estimate.cost)}`}
               </p>
               <p className="text-xs text-muted-foreground">
-                From your average mileage {data.estimate.mileage}{" "}
-                {efficiencyUnit(data.estimate.fuelType)}
+                From your average mileage{" "}
+                {formatEfficiency(data.estimate.mileage, FUEL_UNIT[data.estimate.fuelType])}
                 {data.estimate.price &&
-                  ` and average price ${formatCurrency(data.estimate.price)}/${FUEL_UNIT[data.estimate.fuelType]}`}
+                  ` and average price ${formatPricePerVolume(data.estimate.price, FUEL_UNIT[data.estimate.fuelType])}/${volumeLabel(FUEL_UNIT[data.estimate.fuelType])}`}
                 . Not counted as spending.
               </p>
             </>

@@ -6,9 +6,14 @@ import {
   type FuelType,
   type PaymentMethod,
   type Vehicle,
+  wallClock,
+  zonedInstant,
 } from "@automate/shared";
-import { format, parseISO } from "date-fns";
+import { parseISO } from "date-fns";
 import { z } from "zod";
+
+import { accountTimeZone } from "@/utils/account-time";
+import { formatCurrency } from "@/utils/format";
 
 /**
  * Form state for adding and editing a fill-up: inputs hold strings, `fuelFormSchema` turns them
@@ -16,7 +21,7 @@ import { z } from "zod";
  */
 export type FuelFormValues = {
   vehicleId: string;
-  /** A `datetime-local` value in the browser's time zone, e.g. "2026-11-26T19:45". */
+  /** A `datetime-local` value on the account's clock (its time zone), e.g. "2026-11-26T19:45". */
   filledAt: string;
   odometerKm: string;
   fuelType: FuelType;
@@ -34,7 +39,18 @@ export type FuelFormValues = {
   notes: string;
 };
 
-export const toLocalDateTime = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
+/** An instant as a `datetime-local` value on the account's clock, not the browser's. */
+export function toLocalDateTime(date: Date) {
+  const clock = wallClock(date, accountTimeZone());
+  return `${clock.date}T${clock.time}`;
+}
+
+/** A `datetime-local` value read on the account's clock; null if it isn't one. */
+export function fromLocalDateTime(local: string): Date | null {
+  const parts = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/.exec(local);
+  const date = parts && zonedInstant(parts[1]!, accountTimeZone(), parts[2]);
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
 
 /** The shared schema, plus the vehicle (it goes in the URL, not the body) and the local date-time. */
 export const fuelFormSchema = fuelEntryBaseSchema
@@ -45,8 +61,8 @@ export const fuelFormSchema = fuelEntryBaseSchema
       .string()
       .min(1, "Enter the date and time of the fill-up")
       .transform((local, ctx) => {
-        const date = new Date(local);
-        if (Number.isNaN(date.getTime())) {
+        const date = fromLocalDateTime(local);
+        if (!date) {
           ctx.addIssue({ code: "custom", message: "Enter a valid date and time" });
           return z.NEVER;
         }
@@ -54,7 +70,7 @@ export const fuelFormSchema = fuelEntryBaseSchema
       })
       .pipe(fuelEntryBaseSchema.shape.filledAt),
   })
-  .superRefine(checkFuelEntry);
+  .superRefine((values, ctx) => checkFuelEntry(values, ctx, formatCurrency));
 
 export type FuelFormOutput = z.output<typeof fuelFormSchema>;
 

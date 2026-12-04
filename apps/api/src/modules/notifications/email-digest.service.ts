@@ -1,8 +1,8 @@
 import {
   EMAIL_DIGEST_TIME,
-  istToday,
   NotificationCategory,
   NotificationPriority,
+  wallClock,
 } from "@automate/shared";
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -15,7 +15,6 @@ import { EmailDigestStatus } from "@/generated/prisma/client";
 import { hashToken, newToken } from "@/modules/auth/tokens";
 
 import { NotificationsService } from "./notifications.service";
-import { indiaTime } from "./push.service";
 
 /** Items listed in one email; the rest are counted ("And 4 more"). */
 export const DIGEST_LIMIT = 50;
@@ -32,10 +31,16 @@ const CATEGORY: Record<NotificationCategory, string> = {
   [NotificationCategory.REMINDERS]: "Reminders",
 };
 
-/** From EMAIL_DIGEST_TIME (India) until midnight: a missed or late hourly run is made up later. */
-export const digestWindowOpen = (now: Date) => indiaTime.format(now) >= EMAIL_DIGEST_TIME;
+/**
+ * The account's day when its email is due: from EMAIL_DIGEST_TIME on its own clock until
+ * midnight (a missed or late hourly run is made up later), else null.
+ */
+export function digestDay(now: Date, timeZone: string): string | null {
+  const clock = wallClock(now, timeZone);
+  return clock.time >= EMAIL_DIGEST_TIME ? clock.date : null;
+}
 
-/** The India calendar day as a DATE column value. */
+/** A calendar day as a DATE column value. */
 const dbDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 
 /**
@@ -43,7 +48,7 @@ const dbDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
  * what's new since the user turned the email on, HIGH and MEDIUM like push, not emailed, read,
  * dismissed or snoozed. Pushed or not doesn't matter: the email is the day's summary.
  *
- * At most one email per user per India day, however many runs or instances overlap: the unique
+ * At most one email per user per day of their own, however many runs or instances overlap: the unique
  * (user, day) row is claimed before sending. A failed or interrupted send isn't retried that day
  * (no second email); its items aren't marked emailed, so tomorrow's email carries them.
  */
@@ -62,14 +67,12 @@ export class EmailDigestService {
     this.webUrl = config.get("APP_WEB_URL", { infer: true }).replace(/\/$/, "");
   }
 
-  /** Called by the hourly job; does nothing before EMAIL_DIGEST_TIME or without email. */
+  /** Called by the hourly job; each account's email waits for EMAIL_DIGEST_TIME in its zone. */
   async dispatch(now = new Date()): Promise<{ users: number; sent: number }> {
-    if (!this.email.available || this.running || !digestWindowOpen(now)) {
-      return { users: 0, sent: 0 };
-    }
+    if (!this.email.available || this.running) return { users: 0, sent: 0 };
     this.running = true;
     try {
-      return await this.dispatchAll(istToday(now));
+      return await this.dispatchAll(now);
     } finally {
       this.running = false;
     }
@@ -90,7 +93,7 @@ export class EmailDigestService {
     });
   }
 
-  private async dispatchAll(day: string): Promise<{ users: number; sent: number }> {
+  private async dispatchAll(now: Date): Promise<{ users: number; sent: number }> {
     let users = 0;
     let sent = 0;
     let cursor: string | undefined;
@@ -100,19 +103,21 @@ export class EmailDigestService {
           notifyEnabled: true,
           notifyEmail: true,
           notifyEmailSince: { not: null },
-          user: { emailVerifiedAt: { not: null }, emailDigests: { none: { day: dbDay(day) } } },
+          user: { emailVerifiedAt: { not: null } },
         },
-        select: { userId: true },
+        select: { userId: true, timeZone: true },
         orderBy: { userId: "asc" },
         take: BATCH,
         ...(cursor && { cursor: { userId: cursor }, skip: 1 }),
       });
       // shortcut: users one after another (each syncs its inbox); fine for hundreds, move to a
       // queue with workers when an hourly run stops finishing well within the hour.
-      for (const { userId } of batch) {
+      for (const { userId, timeZone } of batch) {
+        const day = digestDay(now, timeZone);
+        if (!day || (await this.sentOn(userId, day))) continue;
         users += 1;
         try {
-          if (await this.sendTo(userId, day)) sent += 1;
+          if (await this.sendTo(userId, day, timeZone)) sent += 1;
         } catch (error) {
           this.logger.warn({ err: error, userId }, "Reminder email failed for a user");
         }
@@ -120,11 +125,20 @@ export class EmailDigestService {
       if (batch.length < BATCH) break;
       cursor = batch.at(-1)!.userId;
     }
-    if (users) this.logger.log({ users, sent, day }, "Reminder emails dispatched");
+    if (users) this.logger.log({ users, sent }, "Reminder emails dispatched");
     return { users, sent };
   }
 
-  private async sendTo(userId: string, day: string): Promise<boolean> {
+  /** The day's email is claimed already (sent, or tried and failed). */
+  private async sentOn(userId: string, day: string): Promise<boolean> {
+    const claimed = await this.prisma.emailDigest.findUnique({
+      where: { userId_day: { userId, day: dbDay(day) } },
+      select: { userId: true },
+    });
+    return claimed !== null;
+  }
+
+  private async sendTo(userId: string, day: string, timeZone: string): Promise<boolean> {
     await this.notifications.sync(userId, { force: true });
     // Read after the sync: turned off meanwhile means no email, and its start time is current.
     const prefs = await this.prisma.userPreference.findUnique({
@@ -173,7 +187,7 @@ export class EmailDigestService {
     }));
     const delivered = await this.email.reminderDigest(
       prefs.user.email,
-      { items, more: total - rows.length },
+      { items, more: total - rows.length, timeZone },
       token,
     );
     if (!delivered) {

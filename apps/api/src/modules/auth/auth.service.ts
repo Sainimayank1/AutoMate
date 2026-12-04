@@ -21,6 +21,7 @@ import { PrismaService } from "@/database/prisma.service";
 import { EmailService } from "@/email/email.service";
 import type { User } from "@/generated/prisma/client";
 import { UsersService } from "@/modules/users/users.service";
+import { RegionalService } from "@/regional/regional.service";
 
 import {
   ACCESS_TOKEN_TTL_SECONDS,
@@ -91,6 +92,7 @@ export class AuthService {
     private readonly codes: AuthCodesService,
     private readonly email: EmailService,
     private readonly jwt: JwtService,
+    private readonly regional: RegionalService,
   ) {}
 
   /**
@@ -162,7 +164,7 @@ export class AuthService {
     // A sign-in from a kind of device none of the current sessions is on. Nothing fancier (no IP
     // risk scoring): with no other session there's nothing to compare against, so no email.
     if (others.length && !others.some((session) => deviceName(session.userAgent) === device)) {
-      void this.email.newSignIn(user.email, device, new Date());
+      void this.email.newSignIn(user.email, device, new Date(), await this.regional.text(user.id));
     }
     return issued;
   }
@@ -266,7 +268,7 @@ export class AuthService {
     ]);
     await this.codes.revoke(check.userId, "RESET_PASSWORD");
     this.logger.log(`User ${check.userId} reset their password; all sessions signed out`);
-    void this.email.passwordChanged(user.email, now, true);
+    void this.email.passwordChanged(user.email, now, await this.regional.text(check.userId), true);
   }
 
   /** Refuses passwords from known breaches, on the given form field. */

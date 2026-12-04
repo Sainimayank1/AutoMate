@@ -8,12 +8,13 @@ import {
   LayoutDashboard,
   type LucideIcon,
   Map,
-  ReceiptIndianRupee,
   Settings,
   Wrench,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
+
+import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 
 export type NavGroup = "overview" | "vehicles" | "management" | "intelligence" | "personal";
 
@@ -99,7 +100,7 @@ export const appModules = [
     title: "Expenses",
     description: "Every rupee spent on your vehicle.",
     path: "/expenses",
-    icon: ReceiptIndianRupee,
+    icon: ReceiptCurrencyIcon,
     navGroup: "management",
     lazy: () => import("@/features/expenses/expenses-route"),
     children: [

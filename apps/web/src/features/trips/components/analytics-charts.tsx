@@ -7,7 +7,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { LENGTH_BAND_LABELS, WEEKDAY_LABELS } from "@/features/trips/constants";
+import { lengthBandLabel, WEEKDAY_LABELS } from "@/features/trips/constants";
 import { formatDistance } from "@/utils/format";
 
 const config = { trips: { label: "Trips", color: "var(--chart-1)" } } satisfies ChartConfig;
@@ -56,7 +56,7 @@ export function WeekdayChart({ rows }: { rows: TripAnalytics["time"]["byWeekday"
 
 /** Stitch "Trips — Analytics": how many trips fall in each length band (local to long distance). */
 export function LengthChart({ rows }: { rows: TripAnalytics["distance"]["bands"] }) {
-  const data = rows.map((row) => ({ ...row, name: LENGTH_BAND_LABELS[row.band] }));
+  const data = rows.map((row) => ({ ...row, name: lengthBandLabel(row.band) }));
   return (
     <ChartContainer
       config={config}

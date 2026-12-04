@@ -24,6 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { PERIOD_LABELS } from "@/features/dashboard/constants";
 import type { useDashboardPeriod } from "@/features/dashboard/hooks/use-dashboard-period";
 import { vehicleName } from "@/features/garage/constants";
+import { accountToday } from "@/utils/account-time";
 import { formatRegistration } from "@/utils/format";
 
 /** Records start in 2000 (the API's limit too). */
@@ -38,7 +39,7 @@ export function DashboardTitle({ children }: { children?: React.ReactNode }) {
       <div className="min-w-0">
         <h1 className="font-heading text-2xl font-medium sm:text-3xl">Dashboard</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          {format(new Date(), "EEEE, d MMM yyyy")}
+          {format(parseISO(accountToday()), "EEEE, d MMM yyyy")}
         </p>
       </div>
       {children}
