@@ -40,6 +40,8 @@ const envSchema = z
     FRONTEND_URL: origins.default(["http://localhost:5173"]),
     /** Reverse-proxy hops in front of the API (Render: 1), so rate limits see the real client IP. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /** Shared with the optional Cloudflare Pages API proxy, which sends the client's address. */
+    PROXY_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
     SWAGGER_ENABLED: flag.optional(),
 
     // The global auth guard verifies access tokens on every non-public route, so this is always required.

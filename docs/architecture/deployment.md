@@ -31,12 +31,22 @@ Free tiers first ([TECH_STACK.md §9](../TECH_STACK.md#9-infrastructure--keep-it
 
 ## 2. How the pieces fit
 
-- **Cookies across sites.** The web app and the API are on different sites, so the refresh cookie is `SameSite=None; Secure` (`REFRESH_COOKIE_SAMESITE=none` in `render.yaml`); the access token stays in memory. CORS allows only `FRONTEND_URL`, with credentials. Safari and the other iPhone browsers block third-party cookies, so there the session doesn't survive a reload; serving both from one site (a custom domain such as `app.example.in` + `api.example.in`, with `REFRESH_COOKIE_SAMESITE=lax`) fixes it.
+- **Cookies across sites.** The web app and the API are on different sites, so the refresh cookie is `SameSite=None; Secure` (`REFRESH_COOKIE_SAMESITE=none` in `render.yaml`); the access token stays in memory. CORS allows only `FRONTEND_URL`, with credentials. Safari and the other iPhone browsers block third-party cookies, so there the session doesn't survive a reload. Two fixes: serve both from one site with a custom domain (`app.example.in` + `api.example.in`, with `REFRESH_COOKIE_SAMESITE=lax`), or, without a domain, turn on the API proxy (§2a).
 - **Migrations and the seed** run on every API start (`prisma migrate deploy`, then `prisma db seed` for the system expense categories that linked expenses need; both are idempotent) because the free plan has no pre-deploy step. Prisma's migration lock is off (`PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK`): through Neon's pooled connection it can stay held and time out the next deploy (P1002), and only one instance migrates at a time. A migration that fails stops the start, and Render keeps the previous deploy serving.
 - **Cold starts.** Free Render services sleep after inactivity; the first request after that takes up to a minute. The web app's requests simply wait.
 - **Files** never pass through the API: it signs short-lived R2 links (upload and download) and checks each upload's size and magic bytes on confirm. Production refuses local storage (env validation) unless `STORAGE_LOCAL_PERSISTENT=true` declares `STORAGE_LOCAL_DIR` a persistent, backed-up volume (a self-hosted server; Render's disk is not one). Without either, uploads answer 503 while the rest works.
 - **Place search and fill-up addresses** go through `GEOCODER_URL`, by default OpenStreetMap's public Nominatim server, which needs no key but allows about one request a second and refuses busy callers. On Render that limit is shared with every other app behind the same outgoing address, so searches fail now and then (the planner says "Couldn't search places right now"; the API logs `Place search failed with HTTP 429` / `403` / `TimeoutError`). For production, set `GEOCODER_URL` and `GEOCODER_API_KEY` in Render to a keyed Nominatim-compatible provider, e.g. LocationIQ (`https://us1.locationiq.com/v1/reverse`; place search uses its `/search` beside it).
 - **Secrets** live in Render (API) and, for scheduled jobs, in GitHub Actions secrets. `.env` files are local only and git-ignored.
+
+## 2a. Safari and the API proxy (optional)
+
+`functions/api/[[path]].ts` is a Cloudflare Pages Function that forwards `/api/*` on the Pages origin to the API. The browser then sees one site, so the refresh cookie is first-party and iPhone browsers keep the session. It does nothing until `API_ORIGIN` is set, so deployments that don't turn it on are unchanged; Docker self-hosting already serves both from one origin through Caddy.
+
+1. Generate a secret (`openssl rand -base64 48`) and add it in Render as `PROXY_SECRET`. The API then rate-limits proxied requests by the client address the proxy sends, instead of by Cloudflare's address; requests without the secret are unaffected.
+2. In Pages → Settings → Variables and secrets (Production) add `API_ORIGIN=https://automate-api.onrender.com` (no path) and `PROXY_SECRET` (the same value, as a secret).
+3. Change Pages' `VITE_API_BASE_URL` to `/api/v1` and redeploy. Everyone signs in once more; after that the session survives reloads in Safari.
+
+Leave `FRONTEND_URL`, `REFRESH_COOKIE_SAMESITE` and the R2 CORS policy as they are. Proxied requests count towards the Cloudflare Workers free plan (100,000 a day). Links that leave the app (the calendar feed, email unsubscribe) keep working on either address.
 
 ## 3. Continuous integration
 
