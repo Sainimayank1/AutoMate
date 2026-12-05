@@ -65,7 +65,7 @@ services:
         sync: false
       - key: PUSH_CONTACT
         sync: false
-      # The same value as the GitHub secret AUTOMATE_DISPATCH_SECRET (`openssl rand -base64 48`).
+      # The same value as the GitHub secret DISPATCH_SECRET (`openssl rand -base64 48`).
       - key: DISPATCH_SECRET
         sync: false
       # Email through Resend, for sign-up codes and password reset: set EMAIL_PROVIDER=resend, the

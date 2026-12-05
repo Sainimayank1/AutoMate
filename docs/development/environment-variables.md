@@ -65,12 +65,12 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 
 ### Web Push and scheduled jobs (optional)
 
-| Variable                 | Required          | Description                                                                                                                                                                               |
-| ------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PUSH_VAPID_PUBLIC_KEY`  | all three or none | Web Push key pair: `npx web-push generate-vapid-keys`. Without them, push is off and the in-app inbox still works.                                                                        |
-| `PUSH_VAPID_PRIVATE_KEY` | all three or none |                                                                                                                                                                                           |
-| `PUSH_CONTACT`           | all three or none | `mailto:` or `https://` contact for push services.                                                                                                                                        |
-| `DISPATCH_SECRET`        | no                | 32+ characters. Protects `POST /api/v1/internal/notifications/dispatch`, called by `.github/workflows/notify.yml` (repository secrets `AUTOMATE_API_URL` and `AUTOMATE_DISPATCH_SECRET`). |
+| Variable                 | Required          | Description                                                                                                                                                                                              |
+| ------------------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUSH_VAPID_PUBLIC_KEY`  | all three or none | Web Push key pair: `npx web-push generate-vapid-keys`. Without them, push is off and the in-app inbox still works.                                                                                       |
+| `PUSH_VAPID_PRIVATE_KEY` | all three or none |                                                                                                                                                                                                          |
+| `PUSH_CONTACT`           | all three or none | `mailto:` or `https://` contact for push services.                                                                                                                                                       |
+| `DISPATCH_SECRET`        | no                | 32+ characters. Protects `POST /api/v1/internal/notifications/dispatch`, called by `.github/workflows/notify.yml` (repository secrets `APP_API_URL` and `DISPATCH_SECRET`, the same names as in Render). |
 
 ### Email and passwords
 

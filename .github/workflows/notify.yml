@@ -19,11 +19,11 @@ jobs:
     steps:
       - name: Send what's due as pushes and reminder emails
         env:
-          API_URL: ${{ secrets.AUTOMATE_API_URL }}
-          DISPATCH_SECRET: ${{ secrets.AUTOMATE_DISPATCH_SECRET }}
+          API_URL: ${{ secrets.APP_API_URL }}
+          DISPATCH_SECRET: ${{ secrets.DISPATCH_SECRET }}
         run: |
           if [ -z "$API_URL" ] || [ -z "$DISPATCH_SECRET" ]; then
-            echo "Push dispatch isn't configured (AUTOMATE_API_URL, AUTOMATE_DISPATCH_SECRET)."
+            echo "Push dispatch isn't configured (APP_API_URL, DISPATCH_SECRET)."
             exit 0
           fi
           # A sleeping free Render service can take a minute to wake: allow for it.
