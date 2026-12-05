@@ -41,6 +41,9 @@ services:
       # SameSite=None (it is then always Secure).
       - key: REFRESH_COOKIE_SAMESITE
         value: none
+      # Optional: only with the Cloudflare Pages API proxy (docs/architecture/deployment.md §2a).
+      - key: PROXY_SECRET
+        sync: false
       # Render's proxy sits in front of the app: trust one hop for client IPs and rate limits.
       - key: TRUST_PROXY
         value: "1"

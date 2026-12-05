@@ -13,6 +13,7 @@ import { cleanupOpenApiDoc } from "nestjs-zod";
 
 import { JSON_BODY_LIMIT, REQUEST_ID_HEADER } from "./common/constants/http.constants";
 import { ERROR_RESPONSE_SCHEMA } from "./common/decorators/api-response.decorators";
+import { proxyClientIpMiddleware } from "./common/middleware/proxy-client-ip.middleware";
 import { requestIdMiddleware } from "./common/middleware/request-id.middleware";
 import type { Env } from "./config/env.validation";
 
@@ -29,6 +30,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.useLogger(app.get(Logger));
   app.use(requestIdMiddleware);
   app.set("trust proxy", config.get("TRUST_PROXY", { infer: true }));
+  const proxySecret = config.get("PROXY_SECRET", { infer: true });
+  if (proxySecret) app.use(proxyClientIpMiddleware(proxySecret));
   app.use(helmet());
   app.use(cookieParser());
   // Restoring a backup posts the whole file, so only those two routes take a larger body, and
