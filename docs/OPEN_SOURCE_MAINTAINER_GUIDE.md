@@ -67,7 +67,7 @@ Create a ruleset for the default branch `main`:
 - Allow actions from GitHub and verified creators, or all actions: every action used is pinned to a
   commit SHA.
 - Require approval for workflows from first-time contributors' forks.
-- Optional secrets for scheduled push notifications: `AUTOMATE_API_URL` and `AUTOMATE_DISPATCH_SECRET`
+- Optional secrets for scheduled push notifications: `APP_API_URL` and `DISPATCH_SECRET`
   (see [deployment](architecture/deployment.md#4-push-notifications-optional)).
 
 ### Security (Settings → Security / Code security)
