@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { maskSecretPath } from "./logger.config";
+import { loggerConfig, maskSecretPath } from "./logger.config";
 
 describe("maskSecretPath", () => {
   it("masks the token of a calendar feed or unsubscribe link", () => {
@@ -15,5 +15,19 @@ describe("maskSecretPath", () => {
   it("leaves other paths alone", () => {
     expect(maskSecretPath("/api/v1/users/me/calendar-feed")).toBe("/api/v1/users/me/calendar-feed");
     expect(maskSecretPath("/api/v1/email/unsubscribe")).toBe("/api/v1/email/unsubscribe");
+  });
+});
+
+describe("request logging", () => {
+  it("skips the health probes and keep-awake pings only", () => {
+    const { autoLogging } = loggerConfig({ NODE_ENV: "production", LOG_LEVEL: "info" })
+      .pinoHttp as {
+      autoLogging: { ignore: (req: { url?: string }) => boolean };
+    };
+    const ignored = (url: string) => autoLogging.ignore({ url });
+    expect(ignored("/api/v1/health")).toBe(true);
+    expect(ignored("/api/v1/health/live")).toBe(true);
+    expect(ignored("/api/v1/vehicles")).toBe(false);
+    expect(ignored("/api/v1/health/livestock")).toBe(false);
   });
 });

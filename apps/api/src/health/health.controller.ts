@@ -39,4 +39,17 @@ export class HealthController {
   check() {
     return this.health.check();
   }
+
+  /** For keep-awake pings (workflows/keep-awake.yml): a database query would keep Neon awake. */
+  @Get("live")
+  @Public()
+  @SkipThrottle()
+  @ApiOperation({ summary: "Liveness only: answers without touching the database" })
+  @ApiEnvelopeResponse(
+    { type: "object", example: { status: "ok" } },
+    { description: "The API is running" },
+  )
+  live() {
+    return { status: "ok" };
+  }
 }
