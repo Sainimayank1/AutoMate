@@ -38,6 +38,10 @@ does it all, and email goes out through Resend's free tier behind a replaceable 
   (`previous_token_hash`); **if that token comes back, someone holds a copy and the session is
   deleted** (reuse detection). Tabs share one refresh through Web Locks, so the web never races
   itself.
+- Signed out, the web sends any app page to `/login` and, once signed in, back to that page with
+  its query and hash (a quick-add link's vehicle and category: [settings.md](settings.md) §3). The
+  page waits in router state, never in the URL, and only a path on this site is followed
+  (`router/return-to.ts`; anything else, such as `//host`, goes to the dashboard).
 - `POST /auth/logout` ends this device's session. `POST /auth/logout-all` (signed in) ends every
   session, this one included. Settings also lists devices and signs one or all the others out.
 

@@ -29,6 +29,7 @@ release.
 - **Notifications:** an inbox raised from records, snooze and dismiss, repeating reminders,
   per-category timing, renewal actions, and optional Web Push with quiet hours.
 - **Settings and Backup & Export:** profile, preferences, password, devices and account deletion;
+  quick-add links that open a new-record form from a Siri Shortcut or Home Screen icon;
   CSV exports and a full ZIP backup that restores into any account.
 - **Self-hosting:** Docker images, a production Docker Compose stack with Caddy and automatic HTTPS,
   a backup script, and guides for installing, updating, rolling back, backing up and restoring.

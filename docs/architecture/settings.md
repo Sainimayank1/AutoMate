@@ -36,6 +36,31 @@ The profile, preferences that follow the account, reminder switches, password, s
 
 Tested in `test/settings.e2e-spec.ts`, `device.spec.ts` and `settings.test.tsx`.
 
-## 3. Not built
+## 3. Quick-add links
+
+Links that open a new-record form directly, for an iPhone Shortcut ("Hey Siri, Log fuel"), a Home Screen icon or a bookmark. Settings → **Quick-add links** (Stitch "Settings — Quick-add Links", `quick-add-card.tsx`) lists them for one vehicle at a time, with Copy buttons and the Siri steps. They are built from the address the app is served from (`location.origin`), so they follow each deployment, and carry only the form, a vehicle id and a category: never a token or session.
+
+| Form           | Link                       | Parameters                                       |
+| -------------- | -------------------------- | ------------------------------------------------ |
+| Fill-up        | `/fuel/new`                | `vehicle`                                        |
+| Expense        | `/expenses/new`            | `vehicle`, `category`, `from`                    |
+| Trip           | `/trips/new`               | `vehicle`, `duplicate`                           |
+| Service record | `/maintenance/records/new` | `vehicle`, `schedule`, `inspection`, `faultCode` |
+
+- **`vehicle=<id>`** picks one of the user's vehicles in use (`useRequestedVehicle`). Any other id (deleted, archived, another account's) opens the form for the active vehicle with a notice saying so. Opening a link never changes the active vehicle, and the API checks ownership on save as for any record.
+- **`category=`** (expenses) takes a system category key in any case (`DAILY_USAGE.TOLL`) or an alias: `parking`, `toll`, `maintenance`, `repair`, `insurance` (`features/expenses/link-category.ts`). Parking and toll pick their Daily usage subcategory; maintenance and insurance pick the top-level category and leave the subcategory to the user. `fuel` goes to `/fuel/new` with the same vehicle, as fuel expenses come from fill-ups. An unknown, hidden or custom category picks nothing and says so; a link never creates a category.
+- **A copy wins:** with `from` (expenses) or `duplicate` (trips) the copy keeps its own vehicle and category, and `vehicle` and `category` are ignored.
+- A link only fills the form in: nothing is saved until the user taps Save.
+- **Signed out:** sign-in returns to the whole link, query included ([authentication.md](authentication.md#signing-in-and-sessions)).
+
+Examples: `/fuel/new?vehicle=0190d4a2-…`, `/expenses/new?category=parking&vehicle=0190d4a2-…`, `/expenses/new?category=toll`, `/maintenance/records/new?vehicle=0190d4a2-…`.
+
+**On an iPhone** (the card shows the same steps): in the Shortcuts app make a shortcut with the **Open URLs** action and a copied link, and name it ("Log fuel"); Siri runs it by name, and the shortcut's menu adds it to the Home Screen. Back Tap and the Action button can run shortcuts on iPhones that have them.
+
+**Limits:** these are web links, not an iPhone app action (no App Intent). iOS opens them in the default browser, not in the Home Screen web app, and the two keep separate sign-ins, so the first use may ask to sign in there. With the web app and API on different sites, Safari keeps that session only behind the API proxy ([deployment.md §2a](deployment.md#2a-safari-and-the-api-proxy-optional)). A `webapp://` link reported on forums opens the installed app but drops the path, so it isn't used.
+
+Tested in `settings.test.tsx`, the fuel, expense, trip and maintenance tests, `link-category.test.ts`, `auth-pages.test.tsx` and `e2e/quick-add.spec.ts`.
+
+## 4. Not built
 
 Biometric app lock and an app PIN (mobile app only), languages other than English, zero- and three-decimal currencies (JPY, KWD), exchange-rate conversion between currencies, and privacy settings (there is no tracking or sharing to control).
