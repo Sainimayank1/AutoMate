@@ -528,6 +528,41 @@ describe("service records", () => {
   });
 });
 
+describe("service records from a link", () => {
+  it("completes a schedule of the vehicle the link names", { timeout: 15_000 }, async () => {
+    const creta = testVehicle({
+      id: "0190d4a2-0000-7000-8000-00000000a002",
+      make: "Hyundai",
+      model: "Creta",
+      odometerKm: 15200,
+    });
+    const CRETA = `/vehicles/${creta.id}`;
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris, creta]),
+      [`GET ${CRETA}/maintenance-schedules`]: () => okPage([oil]),
+      [`GET ${CRETA}/components`]: () => okPage([]),
+      "GET /maintenance-providers": () => okPage([]),
+      [`POST ${CRETA}/service-records`]: () => ok({ ...serviced, vehicleId: creta.id }, 201),
+    });
+    renderApp(`/maintenance/records/new?vehicle=${creta.id}&schedule=${oil.id}`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Completing Engine oil & filter")).toBeInTheDocument();
+    expect(screen.getByText("Hyundai Creta · 15,200 km")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Odometer"), "15300");
+    await user.type(screen.getByLabelText("Labour"), "600");
+    await user.click(screen.getByRole("button", { name: "Save record" }));
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === "post" && call.url?.startsWith(CRETA))).toBe(
+        true,
+      ),
+    );
+    expect(calls.some((call) => call.url?.startsWith(`/vehicles/${victoris.id}`))).toBe(false);
+    expect(useActiveVehicleStore.getState().activeVehicleId).toBeNull();
+  });
+});
+
 describe("fault codes", () => {
   it(
     "logs a repair for a fault code: linked to the codes, saved only on Save",

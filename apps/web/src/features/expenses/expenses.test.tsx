@@ -651,6 +651,93 @@ describe("add expense", () => {
   });
 });
 
+describe("add expense from a link", () => {
+  const routes: Routes = {
+    ...base,
+    "GET /expenses": () => okPage([]),
+    "POST /expenses": (config) => ok(detail(expense({ id: String(bodyOf(config).id) })), 201),
+  };
+  const posted = async (calls: InternalAxiosRequestConfig[]) => {
+    await waitFor(() => expect(calls.some((call) => call.method === "post")).toBe(true));
+    return bodyOf(calls.find((call) => call.method === "post"));
+  };
+  const parking = daily.subcategories[1]!;
+
+  it("picks the named vehicle and category, leaving the active vehicle alone", async () => {
+    const calls = api(routes);
+    renderApp(`/expenses/new?category=parking&vehicle=${creta.id}`);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Title"), "Mall parking");
+    await user.type(screen.getByLabelText("Amount"), "60");
+    await user.click(screen.getByRole("button", { name: "Save expense" }));
+
+    expect(await posted(calls)).toMatchObject({
+      allocation: { mode: "single", vehicleId: creta.id },
+      categoryId: daily.id,
+      subcategoryId: parking.id,
+    });
+    expect(screen.queryByText(/in this link isn't available/)).not.toBeInTheDocument();
+    expect(useActiveVehicleStore.getState().activeVehicleId).toBeNull();
+  });
+
+  it("takes a system key in any case", async () => {
+    const calls = api(routes);
+    renderApp("/expenses/new?category=daily_usage.toll");
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Title"), "Kherki Daula");
+    await user.type(screen.getByLabelText("Amount"), "125");
+    await user.click(screen.getByRole("button", { name: "Save expense" }));
+
+    expect(await posted(calls)).toMatchObject({
+      allocation: { vehicleId: victoris.id },
+      categoryId: daily.id,
+      subcategoryId: toll.id,
+    });
+  });
+
+  it("notes a vehicle and a category it can't use, and picks neither", async () => {
+    api(routes);
+    renderApp("/expenses/new?category=petrol-pump&vehicle=0190d4a2-0000-7000-8000-00000000dead");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(
+        "The vehicle in this link isn't available, so this is for Maruti Suzuki Victoris. " +
+          "The “petrol-pump” category in this link isn't available, so pick one below.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save expense" }));
+    expect(await screen.findByText("Choose a category")).toBeInTheDocument();
+  });
+
+  it("sends fuel to the fill-up form, keeping the vehicle", async () => {
+    api({ ...routes, [`GET /vehicles/${creta.id}/fuel-entries`]: () => okPage([]) });
+    const router = renderApp(`/expenses/new?category=fuel&vehicle=${creta.id}`);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/fuel/new"));
+    expect(router.state.location.search).toBe(`?vehicle=${creta.id}`);
+  });
+
+  it("lets a copy keep its own vehicle and category", async () => {
+    const source = expense();
+    const calls = api({ ...routes, [`GET /expenses/${source.id}`]: () => ok(detail(source)) });
+    renderApp(`/expenses/new?from=${source.id}&category=parking&vehicle=${creta.id}`);
+    const user = userEvent.setup();
+
+    expect(await screen.findByLabelText("Title")).toHaveValue("Delhi–Jaipur Expressway");
+    await user.click(screen.getByRole("button", { name: "Save expense" }));
+
+    expect(await posted(calls)).toMatchObject({
+      allocation: { vehicleId: victoris.id },
+      categoryId: daily.id,
+      subcategoryId: toll.id,
+    });
+    expect(screen.queryByText(/in this link isn't available/)).not.toBeInTheDocument();
+  });
+});
+
 describe("categories", () => {
   it("shows built-in and custom categories, and adds one", async () => {
     const calls = api({

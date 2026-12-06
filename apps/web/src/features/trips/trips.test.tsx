@@ -296,6 +296,26 @@ describe("logging a trip", () => {
   });
 });
 
+describe("logging a trip from a link", () => {
+  it("starts from the vehicle the link names", async () => {
+    const creta = testVehicle({
+      id: "0190d4a2-0000-7000-8000-00000000a002",
+      make: "Hyundai",
+      model: "Creta",
+      odometerKm: 15200,
+    });
+    api({
+      "GET /vehicles": () => okPage([victoris, creta]),
+      "GET /trip-categories": () => okPage(types),
+    });
+    renderApp(`/trips/new?vehicle=${creta.id}`);
+
+    expect(await screen.findByLabelText(/Starting odometer/)).toHaveValue("15,200");
+    expect(screen.getByText("Hyundai Creta · 15,200 km")).toBeInTheDocument();
+    expect(useActiveVehicleStore.getState().activeVehicleId).toBeNull();
+  });
+});
+
 describe("trip details", () => {
   it("shows the figures it can and deletes the trip", async () => {
     const calls = api({

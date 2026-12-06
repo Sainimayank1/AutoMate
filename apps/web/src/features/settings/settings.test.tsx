@@ -386,3 +386,47 @@ describe("settings", () => {
     expect(calls.some((call) => call.url === "/auth/logout-all")).toBe(true);
   });
 });
+
+describe("quick-add links", () => {
+  const quickAddCard = async () => {
+    const heading = await screen.findByRole("heading", { name: "Quick-add links" });
+    return within(heading.closest<HTMLElement>("[data-slot=card]")!);
+  };
+
+  it("builds links for the active or a chosen vehicle, and copies one", async () => {
+    api(base);
+    renderApp("/settings");
+    const user = userEvent.setup();
+    const card = await quickAddCard();
+
+    const fuel = await card.findByLabelText("Log fuel link");
+    expect(fuel).toHaveValue(`${location.origin}/fuel/new`);
+    expect(card.getByLabelText("Log parking link")).toHaveValue(
+      `${location.origin}/expenses/new?category=parking`,
+    );
+
+    await user.click(card.getByRole("combobox", { name: "Vehicle" }));
+    await user.click(await screen.findByRole("option", { name: /^Maruti Suzuki Victoris · HR/ }));
+    expect(fuel).toHaveValue(`${location.origin}/fuel/new?vehicle=${victoris.id}`);
+    expect(card.getByLabelText("Log service link")).toHaveValue(
+      `${location.origin}/maintenance/records/new?vehicle=${victoris.id}`,
+    );
+
+    await user.click(card.getByRole("button", { name: "Copy log toll link" }));
+    expect(await navigator.clipboard.readText()).toBe(
+      `${location.origin}/expenses/new?category=toll&vehicle=${victoris.id}`,
+    );
+    expect(await screen.findByText("Link copied.")).toBeInTheDocument();
+    expect(card.getByText("Set up Siri Shortcuts")).toBeInTheDocument();
+  });
+
+  it("asks for a vehicle first when the garage is empty", async () => {
+    api({ ...base, "GET /vehicles": () => okPage([]) });
+    renderApp("/settings");
+    const card = await quickAddCard();
+
+    expect(await card.findByText("Add a vehicle first")).toBeInTheDocument();
+    expect(card.getByRole("link", { name: "Add vehicle" })).toHaveAttribute("href", "/garage/new");
+    expect(card.queryByText("Set up Siri Shortcuts")).not.toBeInTheDocument();
+  });
+});

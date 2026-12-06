@@ -3,6 +3,7 @@ import { Car } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { LinkNotice } from "@/components/common/link-notice";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
@@ -19,30 +20,28 @@ import {
   useInspection,
   useSchedules,
 } from "@/features/maintenance/hooks/use-maintenance";
-import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useRequestedVehicle } from "@/hooks/use-requested-vehicle";
 import { accountToday } from "@/utils/account-time";
 
 /**
- * `/maintenance/records/new[?schedule=<id> | ?inspection=<id> | ?faultCode=<code>]`: log a
- * service for the active vehicle, completing a schedule, repairing an inspection's issues or a
- * repair for a fault code (Diagnostics' "Log repair": linked, never marked repaired).
+ * `/maintenance/records/new[?vehicle=<id>][&schedule=<id> | &inspection=<id> | &faultCode=<code>]`:
+ * log a service for the active vehicle unless another is named, completing a schedule, repairing
+ * an inspection's issues or a repair for a fault code (Diagnostics' "Log repair": linked, never
+ * marked repaired).
  */
 export function Component() {
-  const { activeVehicle, isPending, isError, data, error, refetch } = useActiveVehicle();
+  const { vehicle, note, isPending, isError, data, error, refetch } = useRequestedVehicle();
   const [params] = useSearchParams();
-  const parts = useComponents(activeVehicle?.id, { pageSize: 100 });
-  const schedules = useSchedules(activeVehicle?.id, { pageSize: 100 });
+  const parts = useComponents(vehicle?.id, { pageSize: 100 });
+  const schedules = useSchedules(vehicle?.id, { pageSize: 100 });
   const inspectionId = params.get("inspection") ?? "";
-  const inspection = useInspection(activeVehicle?.id ?? "", inspectionId);
+  const inspection = useInspection(vehicle?.id ?? "", inspectionId);
   const faultCode = dtcCodeSchema.safeParse(params.get("faultCode")?.toUpperCase()).data;
-  const create = useCreateServiceRecord(activeVehicle?.id ?? "");
+  const create = useCreateServiceRecord(vehicle?.id ?? "");
   // One id per visit: a retried save returns the record it already made.
   const [id] = useState(() => crypto.randomUUID());
 
-  if (
-    isPending ||
-    (activeVehicle && (schedules.isPending || (inspectionId && inspection.isPending)))
-  ) {
+  if (isPending || (vehicle && (schedules.isPending || (inspectionId && inspection.isPending)))) {
     return <LoadingState fullScreen label="Loading…" />;
   }
   if (isError && !data) {
@@ -55,7 +54,7 @@ export function Component() {
       />
     );
   }
-  if (!activeVehicle) {
+  if (!vehicle) {
     return (
       <EmptyState
         className="min-h-svh"
@@ -75,7 +74,7 @@ export function Component() {
   return (
     <RecordForm
       mode="create"
-      vehicle={activeVehicle}
+      vehicle={vehicle}
       schedules={list}
       components={parts.data?.items ?? []}
       completing={completing}
@@ -97,6 +96,7 @@ export function Component() {
               : "/maintenance"
       }
       onSave={(values) => create.mutateAsync({ ...values, id })}
+      notice={note && <LinkNotice>{note}</LinkNotice>}
     />
   );
 }

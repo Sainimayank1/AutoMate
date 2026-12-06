@@ -43,6 +43,7 @@ import {
   EditProfileDialog,
 } from "@/features/settings/components/account-dialogs";
 import { CalendarFeedCard } from "@/features/settings/components/calendar-feed-card";
+import { QuickAddCard } from "@/features/settings/components/quick-add-card";
 import { RegionalCard } from "@/features/settings/components/regional-card";
 import {
   usePreferences,
@@ -136,6 +137,7 @@ export function Component() {
           <CalendarFeedCard />
         </>
       )}
+      <QuickAddCard />
       <SecurityCard onChangePassword={() => setDialog("password")} />
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-4">

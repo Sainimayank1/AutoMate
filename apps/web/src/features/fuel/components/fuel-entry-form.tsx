@@ -1,5 +1,6 @@
 import type { Vehicle } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { ReactNode } from "react";
 import { FormProvider, type Resolver, useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
 
@@ -26,6 +27,8 @@ type FuelEntryFormProps = {
   editingId?: string;
   /** `changed`: only the fields the user changed (what an edit sends, as a PATCH). */
   onSave: (values: FuelFormOutput, changed: Partial<FuelFormOutput>) => Promise<unknown>;
+  /** Shown above the fields: what the link opening the form asked for and couldn't get. */
+  notice?: ReactNode;
 };
 
 const BACK_TO = "/fuel";
@@ -37,6 +40,7 @@ export function FuelEntryForm({
   defaultValues,
   editingId,
   onSave,
+  notice,
 }: FuelEntryFormProps) {
   const navigate = useNavigate();
   const form = useForm<FuelFormValues, unknown, FuelFormOutput>({
@@ -100,6 +104,7 @@ export function FuelEntryForm({
           onSubmit={submit}
           className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-8"
         >
+          {notice}
           <Card>
             <CardContent className="flex flex-col gap-5">
               <FormError message={errors.root?.server?.message} />

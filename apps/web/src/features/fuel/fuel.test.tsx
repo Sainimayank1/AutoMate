@@ -339,6 +339,23 @@ describe("add fuel", () => {
   });
 });
 
+describe("add fuel from a link", () => {
+  it("opens for the active vehicle, with a note, when the link's vehicle isn't available", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      [`GET ${ENTRIES}`]: () => okPage(history),
+    });
+    renderApp("/fuel/new?vehicle=0190d4a2-0000-7000-8000-00000000dead");
+
+    expect(
+      await screen.findByText(
+        "The vehicle in this link isn't available, so this is for Maruti Suzuki Victoris.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Price per L")).toHaveValue("104.32");
+  });
+});
+
 describe("fill-up location", () => {
   it("records the device's position and its address, read-only, and saves both", async () => {
     stubGeolocation({ latitude: 28.45950123, longitude: 77.07260456 });
