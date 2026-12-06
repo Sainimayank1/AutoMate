@@ -73,6 +73,7 @@ export function TripForm({
   storedRoute,
   backTo,
   onSave,
+  notice,
 }: {
   mode: "create" | "edit";
   vehicles: Vehicle[];
@@ -81,6 +82,8 @@ export function TripForm({
   storedRoute?: Trip["route"];
   backTo: string;
   onSave: (values: TripFormOutput) => Promise<Trip>;
+  /** Shown above the fields: what the link opening the form asked for and couldn't get. */
+  notice?: ReactNode;
 }) {
   const navigate = useNavigate();
   const form = useForm<TripFormValues, unknown, TripFormOutput>({
@@ -128,6 +131,7 @@ export function TripForm({
           onSubmit={submit}
           className="mx-auto grid w-full max-w-6xl items-start gap-6 p-4 pb-28 sm:p-6 sm:pb-28 lg:grid-cols-12"
         >
+          {notice}
           <TripFields creating={creating} vehicles={vehicles} storedRoute={storedRoute} />
         </form>
       </FormProvider>

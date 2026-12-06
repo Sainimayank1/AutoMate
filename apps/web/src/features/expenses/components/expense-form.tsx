@@ -66,6 +66,8 @@ type ExpenseFormProps = {
   vehicles: Vehicle[];
   defaultValues: ExpenseFormValues;
   onSave: (values: Omit<CreateExpenseValues, "id">) => Promise<ExpenseDetail>;
+  /** Shown above the fields: what the link opening the form asked for and couldn't get. */
+  notice?: ReactNode;
 };
 
 const isAmount = (value: string) => /^\d+(\.\d{1,2})?$/.test(value);
@@ -75,7 +77,7 @@ const isAmount = (value: string) => /^\d+(\.\d{1,2})?$/.test(value);
  * category extras) and a summary card that is the review step. Deviation from the prompt's
  * receipt step: no file storage in this project, so no attachments.
  */
-export function ExpenseForm({ mode, vehicles, defaultValues, onSave }: ExpenseFormProps) {
+export function ExpenseForm({ mode, vehicles, defaultValues, onSave, notice }: ExpenseFormProps) {
   const navigate = useNavigate();
   const form = useForm<ExpenseFormValues, unknown, ExpenseFormOutput>({
     resolver: zodResolver(expenseFormSchema) as unknown as Resolver<
@@ -137,6 +139,7 @@ export function ExpenseForm({ mode, vehicles, defaultValues, onSave }: ExpenseFo
           onSubmit={submit}
           className="mx-auto grid w-full max-w-6xl gap-6 p-4 sm:p-8 lg:grid-cols-[minmax(0,1fr)_20rem]"
         >
+          {notice}
           <div className="flex min-w-0 flex-col gap-6">
             <FormError message={errors.root?.server?.message} />
             <Section number={1} title="Vehicle">

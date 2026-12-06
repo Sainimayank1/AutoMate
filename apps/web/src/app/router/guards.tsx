@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, ScrollRestoration, useLocation } from "react-router";
 
+import { returnTo } from "@/app/router/return-to";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { refreshSession } from "@/lib/api-client";
 import { useSessionStore } from "@/stores/session-store";
@@ -35,8 +36,8 @@ export function RequireAuth() {
 /** Sign-in and registration. A signed-in user (including one who just signed in) moves on. */
 export function RequireGuest() {
   const isSignedIn = useSessionStore((state) => state.status === "authenticated");
-  const from = (useLocation().state as { from?: { pathname?: string } } | null)?.from?.pathname;
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
 
-  if (isSignedIn) return <Navigate to={from ?? "/dashboard"} replace />;
+  if (isSignedIn) return <Navigate to={returnTo(from)} replace />;
   return <Outlet />;
 }

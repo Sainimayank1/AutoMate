@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
-import { fail, mockApi, ok, okPage, testSession } from "@/test/mock-api";
+import { fail, mockApi, ok, okPage, testSession, testVehicle } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
 
 beforeEach(() => {
@@ -47,6 +47,45 @@ describe("sign in", () => {
       password: PASSWORD,
       rememberMe: false,
     });
+  });
+
+  it("returns to a quick-add link with its vehicle and category", async () => {
+    const creta = testVehicle({ id: "0190d4a2-0000-7000-8000-00000000a002", model: "Creta" });
+    const sub = { parentId: "c1", custom: false, active: true, usage: 0, subcategories: [] };
+    const daily = {
+      ...sub,
+      id: "c1",
+      key: "DAILY_USAGE",
+      name: "Daily usage",
+      icon: "route",
+      costClass: "OPERATING",
+      parentId: null,
+      subcategories: [
+        { ...sub, id: "c2", key: "DAILY_USAGE.PARKING", name: "Parking", icon: "route" },
+      ],
+    };
+    mockApi((config) => {
+      const key = `${(config.method ?? "get").toUpperCase()} ${config.url}`;
+      if (key === "POST /auth/login") return ok(testSession());
+      if (key === "GET /vehicles") return okPage([testVehicle(), creta]);
+      if (key === "GET /expense-categories") return okPage([daily]);
+      if (key === "GET /expenses") return okPage([]);
+      return fail(404, "NOT_FOUND", "Not found");
+    });
+    const link = `/expenses/new?category=parking&vehicle=${creta.id}`;
+    const router = renderApp(link);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Email address"), "arjun.mehta@example.in");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in to AutoMate" }));
+
+    expect(await screen.findByRole("combobox", { name: /Subcategory/ })).toHaveTextContent(
+      "Parking",
+    );
+    const { pathname, search } = router.state.location;
+    expect(`${pathname}${search}`).toBe(link);
+    expect(screen.queryByText(/in this link isn't available/)).not.toBeInTheDocument();
   });
 
   it("shows the API's message for wrong credentials and stays on the page", async () => {

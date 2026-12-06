@@ -86,6 +86,7 @@ export function RecordForm({
   defaultValues,
   backTo,
   onSave,
+  notice,
 }: {
   mode: "create" | "edit";
   vehicle: Vehicle;
@@ -100,6 +101,8 @@ export function RecordForm({
   defaultValues: RecordFormValues;
   backTo: string;
   onSave: (values: RecordFormOutput) => Promise<unknown>;
+  /** Shown above the fields: what the link opening the form asked for and couldn't get. */
+  notice?: ReactNode;
 }) {
   const navigate = useNavigate();
   const form = useForm<RecordFormValues, unknown, RecordFormOutput>({
@@ -144,6 +147,7 @@ export function RecordForm({
           onSubmit={submit}
           className="mx-auto grid w-full max-w-6xl items-start gap-6 p-4 pb-28 sm:p-6 sm:pb-28 lg:grid-cols-12"
         >
+          {notice}
           {completing && (
             <div className="flex items-center gap-2.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2.5 text-sm lg:col-span-12">
               <CalendarCheck className="size-4 text-muted-foreground" aria-hidden />
