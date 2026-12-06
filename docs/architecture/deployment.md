@@ -33,7 +33,7 @@ Free tiers first ([TECH_STACK.md §9](../TECH_STACK.md#9-infrastructure--keep-it
 
 - **Cookies across sites.** The web app and the API are on different sites, so the refresh cookie is `SameSite=None; Secure` (`REFRESH_COOKIE_SAMESITE=none` in `render.yaml`); the access token stays in memory. CORS allows only `FRONTEND_URL`, with credentials. Safari and the other iPhone browsers block third-party cookies, so there the session doesn't survive a reload. Two fixes: serve both from one site with a custom domain (`app.example.in` + `api.example.in`, with `REFRESH_COOKIE_SAMESITE=lax`), or, without a domain, turn on the API proxy (§2a).
 - **Migrations and the seed** run on every API start (`prisma migrate deploy`, then `prisma db seed` for the system expense categories that linked expenses need; both are idempotent) because the free plan has no pre-deploy step. Prisma's migration lock is off (`PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK`): through Neon's pooled connection it can stay held and time out the next deploy (P1002), and only one instance migrates at a time. A migration that fails stops the start, and Render keeps the previous deploy serving.
-- **Cold starts.** Free Render services sleep after inactivity; the first request after that takes up to a minute. The web app's requests simply wait.
+- **Cold starts.** Free Render services sleep after 15 minutes without requests; the first request after that takes up to a minute. The web app's requests simply wait, or turn on the keep-awake ping (§2b).
 - **Files** never pass through the API: it signs short-lived R2 links (upload and download) and checks each upload's size and magic bytes on confirm. Production refuses local storage (env validation) unless `STORAGE_LOCAL_PERSISTENT=true` declares `STORAGE_LOCAL_DIR` a persistent, backed-up volume (a self-hosted server; Render's disk is not one). Without either, uploads answer 503 while the rest works.
 - **Place search and fill-up addresses** go through `GEOCODER_URL`, by default OpenStreetMap's public Nominatim server, which needs no key but allows about one request a second and refuses busy callers. On Render that limit is shared with every other app behind the same outgoing address, so searches fail now and then (the planner says "Couldn't search places right now"; the API logs `Place search failed with HTTP 429` / `403` / `TimeoutError`). For production, set `GEOCODER_URL` and `GEOCODER_API_KEY` in Render to a keyed Nominatim-compatible provider, e.g. LocationIQ (`https://us1.locationiq.com/v1/reverse`; place search uses its `/search` beside it).
 - **Secrets** live in Render (API) and, for scheduled jobs, in GitHub Actions secrets. `.env` files are local only and git-ignored.
@@ -47,6 +47,19 @@ Free tiers first ([TECH_STACK.md §9](../TECH_STACK.md#9-infrastructure--keep-it
 3. Change Pages' `VITE_API_BASE_URL` to `/api/v1` and redeploy. Everyone signs in once more; after that the session survives reloads in Safari.
 
 Leave `FRONTEND_URL`, `REFRESH_COOKIE_SAMESITE` and the R2 CORS policy as they are. Proxied requests count towards the Cloudflare Workers free plan (100,000 a day). Links that leave the app (the calendar feed, email unsubscribe) keep working on either address.
+
+## 2b. Keeping the API awake (optional)
+
+`.github/workflows/keep-awake.yml` calls `GET /api/v1/health/live` every 5 minutes so the free Render service never reaches 15 idle minutes. It is off until you turn it on, so other deployments are unchanged.
+
+1. Add the Actions secret `APP_API_URL` (`https://automate-api.onrender.com`, no path; push notifications use the same one, §5).
+2. Add the Actions variable `KEEP_API_AWAKE` = `true` (Settings → Secrets and variables → Actions → Variables). Run the workflow once by hand (Actions → Keep the API awake → Run workflow) to check it.
+
+What it costs and where it falls short:
+
+- **Render hours:** an always-on service uses about 744 of the workspace's 750 free hours a month. A second free service in the same workspace runs both out, and Render then suspends them until the month ends.
+- **Neon** still sleeps: `/health/live` doesn't query the database (`/health` does), and idle connections don't keep Neon awake. The first database request after a quiet spell takes a second or so.
+- **GitHub** delays scheduled runs at busy times and sometimes skips one, so the API can still fall asleep now and then. Actions minutes are free for public repositories only; in a private one this uses about 8,600 minutes a month, so use a free uptime monitor (UptimeRobot, cron-job.org) on the same URL instead. GitHub turns scheduled workflows off after 60 days without activity in the repository; turn it back on in the Actions tab.
 
 ## 3. Continuous integration
 

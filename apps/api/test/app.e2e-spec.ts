@@ -80,6 +80,11 @@ describe("API (e2e)", () => {
     });
   });
 
+  it("GET /api/v1/health/live answers without checking dependencies", async () => {
+    const res = await http().get("/api/v1/health/live").expect(200);
+    expect(res.body).toMatchObject({ success: true, data: { status: "ok" } });
+  });
+
   it("unknown routes return the error envelope with the correlation id", async () => {
     const res = await http()
       .get("/api/v1/does-not-exist")

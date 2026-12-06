@@ -48,8 +48,8 @@ export function loggerConfig(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Params {
           return req;
         },
       },
-      // Platform health probes hit this every few seconds; failures are still logged by Terminus.
-      autoLogging: { ignore: (req) => req.url?.endsWith("/health") ?? false },
+      // Health probes and keep-awake pings hit these often; failures are still logged by Terminus.
+      autoLogging: { ignore: (req) => /\/health(\/live)?$/.test(req.url ?? "") },
     },
   };
 }
