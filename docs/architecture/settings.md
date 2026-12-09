@@ -57,7 +57,7 @@ Examples: `/fuel/new?vehicle=0190d4a2-…`, `/expenses/new?category=parking&vehi
 
 **On an iPhone** (the card shows the same steps): in the Shortcuts app make a shortcut with the **Open URLs** action and a copied link, and name it ("Log fuel"); Siri runs it by name, and the shortcut's menu adds it to the Home Screen. Back Tap and the Action button can run shortcuts on iPhones that have them.
 
-**Limits:** these are web links, not an iPhone app action (no App Intent). iOS opens them in the default browser, not in the Home Screen web app, and the two keep separate sign-ins, so the first use may ask to sign in there. With the web app and API on different sites, Safari keeps that session only behind the API proxy ([deployment.md §2a](deployment.md#2a-safari-and-the-api-proxy-optional)). A `webapp://` link reported on forums opens the installed app but drops the path, so it isn't used.
+**Limits:** these are web links, not an iPhone app action (no App Intent). iOS opens them in the default browser, not in the Home Screen web app, and the two keep separate sign-ins, so the first use may ask to sign in there. With the web app and API on different sites, Safari keeps that session only when both share a site (a custom domain, or a same-site proxy in front of the API). A `webapp://` link reported on forums opens the installed app but drops the path, so it isn't used.
 
 Tested in `settings.test.tsx`, the fuel, expense, trip and maintenance tests, `link-category.test.ts`, `auth-pages.test.tsx` and `e2e/quick-add.spec.ts`.
 

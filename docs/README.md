@@ -9,7 +9,7 @@ Start with the [project README](../README.md). This folder holds everything deep
 - [Troubleshooting](development/troubleshooting.md): common problems and fixes.
 - [Self-hosting with Docker](deployment/self-hosting.md): one server, automatic HTTPS, updates and rollback.
 - [Backup and restore](deployment/backup-and-restore.md): the backup script, restoring, checking a backup.
-- [Managed hosting](architecture/deployment.md): Cloudflare Pages, Render, Neon and R2.
+- Managed hosting: the maintainers' Cloudflare Pages, Render, Neon and R2 setup is kept on the `production` branch.
 
 ## Contributing
 

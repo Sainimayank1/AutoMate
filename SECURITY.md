@@ -52,4 +52,4 @@ Out of scope:
 If you self-host AutoMate, keep secrets out of the repository, generate strong values for
 `JWT_ACCESS_SECRET` and `DISPATCH_SECRET`, serve it over HTTPS, never expose PostgreSQL to the
 internet, and keep regular backups. See `docs/architecture/security.md` and
-`docs/architecture/deployment.md`.
+`docs/deployment/self-hosting.md`.

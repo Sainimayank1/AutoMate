@@ -74,5 +74,16 @@ apps/api/
 
 ## Deploying
 
-See [docs/architecture/deployment.md](../../docs/architecture/deployment.md). Production applies
-migrations with `prisma:deploy` before starting.
+On one server, use the Docker stack
+([docs/deployment/self-hosting.md](../../docs/deployment/self-hosting.md)). On any other Node.js 24
+host, with PostgreSQL:
+
+- build, from the repository root:
+  `corepack enable && NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @automate/api build`
+  (dev dependencies too: the Prisma CLI and tsx run the migrations and the seed)
+- start, from `apps/api`: `npx prisma migrate deploy && npx prisma db seed && node dist/main.js`
+  (the seed adds the reference data, the system expense categories, and is safe to repeat)
+- health check: `GET /api/v1/health`
+
+Settings come from environment variables
+([docs/development/environment-variables.md](../../docs/development/environment-variables.md)).

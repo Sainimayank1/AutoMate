@@ -195,7 +195,7 @@ To try real delivery locally, set the Resend variables below in `apps/api/.env`.
    `v=DMARC1; p=none;`) is recommended. Wait until Resend shows the domain as verified.
 4. **Create an API key** (API Keys) with **Sending access**, limited to that domain. Copy it once;
    it isn't shown again.
-5. **Set the API's environment** (Render → Environment; the keys are in `render.yaml`):
+5. **Set the API's environment** (your host's settings, e.g. Render → Environment):
    `EMAIL_PROVIDER=resend`, `RESEND_API_KEY=<key>`, `EMAIL_FROM_ADDRESS=no-reply@mail.example.in`,
    and optionally `EMAIL_FROM_NAME` (default AutoMate), `EMAIL_REPLY_TO` (a monitored inbox: the
    "email changed" notice tells people to reply) and `APP_WEB_URL` (defaults to the first

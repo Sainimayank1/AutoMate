@@ -68,7 +68,7 @@ Create a ruleset for the default branch `main`:
   commit SHA.
 - Require approval for workflows from first-time contributors' forks.
 - Optional secrets for scheduled push notifications: `APP_API_URL` and `DISPATCH_SECRET`
-  (see [deployment](architecture/deployment.md#4-push-notifications-optional)).
+  (see [environment variables](development/environment-variables.md)).
 
 ### Security (Settings → Security / Code security)
 
