@@ -130,6 +130,8 @@ The Garage manages all vehicles owned or tracked by the user.
 
 Manage fuel refills, consumption, mileage, and fuel-related analytics.
 
+> **Fuel station history** is built in phases (map of fill-ups first): plan, rules and API in [docs/architecture/fuel-stations.md](architecture/fuel-stations.md).
+
 ### Fuel record
 
 - Vehicle
