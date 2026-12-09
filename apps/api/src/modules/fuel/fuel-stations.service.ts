@@ -468,24 +468,23 @@ export function rankStations(
     stationId,
     stats: stationStats(rows),
   }));
-  const quantity = ({ stats }: (typeof stations)[number]) =>
+  type Ranked = (typeof stations)[number];
+  const amount = ({ stats }: Ranked) => new Prisma.Decimal(stats.totalAmount);
+  const fuel = ({ stats }: Ranked) =>
     new Prisma.Decimal(stats.quantities.find((row) => row.unit === unit)?.total ?? 0);
-  const spend = ({ stats }: (typeof stations)[number]) => new Prisma.Decimal(stats.totalAmount);
-  const by = {
-    visits: (a, b) => b.stats.visits - a.stats.visits,
-    spend: (a, b) => spend(b).comparedTo(spend(a)),
-    quantity: (a, b) => quantity(b).comparedTo(quantity(a)),
-    recent: (a, b) => b.stats.lastVisit!.localeCompare(a.stats.lastVisit!),
-  } satisfies Record<
-    string,
-    (a: (typeof stations)[number], b: (typeof stations)[number]) => number
-  >;
+  const visits = (a: Ranked, b: Ranked) => b.stats.visits - a.stats.visits;
+  const spend = (a: Ranked, b: Ranked) => amount(b).comparedTo(amount(a));
+  const quantity = (a: Ranked, b: Ranked) => fuel(b).comparedTo(fuel(a));
+  const recent = (a: Ranked, b: Ranked) => b.stats.lastVisit!.localeCompare(a.stats.lastVisit!);
+  // A plain choice, not a lookup by the client's `sort` (CodeQL: unvalidated dynamic method call).
+  const first =
+    sort === "spend" ? spend : sort === "quantity" ? quantity : sort === "recent" ? recent : visits;
   return stations.sort(
     (a, b) =>
-      by[sort](a, b) ||
-      by.visits(a, b) ||
-      by.spend(a, b) ||
-      by.recent(a, b) ||
+      first(a, b) ||
+      visits(a, b) ||
+      spend(a, b) ||
+      recent(a, b) ||
       a.stationId.localeCompare(b.stationId),
   );
 }
