@@ -40,7 +40,7 @@ export class HealthController {
     return this.health.check();
   }
 
-  /** For keep-awake pings (workflows/keep-awake.yml): a database query would keep Neon awake. */
+  /** For uptime-monitor pings (deployment.md §2b): a database query would keep Neon awake. */
   @Get("live")
   @Public()
   @SkipThrottle()
