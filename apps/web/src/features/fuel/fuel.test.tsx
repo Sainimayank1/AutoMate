@@ -1,9 +1,11 @@
-import type {
-  FuelEntry,
-  FuelLocation,
-  FuelSummary,
-  StationRanking,
-  StationsSummary,
+import {
+  DEFAULT_REGIONAL,
+  type FuelEntry,
+  type FuelLocation,
+  type FuelSummary,
+  type StationRanking,
+  type StationsSummary,
+  type UserPreferences,
 } from "@automate/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -103,11 +105,38 @@ type Routes = Record<
   (config: InternalAxiosRequestConfig) => MockReply | Promise<MockReply>
 >;
 
-/** Answers by "METHOD url"; everything else is a 404. */
+const preferences = (fuelLocation = true): UserPreferences => ({
+  theme: "DARK",
+  defaultVehicleId: null,
+  fuelLocation,
+  notifications: {
+    enabled: true,
+    documents: true,
+    maintenance: true,
+    payments: true,
+    trips: true,
+    fuel: true,
+    monthlySummary: false,
+    email: false,
+  },
+  quietHours: null,
+  reminderTiming: {
+    documentDays: [30, 7, 1],
+    serviceLeadDays: 30,
+    serviceLeadKm: 1000,
+    paymentDays: 3,
+  },
+  regional: DEFAULT_REGIONAL,
+  calendarFeed: { enabled: false, createdAt: null, lastAccessedAt: null },
+  emailLastSentAt: null,
+});
+
+/** Answers by "METHOD url" (default preferences included); everything else is a 404. */
 function api(routes: Routes) {
   return mockApi((config) => {
     const key = `${(config.method ?? "get").toUpperCase()} ${config.url}`;
-    return routes[key]?.(config) ?? fail(404, "NOT_FOUND", "Not found");
+    const route = routes[key] ?? (key === "GET /users/me/preferences" && (() => ok(preferences())));
+    return route ? route(config) : fail(404, "NOT_FOUND", "Not found");
   });
 }
 const bodyOf = (config: InternalAxiosRequestConfig | undefined) =>
@@ -427,6 +456,49 @@ describe("fill-up location", () => {
     });
   });
 
+  it("asks for the position only when tapped while automatic location is off", async () => {
+    let asked = 0;
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition: (
+          success: (position: {
+            coords: { latitude: number; longitude: number; accuracy: number };
+            timestamp: number;
+          }) => void,
+        ) => {
+          asked++;
+          success({
+            coords: { latitude: 28.4595, longitude: 77.0726, accuracy: 10 },
+            timestamp: Date.now(),
+          });
+        },
+      },
+    });
+    api({
+      "GET /users/me/preferences": () => ok(preferences(false)),
+      "GET /vehicles": () => okPage([victoris]),
+      [`GET ${ENTRIES}`]: () => okPage([]),
+      "POST /geocode/reverse": () => ok({ address: "Sector 29, Gurugram, Haryana" }),
+    });
+    renderApp("/fuel/new");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(
+        "Automatic location is off in Settings. Tap to record it for this fill-up.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Location/)).toHaveValue("Not recorded");
+    expect(asked).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: "Record location" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Location/)).toHaveValue("Sector 29, Gurugram, Haryana"),
+    );
+    expect(asked).toBe(1);
+  });
+
   it("keeps a location removed while its address was still loading", async () => {
     stubGeolocation({ latitude: 28.4595, longitude: 77.0726 });
     let answer: (reply: MockReply) => void = () => {};
@@ -439,7 +511,9 @@ describe("fill-up location", () => {
     const router = renderApp("/fuel/new");
     const user = userEvent.setup();
 
-    expect(await screen.findByLabelText(/Location/)).toHaveValue("Looking up the address…");
+    // Once the preferences say automatic location is on.
+    const location = await screen.findByLabelText(/Location/);
+    await waitFor(() => expect(location).toHaveValue("Looking up the address…"));
     await user.click(screen.getByRole("button", { name: "Remove location" }));
     answer(ok({ address: "Sector 29, Gurugram, Haryana" }));
     await waitFor(() => expect(screen.getByLabelText(/Location/)).toHaveValue("Not recorded"));
@@ -465,9 +539,8 @@ describe("fill-up location", () => {
     const router = renderApp("/fuel/new");
     const user = userEvent.setup();
 
-    expect(await screen.findByLabelText(/Location/)).toHaveValue(
-      "Location access is blocked for this site",
-    );
+    const location = await screen.findByLabelText(/Location/);
+    await waitFor(() => expect(location).toHaveValue("Location access is blocked for this site"));
 
     // Allowed on retry; no address found, so the coordinates show.
     stubGeolocation({ latitude: 28.4595, longitude: 77.0726 });
@@ -572,12 +645,32 @@ describe("fuel stations map", () => {
     expect(screen.getByRole("tab", { name: "Stations" })).toHaveAttribute("aria-selected", "true");
     expect(located(calls)).toEqual({ vehicleId: victoris.id, page: 1, pageSize: 100 });
     // How much of the history the station figures see; no ranking without a station.
-    expect(
-      await screen.findByText(
-        "0 of 3 fill-ups are linked to a station. 1 more has a location: select it on the map to identify the station. 2 have no location and stay out of the station figures.",
-      ),
-    ).toBeInTheDocument();
+    const quality = (await screen.findByText(/0 of 3 fill-ups are linked to a station\./)).closest(
+      "p",
+    )!;
+    expect(quality).toHaveTextContent(
+      "0 of 3 fill-ups are linked to a station. 1 more has a location: identify its station. 2 have no location and stay out of the station figures.",
+    );
     expect(screen.queryByText("Your stations")).not.toBeInTheDocument();
+
+    // Past fill-ups: the map narrows to those without a station, until "Show all".
+    const user = userEvent.setup();
+    await user.click(within(quality).getByRole("button", { name: "identify its station" }));
+    expect(await screen.findByText(/Showing fill-ups without a station/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(located(calls)).toEqual({
+        vehicleId: victoris.id,
+        unidentified: true,
+        page: 1,
+        pageSize: 100,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    // Every fill-up again (from the cache).
+    await waitFor(() =>
+      expect(screen.queryByText(/Showing fill-ups without a station/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("fuel-map")).toHaveTextContent("IndianOil XP95, Fill-up");
 
     await router.navigate("/fuel/stations?vehicle=all");
     await waitFor(() => expect(located(calls)).toEqual({ page: 1, pageSize: 100 }));

@@ -81,13 +81,14 @@ export class FuelService {
    */
   async locations(
     userId: string,
-    { page, pageSize, ...filters }: FuelLocationQuery,
+    { page, pageSize, unidentified, ...filters }: FuelLocationQuery,
   ): Promise<Paginated<FuelLocation>> {
     if (filters.vehicleId) await this.vehicles.findOwned(userId, filters.vehicleId);
     const { timeZone } = await this.regional.of(userId);
     const where: Prisma.FuelEntryWhereInput = {
       ...fuelEntryWhere(userId, filters, timeZone),
       latitude: { not: null },
+      ...(unidentified && { stationId: null }),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.fuelEntry.findMany({

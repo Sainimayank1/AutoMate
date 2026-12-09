@@ -14,7 +14,6 @@ import {
   Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { Throttle } from "@nestjs/throttler";
 
 import {
   ApiEnvelopeResponse,
@@ -38,9 +37,7 @@ import {
 } from "./fuel.constants";
 import { FuelService } from "./fuel.service";
 import { FuelStationsService } from "./fuel-stations.service";
-
-/** Per IP: a search may reach the station provider, whose public instances are shared. */
-const STATION_SEARCH_RATE_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+import { SearchesStations } from "./station-search.throttler";
 
 @ApiTags("fuel")
 @ApiBearerAuth()
@@ -116,7 +113,7 @@ export class FuelController {
   /** POST: it may call the provider (rate-limited), and the fill-up's position stays server-side. */
   @Post("fuel-entries/:id/station-candidates")
   @HttpCode(HttpStatus.OK)
-  @Throttle(STATION_SEARCH_RATE_LIMIT)
+  @SearchesStations()
   @ApiOperation({
     summary:
       "Stations that may be where a fill-up was bought: yours nearby, plus OpenStreetMap's if asked",

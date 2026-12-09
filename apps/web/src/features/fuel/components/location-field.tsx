@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { useAddressAt, useCurrentLocation } from "@/features/fuel/hooks/use-current-location";
+import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { formatNumber } from "@/utils/format";
 
 import { fromLocalDateTime, type FuelFormValues } from "./fuel-form-model";
@@ -21,7 +22,8 @@ const coordinates = (latitude: number, longitude: number) =>
 
 /**
  * Where the fill-up happened. Read-only: adding takes the device's position when the form opens
- * and looks up its address; the user can only refresh it or leave it out. Editing keeps what was
+ * (unless "Record fill-up locations" is off in Settings: then only when the user taps) and looks
+ * up its address; the user can only refresh it or leave it out. Editing keeps what was
  * recorded (or lets it be removed). Saved as latitude/longitude plus the address, for a future map.
  */
 export function LocationField({ capture }: { capture: boolean }) {
@@ -34,10 +36,12 @@ export function LocationField({ capture }: { capture: boolean }) {
   const { state, locate } = useCurrentLocation();
   const found = state.status === "found" ? state : null;
   const lookup = useAddressAt(found);
+  // Unknown until the preferences load: nothing is asked before then.
+  const automatic = usePreferences().data?.fuelLocation;
 
   useEffect(() => {
-    if (capture) locate();
-  }, [capture, locate]);
+    if (capture && automatic) locate();
+  }, [capture, automatic, locate]);
 
   // Each fix fills the coordinates once. Not marked dirty: an automatic value alone isn't an
   // unsaved change. After "Remove", nothing comes back until the next refresh.
@@ -100,7 +104,11 @@ export function LocationField({ capture }: { capture: boolean }) {
         />
         <InputGroupAddon align="inline-end">
           {capture && state.status !== "locating" && (
-            <InputGroupButton size="icon-xs" aria-label="Refresh location" onClick={locate}>
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={state.status === "idle" ? "Record location" : "Refresh location"}
+              onClick={locate}
+            >
               <RotateCw />
             </InputGroupButton>
           )}
@@ -114,9 +122,11 @@ export function LocationField({ capture }: { capture: boolean }) {
       <FieldDescription id={`${id}-hint`}>
         {state.status === "denied"
           ? "Allow location for this site in your browser, then refresh. The fill-up saves without it."
-          : late
-            ? "Recorded at a different time from this fill-up, so it may not be where you filled up. Remove it if it isn't."
-            : "Recorded from your device so you can see where you filled up. Address data © OpenStreetMap contributors."}
+          : capture && automatic === false && state.status === "idle"
+            ? "Automatic location is off in Settings. Tap to record it for this fill-up."
+            : late
+              ? "Recorded at a different time from this fill-up, so it may not be where you filled up. Remove it if it isn't."
+              : "Recorded from your device so you can see where you filled up. Address data © OpenStreetMap contributors."}
       </FieldDescription>
     </Field>
   );

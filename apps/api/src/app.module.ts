@@ -25,6 +25,7 @@ import { DiagnosticsModule } from "./modules/diagnostics/diagnostics.module";
 import { DocumentsModule } from "./modules/documents/documents.module";
 import { ExpensesModule } from "./modules/expenses/expenses.module";
 import { FuelModule } from "./modules/fuel/fuel.module";
+import { STATION_SEARCH_THROTTLER } from "./modules/fuel/station-search.throttler";
 import { GeocodingModule } from "./modules/geocoding/geocoding.module";
 import { MaintenanceModule } from "./modules/maintenance/maintenance.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
@@ -49,7 +50,7 @@ import { StorageModule } from "./storage/storage.module";
         }),
     }),
     // shortcut: in-memory rate-limit counters are per instance; move to Redis storage when running >1 instance.
-    ThrottlerModule.forRoot([DEFAULT_RATE_LIMIT, ROUTING_THROTTLER]),
+    ThrottlerModule.forRoot([DEFAULT_RATE_LIMIT, ROUTING_THROTTLER, STATION_SEARCH_THROTTLER]),
     DatabaseModule,
     RegionalModule,
     AuthModule,

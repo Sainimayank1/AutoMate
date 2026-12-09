@@ -326,6 +326,20 @@ function PreferencesCard() {
             </Select>
           </div>
         </div>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">Record fill-up locations</p>
+            <p className="text-xs text-muted-foreground">
+              The fuel form records where you are when it opens, for the Stations map. Off, it
+              records a location only when you tap to.
+            </p>
+          </div>
+          <Switch
+            checked={preferences.fuelLocation}
+            onCheckedChange={(on) => update.mutate({ fuelLocation: on })}
+            aria-label="Record fill-up locations"
+          />
+        </div>
       </CardContent>
     </Card>
   );

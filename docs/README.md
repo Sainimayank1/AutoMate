@@ -4,6 +4,7 @@ Start with the [project README](../README.md). This folder holds everything deep
 
 ## Using and running AutoMate
 
+- [Fuel stations guide](guides/fuel-stations.md): the fill-up map, identifying stations, station pages and location privacy.
 - [Environment variables](development/environment-variables.md): every setting the API and web app read.
 - [Database](development/database.md): migrations, seeding (including the demo data), resets and backups.
 - [Troubleshooting](development/troubleshooting.md): common problems and fixes.

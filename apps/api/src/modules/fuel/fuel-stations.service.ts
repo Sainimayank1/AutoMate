@@ -228,12 +228,9 @@ export class FuelStationsService {
     if (!fill.latitude || !fill.longitude) throw new ConflictException(NO_LOCATION);
     const at = point({ latitude: fill.latitude, longitude: fill.longitude });
 
-    // Only stations still linked to a fill-up: one every fill-up was corrected away from isn't
-    // suggested (a search still finds it, and choosing it reuses the row).
-    // shortcut: measures every such station; filter by a bounding box in SQL if users keep hundreds.
-    const saved = await this.prisma.fuelStation.findMany({
-      where: { userId, fillUps: { some: {} } },
-    });
+    // Every station has a fill-up (the database drops one with its last link).
+    // shortcut: measures every station; filter by a bounding box in SQL if users keep hundreds.
+    const saved = await this.prisma.fuelStation.findMany({ where: { userId } });
     const fromSaved = (row: FuelStationRow): StationCandidate => ({
       ...toCandidateBase(row),
       stationId: row.id,

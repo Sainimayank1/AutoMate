@@ -1,7 +1,7 @@
 import { STATION_SORTS, type StationSort } from "@automate/shared";
 import { Car, MapPin } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { PageContainer } from "@/components/common/page-container";
 import { Pager } from "@/components/common/pager";
@@ -56,7 +56,12 @@ export function Component() {
   const garage = useActiveVehicle();
   const vehicles = [...(useVehicles().data ?? []), ...(useVehicles({ archived: true }).data ?? [])];
   const filters = useFuelFilters(garage.activeVehicle?.id);
-  const points = useFuelLocations(filters.query, !garage.isPending);
+  // Identifying past fill-ups: the map shows only those without a station.
+  const unidentified = useSearchParams()[0].get("station") === "none";
+  const points = useFuelLocations(
+    { ...filters.query, ...(unidentified && { unidentified }) },
+    !garage.isPending,
+  );
   const summary = useStationsSummary(filters.query, !garage.isPending);
 
   const page = (actions: ReactNode, body: ReactNode) => (
@@ -145,13 +150,40 @@ export function Component() {
               {/* Data quality: how much of the fuel history the station figures see. */}
               {formatNumber(summary.data.visits)} of {plural(summary.data.fillUps.total, "fill-up")}{" "}
               {summary.data.visits === 1 ? "is" : "are"} linked to a station.
-              {summary.data.fillUps.locatedUnlinked > 0 &&
-                ` ${plural(summary.data.fillUps.locatedUnlinked, "more has", "more have")} a location: select ${summary.data.fillUps.locatedUnlinked === 1 ? "it" : "one"} on the map to identify the station.`}
+              {summary.data.fillUps.locatedUnlinked > 0 && (
+                <>
+                  {" "}
+                  {plural(summary.data.fillUps.locatedUnlinked, "more has", "more have")} a
+                  location:{" "}
+                  <Button
+                    variant="link"
+                    className="h-auto p-0 text-sm"
+                    onClick={() => filters.set({ station: "none" })}
+                  >
+                    {summary.data.fillUps.locatedUnlinked === 1
+                      ? "identify its station"
+                      : "identify their stations"}
+                  </Button>
+                  .
+                </>
+              )}
               {summary.data.fillUps.unlocated > 0 &&
                 ` ${plural(summary.data.fillUps.unlocated, "has", "have")} no location and ${summary.data.fillUps.unlocated === 1 ? "stays" : "stay"} out of the station figures.`}
             </p>
           )}
         </section>
+      )}
+
+      {unidentified && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+          <p>
+            Showing fill-ups without a station. Select one and choose &ldquo;Identify
+            station&rdquo;; your stations nearby come first.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => filters.set({ station: null })}>
+            Show all
+          </Button>
+        </div>
       )}
 
       {points.isError ? (
@@ -163,7 +195,18 @@ export function Component() {
       ) : !points.data ? (
         <Skeleton className={`${MAP_HEIGHT} rounded-xl`} aria-label="Loading map" />
       ) : points.data.length === 0 ? (
-        filters.filtered ? (
+        unidentified ? (
+          <EmptyState
+            className="rounded-xl border border-dashed"
+            icon={MapPin}
+            title="Every fill-up with a location has a station"
+            action={
+              <Button variant="outline" onClick={() => filters.set({ station: null })}>
+                Show all
+              </Button>
+            }
+          />
+        ) : filters.filtered ? (
           <EmptyState
             className="rounded-xl border border-dashed"
             icon={MapPin}

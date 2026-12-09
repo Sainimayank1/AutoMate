@@ -104,6 +104,8 @@ model UserPreference {
   timeZone               String          @default("Asia/Kolkata") @map("time_zone") @db.VarChar(64)
   /// Dashboard action-centre items the user dismissed ("<vehicleId>:<itemId>"); information only.
   dashboardDismissed     String[]        @default([]) @map("dashboard_dismissed")
+  /// Whether the fuel form records the device's position when it opens; off, only when asked.
+  fuelLocation           Boolean         @default(true) @map("fuel_location")
   /// The private calendar feed (.ics): SHA-256 of its link's token, never the token. Null: off.
   calendarFeedTokenHash  String?         @unique @map("calendar_feed_token_hash")
   calendarFeedCreatedAt  DateTime?       @map("calendar_feed_created_at") @db.Timestamptz(3)

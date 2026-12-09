@@ -204,7 +204,11 @@ export type FuelFilters = z.output<typeof fuelFiltersSchema>;
  * `GET /fuel-stations/:id/fill-ups`: newest first, filtered, a page at a time.
  */
 export const fuelLocationQuerySchema = paginationQuerySchema
-  .extend(fuelFilters)
+  .extend({
+    ...fuelFilters,
+    /** The map only: just the fill-ups without a station, to identify past ones. */
+    unidentified: z.stringbool().optional(),
+  })
   .superRefine(datesInOrder);
 export type FuelLocationQuery = z.output<typeof fuelLocationQuerySchema>;
 

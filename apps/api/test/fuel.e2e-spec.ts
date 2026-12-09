@@ -430,10 +430,12 @@ describe("Fuel (e2e)", () => {
       .expect(409);
     await as(arjun).put(station(unlocated.id), { name: "HP Sohna Road" }).expect(409);
 
-    // Another user can't search around Arjun's fill-ups or link his stations.
+    // Another user can't search around Arjun's fill-ups, change their station or link his stations.
     await as(priya)
       .post(`${entries(car.id)}/${first.id}/station-candidates`, {})
       .expect(404);
+    await as(priya).put(station(first.id), { name: "Mine" }).expect(404);
+    await as(priya).delete(station(first.id)).expect(404);
     const hers = await vehicle(priya);
     const herFill = dataOf<FuelEntry>(
       await as(priya).post(entries(hers.id), placed(10, 28.4225)).expect(201),
@@ -472,7 +474,7 @@ describe("Fuel (e2e)", () => {
       totalAmount: "3000",
     });
     const pump = dataOf<FuelEntry>(
-      await link(car.id, first.id, { name: "HP Sohna Road" }),
+      await link(car.id, first.id, { name: "HP Sector 56" }),
     ).stationId!;
     const second = await fill(car.id, 12, {
       quantity: "20.5",
@@ -494,7 +496,7 @@ describe("Fuel (e2e)", () => {
       id: pump,
       source: "USER",
       sourceId: null,
-      name: "HP Sohna Road",
+      name: "HP Sector 56",
       address: null,
       latitude: 28.4225,
       longitude: 77.0726,
@@ -596,7 +598,7 @@ describe("Fuel (e2e)", () => {
     expect(ranked).toEqual([
       expect.objectContaining({
         id: pump,
-        name: "HP Sohna Road",
+        name: "HP Sector 56",
         share: 59.9,
         stats: expect.objectContaining({ visits: 2, totalAmount: "5050.00" }) as object,
       }),
@@ -617,18 +619,18 @@ describe("Fuel (e2e)", () => {
 
     // A rename reaches every linked fill-up and its expense.
     const renamed = dataOf<FuelStationDetails>(
-      await as(arjun).patch(`${STATIONS}/${pump}`, { name: "HP COCO Sohna Road" }).expect(200),
+      await as(arjun).patch(`${STATIONS}/${pump}`, { name: "HP COCO Sector 56" }).expect(200),
     );
-    expect(renamed).toMatchObject({ name: "HP COCO Sohna Road", stats: { visits: 3 } });
+    expect(renamed).toMatchObject({ name: "HP COCO Sector 56", stats: { visits: 3 } });
     expect(
       dataOf<FuelEntry>(await as(arjun).get(`${entries(bike.id)}/${third.id}`)).stationName,
-    ).toBe("HP COCO Sohna Road");
+    ).toBe("HP COCO Sector 56");
     const expenses = dataOf<Expense[]>(
       await as(arjun).get(`/api/v1/expenses?vehicleId=${car.id}&source=FUEL`).expect(200),
     );
     expect(
-      expenses.filter((expense) => expense.vendor === "HP COCO Sohna Road").map((e) => e.title),
-    ).toEqual(["HP COCO Sohna Road", "HP COCO Sohna Road"]);
+      expenses.filter((expense) => expense.vendor === "HP COCO Sector 56").map((e) => e.title),
+    ).toEqual(["HP COCO Sector 56", "HP COCO Sector 56"]);
     await as(arjun).patch(`${STATIONS}/${pump}`, { name: " " }).expect(400);
 
     // A station every fill-up was corrected away from is no longer suggested.
@@ -641,8 +643,13 @@ describe("Fuel (e2e)", () => {
         .post(`${entries(car.id)}/${second.id}/station-candidates`, {})
         .expect(200),
     );
-    expect(offered.candidates.map((candidate) => candidate.stationId)).toEqual([pump]);
+    // (Earlier tests' stations nearby are offered too.)
+    const offeredIds = offered.candidates.map((candidate) => candidate.stationId);
+    expect(offeredIds).toContain(pump);
     expect(stray.stationId).not.toBe(pump);
+    expect(offeredIds).not.toContain(stray.stationId);
+    // It is gone, not just hidden: a place the user no longer has a fill-up for.
+    await as(arjun).get(`${STATIONS}/${stray.stationId}`).expect(404);
 
     // Nobody else's: not the station, its fill-ups, a rename, or a filter by another's vehicle.
     const theirs = dataOf<StationRanking[]>(await as(priya).get(STATIONS).expect(200));
@@ -909,6 +916,73 @@ describe("Fuel (e2e)", () => {
     await as(arjun)
       .get(`${entries(car.id)}/${entry.id}`)
       .expect(200);
+  });
+
+  it("drops a station with its last fill-up, and maps the fill-ups still to identify", async () => {
+    const STATIONS = "/api/v1/fuel-stations";
+    const located = (vehicleId: string, day: number) =>
+      as(arjun)
+        .post(entries(vehicleId), {
+          ...fillUp,
+          stationName: undefined,
+          filledAt: `2026-10-${day}T08:30:00.000Z`,
+          odometerKm: String(5000 + day * 100),
+          latitude: 12.9716,
+          longitude: 77.5946,
+        })
+        .expect(201)
+        .then((res) => dataOf<FuelEntry>(res));
+    const name = async (vehicleId: string, id: string, station: string) =>
+      dataOf<FuelEntry>(
+        await as(arjun)
+          .put(`${entries(vehicleId)}/${id}/station`, { name: station })
+          .expect(200),
+      ).stationId!;
+    const exists = (id: string, status: 200 | 404) =>
+      as(arjun).get(`${STATIONS}/${id}`).expect(status);
+
+    const car = await vehicle(arjun);
+    const [a, b, c] = [
+      await located(car.id, 10),
+      await located(car.id, 12),
+      await located(car.id, 14),
+    ];
+    const shell = await name(car.id, a.id, "Shell MG Road");
+    expect(await name(car.id, b.id, "Shell MG Road")).toBe(shell);
+
+    // Only fill-ups without a station, for identifying past ones.
+    const toIdentify = dataOf<FuelLocation[]>(
+      await as(arjun)
+        .get(`/api/v1/fuel-locations?vehicleId=${car.id}&unidentified=true`)
+        .expect(200),
+    );
+    expect(toIdentify.map((point) => point.id)).toEqual([c.id]);
+
+    // Still linked to one fill-up: kept. Deleting the last one drops it.
+    await as(arjun)
+      .delete(`${entries(car.id)}/${a.id}`)
+      .expect(204);
+    await exists(shell, 200);
+    await as(arjun)
+      .delete(`${entries(car.id)}/${b.id}`)
+      .expect(204);
+    await exists(shell, 404);
+
+    // A correction to another station drops the one left behind; so does deleting the vehicle.
+    const bp = await name(car.id, c.id, "BP Indiranagar");
+    const hp = await name(car.id, c.id, "HP Indiranagar");
+    await exists(bp, 404);
+    await as(arjun).delete(`/api/v1/vehicles/${car.id}`).expect(204);
+    await exists(hp, 404);
+
+    // Suggesting your own stations calls no provider, so it isn't held to the search limit.
+    const bike = await vehicle(arjun);
+    const fill = await located(bike.id, 20);
+    for (let i = 0; i < 12; i++) {
+      await as(arjun)
+        .post(`${entries(bike.id)}/${fill.id}/station-candidates`, { openStreetMap: false })
+        .expect(200);
+    }
   });
 
   it("deletes a fill-up", async () => {
