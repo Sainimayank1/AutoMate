@@ -182,22 +182,30 @@ export const fuelEntryListQuerySchema = paginationQuerySchema.extend({
 });
 export type FuelEntryListQuery = z.output<typeof fuelEntryListQuerySchema>;
 
+/** Every vehicle unless one is named; `from` and `to` are days in the account's time zone. */
+const fuelFilters = {
+  vehicleId: z.uuid().optional(),
+  from: z.iso.date("Enter a valid date").optional(),
+  to: z.iso.date("Enter a valid date").optional(),
+  fuelType: z.enum(FuelType).optional(),
+};
+const datesInOrder = (value: { from?: string; to?: string }, ctx: z.RefinementCtx) => {
+  if (value.from && value.to && value.from > value.to) {
+    ctx.addIssue({ code: "custom", path: ["to"], message: "Ends before it starts" });
+  }
+};
+
+/** `GET /fuel-stations/:id`: the map's filters, applied to a station's figures. */
+export const fuelFiltersSchema = z.object(fuelFilters).superRefine(datesInOrder);
+export type FuelFilters = z.output<typeof fuelFiltersSchema>;
+
 /**
- * `GET /fuel-locations`: fill-ups with a recorded location, newest first, for the map. Every
- * vehicle unless one is named; `from` and `to` are days in the account's time zone.
+ * `GET /fuel-locations` (fill-ups with a recorded location, for the map) and
+ * `GET /fuel-stations/:id/fill-ups`: newest first, filtered, a page at a time.
  */
 export const fuelLocationQuerySchema = paginationQuerySchema
-  .extend({
-    vehicleId: z.uuid().optional(),
-    from: z.iso.date("Enter a valid date").optional(),
-    to: z.iso.date("Enter a valid date").optional(),
-    fuelType: z.enum(FuelType).optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (value.from && value.to && value.from > value.to) {
-      ctx.addIssue({ code: "custom", path: ["to"], message: "Ends before it starts" });
-    }
-  });
+  .extend(fuelFilters)
+  .superRefine(datesInOrder);
 export type FuelLocationQuery = z.output<typeof fuelLocationQuerySchema>;
 
 export type CreateFuelEntryInput = z.input<typeof createFuelEntrySchema>;

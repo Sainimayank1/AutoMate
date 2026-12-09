@@ -97,6 +97,71 @@ export const STATION_CANDIDATES_SCHEMA: Schema = {
   },
 };
 
+const quantity: Schema = {
+  type: "object",
+  properties: {
+    unit: { type: "string", enum: ["L", "kg", "kWh"] },
+    visits: { type: "integer", example: 14 },
+    total: decimal("432.800"),
+    average: decimal("30.914"),
+  },
+};
+
+/** OpenAPI shape of `FuelStationDetails` (@automate/shared). */
+export const FUEL_STATION_DETAILS_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    source: { type: "string", enum: Object.values(StationSource) },
+    sourceId: text("node/123456789"),
+    name: { type: "string", example: "IndianOil COCO Sector 29" },
+    address: text("Sector 29, Gurugram"),
+    latitude: { type: "number", example: 28.4672 },
+    longitude: { type: "number", example: 77.0647 },
+    stats: {
+      type: "object",
+      properties: {
+        visits: { type: "integer", example: 14 },
+        totalAmount: decimal("45230.50"),
+        averageAmount: decimal("3230.75", true),
+        quantities: { type: "array", items: quantity },
+        firstVisit: { type: "string", format: "date-time", nullable: true },
+        lastVisit: { type: "string", format: "date-time", nullable: true },
+        vehicles: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              vehicleId: { type: "string", format: "uuid" },
+              visits: { type: "integer", example: 11 },
+              totalAmount: decimal("35210.40"),
+              lastVisit: { type: "string", format: "date-time" },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+/** OpenAPI shape of `StationFillUp` (@automate/shared). */
+export const STATION_FILL_UP_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    vehicleId: { type: "string", format: "uuid" },
+    filledAt: { type: "string", format: "date-time" },
+    fuelType: { type: "string", enum: Object.values(FuelType) },
+    quantity: decimal("32.400"),
+    pricePerUnit: decimal("104.320"),
+    totalAmount: decimal("3380.00"),
+    odometerKm: { type: "integer", example: 8412 },
+    located: { type: "boolean" },
+    locationCapturedAt: { type: "string", format: "date-time", nullable: true },
+    stationId: { type: "string", format: "uuid", nullable: true },
+  },
+};
+
 /** OpenAPI shape of `FuelSummary` (@automate/shared). */
 export const FUEL_SUMMARY_SCHEMA: Schema = {
   type: "object",

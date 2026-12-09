@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { optionalText } from "../common/fields.js";
 import { latitudeSchema, longitudeSchema } from "../maps/maps.schema.js";
+import type { FuelType } from "../vehicles/vehicle.schema.js";
+import type { FUEL_UNIT } from "./fuel.schema.js";
 
 /**
  * Fuel stations (module 3, docs/architecture/fuel-stations.md). A fill-up's coordinates are where
@@ -163,6 +165,58 @@ export interface StationCandidate {
   /** From the fill-up's position. */
   distanceM: number;
   confidence: StationConfidence;
+}
+
+/** Fuel bought in one unit: litres, kg and kWh are never added together. */
+export interface StationQuantity {
+  unit: (typeof FUEL_UNIT)[FuelType];
+  visits: number;
+  total: string;
+  /** Per fill-up. */
+  average: string;
+}
+
+/** One vehicle's fill-ups at a station. */
+export interface StationVehicleUse {
+  vehicleId: string;
+  visits: number;
+  totalAmount: string;
+  /** ISO instant. */
+  lastVisit: string;
+}
+
+/** A station's figures from the saved fill-ups linked to it (after the filters). */
+export interface StationStats {
+  visits: number;
+  totalAmount: string;
+  /** Per fill-up; null with no visits. */
+  averageAmount: string | null;
+  /** One per unit, most visits first. */
+  quantities: StationQuantity[];
+  firstVisit: string | null;
+  lastVisit: string | null;
+  /** Most visits first, so the first is the most used. */
+  vehicles: StationVehicleUse[];
+}
+
+/** `GET /fuel-stations/:id`. */
+export interface FuelStationDetails extends FuelStation {
+  stats: StationStats;
+}
+
+/** A fill-up on a station's page: whether it has a location, never the coordinates. */
+export interface StationFillUp {
+  id: string;
+  vehicleId: string;
+  filledAt: string;
+  fuelType: FuelType;
+  quantity: string;
+  pricePerUnit: string;
+  totalAmount: string;
+  odometerKm: number;
+  located: boolean;
+  locationCapturedAt: string | null;
+  stationId: string | null;
 }
 
 export interface StationCandidates {

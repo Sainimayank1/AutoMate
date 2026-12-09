@@ -1,9 +1,34 @@
-import type { FuelEntry, FuelLocation } from "@automate/shared";
+import {
+  addDays,
+  type FuelEntry,
+  type FuelFilters,
+  type FuelLocation,
+  zonedInstant,
+} from "@automate/shared";
 
 import { decimalText } from "@/common/decimal";
-import type { FuelEntry as FuelEntryRow } from "@/generated/prisma/client";
+import type { FuelEntry as FuelEntryRow, Prisma } from "@/generated/prisma/client";
 
 import type { FillMileage } from "./fuel.calculations";
+
+/** The user's fill-ups matching the shared filters; days are the account's own (`timeZone`). */
+export function fuelEntryWhere(
+  userId: string,
+  { vehicleId, from, to, fuelType }: FuelFilters,
+  timeZone: string,
+): Prisma.FuelEntryWhereInput {
+  return {
+    userId,
+    ...(vehicleId && { vehicleId }),
+    ...(fuelType && { fuelType }),
+    ...((from || to) && {
+      filledAt: {
+        ...(from && { gte: zonedInstant(from, timeZone) }),
+        ...(to && { lt: zonedInstant(addDays(to, 1), timeZone) }),
+      },
+    }),
+  };
+}
 
 /** The columns a map point reads: no notes, payment or other details the map doesn't show. */
 export const FUEL_LOCATION_SELECT = {

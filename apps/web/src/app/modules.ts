@@ -94,6 +94,11 @@ export const appModules = [
         lazy: () => import("@/features/fuel/stations-route"),
         handle: { title: "Stations" },
       },
+      {
+        path: "stations/:stationId",
+        lazy: () => import("@/features/fuel/station-details-route"),
+        handle: { title: "Station" },
+      },
     ],
     taskRoutes: [
       { path: "/fuel/new", lazy: () => import("@/features/fuel/new-fuel-entry-route") },

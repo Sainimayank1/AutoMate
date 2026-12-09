@@ -4,10 +4,12 @@ import type {
   FuelEntryListQuery,
   FuelLocation,
   FuelLocationQuery,
+  FuelStationDetails,
   FuelStationLinkValues,
   FuelSummary,
   ReverseGeocodeResult,
   StationCandidates,
+  StationFillUp,
   UpdateFuelEntryValues,
 } from "@automate/shared";
 
@@ -54,6 +56,14 @@ export const fuelService = {
     request<FuelEntry>({ method: "PUT", url: `${entries(vehicleId)}/${id}/station`, data: link }),
   removeStation: (vehicleId: string, id: string) =>
     request<FuelEntry>({ method: "DELETE", url: `${entries(vehicleId)}/${id}/station` }),
+  /** One of your stations with its figures, filtered like the map. */
+  station: (id: string, params: FuelLocationParams) =>
+    request<FuelStationDetails>({ url: `/fuel-stations/${id}`, params }),
+  /** One page of a station's fill-ups, newest first. */
+  stationFillUps: (id: string, params: FuelLocationParams & { page?: number }) =>
+    requestPage<StationFillUp>({ url: `/fuel-stations/${id}/fill-ups`, params }),
+  renameStation: (id: string, name: string) =>
+    request<FuelStationDetails>({ method: "PATCH", url: `/fuel-stations/${id}`, data: { name } }),
   /** The address at the device's position, for the add form's automatic location. */
   addressAt: (latitude: number, longitude: number) =>
     request<ReverseGeocodeResult>({

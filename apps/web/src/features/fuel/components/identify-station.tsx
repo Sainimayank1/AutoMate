@@ -61,12 +61,25 @@ const gapText = (minutes: number) =>
  * bought at. Their own stations nearby come first (no provider call); OpenStreetMap is searched
  * only when they tap; a typed name always works. Nothing is linked until they choose.
  */
+/** What the sheet reads from a fill-up: a map point or a row of a station's page. */
+export type IdentifiableFill = Pick<
+  FuelLocation,
+  | "id"
+  | "vehicleId"
+  | "filledAt"
+  | "fuelType"
+  | "quantity"
+  | "totalAmount"
+  | "locationCapturedAt"
+  | "stationId"
+>;
+
 export function IdentifyStation({
   fill,
   open,
   onOpenChange,
 }: {
-  fill: FuelLocation;
+  fill: IdentifiableFill;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -97,7 +110,7 @@ export function IdentifyStation({
   );
 }
 
-function Choices({ fill, onDone }: { fill: FuelLocation; onDone: () => void }) {
+function Choices({ fill, onDone }: { fill: IdentifiableFill; onDone: () => void }) {
   const [searchOsm, setSearchOsm] = useState(false);
   const yours = useStationCandidates(fill, false, true);
   const searched = useStationCandidates(fill, true, searchOsm);

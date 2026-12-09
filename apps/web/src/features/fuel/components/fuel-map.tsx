@@ -185,9 +185,16 @@ function FillUpDetails({
         )}
         {point.location && <p className="text-muted-foreground">{point.location}</p>}
       </div>
-      <Button variant="outline" size="sm" onClick={() => setIdentifying(true)}>
-        {point.stationId ? "Change station" : "Identify station"}
-      </Button>
+      <div className="flex gap-2 *:flex-1">
+        {point.stationId && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/fuel/stations/${point.stationId}`}>View station</Link>
+          </Button>
+        )}
+        <Button variant="outline" size="sm" onClick={() => setIdentifying(true)}>
+          {point.stationId ? "Change station" : "Identify station"}
+        </Button>
+      </div>
       <IdentifyStation fill={point} open={identifying} onOpenChange={setIdentifying} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <Link

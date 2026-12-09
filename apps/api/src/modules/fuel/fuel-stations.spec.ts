@@ -1,6 +1,10 @@
 import { captureGapMinutes, distanceM, rateCandidates } from "@automate/shared";
 import { describe, expect, it } from "vitest";
 
+import { Prisma } from "@/generated/prisma/client";
+
+import { type StationGroup, stationStats } from "./fuel-stations.service";
+
 const onTime: Parameters<typeof rateCandidates>[1] = {
   filledAt: "2026-10-18T13:10:00.000Z",
   locationCapturedAt: "2026-10-18T13:12:00.000Z",
@@ -70,5 +74,84 @@ describe("rateCandidates", () => {
   it("widens what counts as near for a poor fix", () => {
     expect(rated([350], { ...onTime, locationAccuracyM: 300 })).toEqual([[350, "LIKELY"]]);
     expect(rated([350])).toEqual([[350, "FAR"]]);
+  });
+});
+
+describe("stationStats", () => {
+  const group = (overrides: Partial<StationGroup>): StationGroup => ({
+    vehicleId: "car",
+    fuelType: "PETROL",
+    visits: 1,
+    quantity: new Prisma.Decimal("10.000"),
+    totalAmount: new Prisma.Decimal("1000.00"),
+    first: new Date("2026-03-12T08:00:00Z"),
+    last: new Date("2026-03-12T08:00:00Z"),
+    ...overrides,
+  });
+
+  it("totals money exactly and keeps litres and kg apart", () => {
+    const stats = stationStats([
+      group({
+        visits: 3,
+        quantity: new Prisma.Decimal("92.700"),
+        totalAmount: new Prisma.Decimal("9663.01"),
+        last: new Date("2026-11-24T08:30:00Z"),
+      }),
+      group({
+        vehicleId: "cng-car",
+        fuelType: "CNG",
+        visits: 1,
+        quantity: new Prisma.Decimal("8.200"),
+        totalAmount: new Prisma.Decimal("0.10"),
+        first: new Date("2026-02-01T08:00:00Z"),
+        last: new Date("2026-02-01T08:00:00Z"),
+      }),
+      group({
+        fuelType: "DIESEL",
+        visits: 1,
+        quantity: new Prisma.Decimal("0.200"),
+        totalAmount: new Prisma.Decimal("0.20"),
+        last: new Date("2026-05-01T08:00:00Z"),
+      }),
+    ]);
+    expect(stats).toMatchObject({
+      visits: 5,
+      totalAmount: "9663.31",
+      averageAmount: "1932.66",
+      firstVisit: "2026-02-01T08:00:00.000Z",
+      lastVisit: "2026-11-24T08:30:00.000Z",
+    });
+    // Petrol and diesel are both litres; CNG's kg stays its own line.
+    expect(stats.quantities).toEqual([
+      { unit: "L", visits: 4, total: "92.900", average: "23.225" },
+      { unit: "kg", visits: 1, total: "8.200", average: "8.200" },
+    ]);
+  });
+
+  it("orders vehicles by visits, then the latest visit", () => {
+    const stats = stationStats([
+      group({ vehicleId: "old", last: new Date("2026-01-01T00:00:00Z") }),
+      group({ vehicleId: "busy", visits: 4 }),
+      group({ vehicleId: "recent", last: new Date("2026-06-01T00:00:00Z") }),
+    ]);
+    expect(stats.vehicles.map((vehicle) => vehicle.vehicleId)).toEqual(["busy", "recent", "old"]);
+    expect(stats.vehicles[0]).toEqual({
+      vehicleId: "busy",
+      visits: 4,
+      totalAmount: "1000.00",
+      lastVisit: "2026-03-12T08:00:00.000Z",
+    });
+  });
+
+  it("has nothing to average without visits", () => {
+    expect(stationStats([])).toEqual({
+      visits: 0,
+      totalAmount: "0.00",
+      averageAmount: null,
+      quantities: [],
+      firstVisit: null,
+      lastVisit: null,
+      vehicles: [],
+    });
   });
 });

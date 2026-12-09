@@ -10,8 +10,10 @@ import type {
   Expense,
   FuelEntry,
   FuelLocation,
+  FuelStationDetails,
   FuelSummary,
   StationCandidates,
+  StationFillUp,
   Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -437,6 +439,161 @@ describe("Fuel (e2e)", () => {
     await as(priya)
       .put(`${entries(hers.id)}/${herFill.id}/station`, { stationId: named.stationId })
       .expect(404);
+  });
+
+  it("shows a station's visits, spending and fill-ups, filtered; a rename reaches its fill-ups", async () => {
+    const car = await vehicle(arjun);
+    const bike = await vehicle(arjun);
+    const STATIONS = "/api/v1/fuel-stations";
+    const fill = async (vehicleId: string, day: number, values: object = {}) =>
+      dataOf<FuelEntry>(
+        await as(arjun)
+          .post(entries(vehicleId), {
+            ...fillUp,
+            stationName: undefined,
+            filledAt: `2026-11-${day}T08:30:00.000Z`,
+            odometerKm: String(8000 + day * 100),
+            latitude: 28.4225,
+            longitude: 77.0726,
+            ...values,
+          })
+          .expect(201),
+      );
+    const link = (vehicleId: string, id: string, body: object) =>
+      as(arjun)
+        .put(`${entries(vehicleId)}/${id}/station`, body)
+        .expect(200);
+
+    const first = await fill(car.id, 10, {
+      quantity: "30",
+      pricePerUnit: "100",
+      totalAmount: "3000",
+    });
+    const pump = dataOf<FuelEntry>(
+      await link(car.id, first.id, { name: "HP Sohna Road" }),
+    ).stationId!;
+    const second = await fill(car.id, 12, {
+      quantity: "20.5",
+      pricePerUnit: "100",
+      totalAmount: "2050",
+    });
+    await link(car.id, second.id, { stationId: pump });
+    const third = await fill(bike.id, 14, {
+      quantity: "5",
+      pricePerUnit: "100.01",
+      totalAmount: "500.05",
+    });
+    await link(bike.id, third.id, { stationId: pump });
+    await fill(car.id, 16); // Not linked: never counted.
+
+    const details = async (query = "") =>
+      dataOf<FuelStationDetails>(await as(arjun).get(`${STATIONS}/${pump}${query}`).expect(200));
+    expect(await details()).toEqual({
+      id: pump,
+      source: "USER",
+      sourceId: null,
+      name: "HP Sohna Road",
+      address: null,
+      latitude: 28.4225,
+      longitude: 77.0726,
+      stats: {
+        visits: 3,
+        totalAmount: "5550.05",
+        averageAmount: "1850.02",
+        quantities: [{ unit: "L", visits: 3, total: "55.500", average: "18.500" }],
+        firstVisit: "2026-11-10T08:30:00.000Z",
+        lastVisit: "2026-11-14T08:30:00.000Z",
+        vehicles: [
+          {
+            vehicleId: car.id,
+            visits: 2,
+            totalAmount: "5050.00",
+            lastVisit: "2026-11-12T08:30:00.000Z",
+          },
+          {
+            vehicleId: bike.id,
+            visits: 1,
+            totalAmount: "500.05",
+            lastVisit: "2026-11-14T08:30:00.000Z",
+          },
+        ],
+      },
+    });
+    // The map's filters: a vehicle, and days in the account's time zone.
+    expect((await details(`?vehicleId=${bike.id}`)).stats).toMatchObject({
+      visits: 1,
+      totalAmount: "500.05",
+    });
+    expect((await details("?from=2026-11-11&to=2026-11-12")).stats.visits).toBe(1);
+    expect((await details("?fuelType=DIESEL")).stats).toMatchObject({
+      visits: 0,
+      averageAmount: null,
+    });
+    await as(arjun).get(`${STATIONS}/${pump}?from=2026-11-12&to=2026-11-11`).expect(400);
+
+    // Its fill-ups, newest first, a page at a time: whether located, never the coordinates.
+    const page = await as(arjun).get(`${STATIONS}/${pump}/fill-ups?pageSize=2`).expect(200);
+    const fills = dataOf<StationFillUp[]>(page);
+    expect(fills.map((row) => row.id)).toEqual([third.id, second.id]);
+    expect((page.body as ApiSuccessResponse<StationFillUp[]>).meta).toMatchObject({
+      total: 3,
+      totalPages: 2,
+    });
+    expect(fills[0]).toEqual({
+      id: third.id,
+      vehicleId: bike.id,
+      filledAt: "2026-11-14T08:30:00.000Z",
+      fuelType: "PETROL",
+      quantity: "5.000",
+      pricePerUnit: "100.010",
+      totalAmount: "500.05",
+      odometerKm: 9400,
+      located: true,
+      locationCapturedAt: null,
+      stationId: pump,
+    });
+    expect(
+      dataOf<StationFillUp[]>(
+        await as(arjun).get(`${STATIONS}/${pump}/fill-ups?vehicleId=${car.id}`).expect(200),
+      ).map((row) => row.id),
+    ).toEqual([second.id, first.id]);
+
+    // A rename reaches every linked fill-up and its expense.
+    const renamed = dataOf<FuelStationDetails>(
+      await as(arjun).patch(`${STATIONS}/${pump}`, { name: "HP COCO Sohna Road" }).expect(200),
+    );
+    expect(renamed).toMatchObject({ name: "HP COCO Sohna Road", stats: { visits: 3 } });
+    expect(
+      dataOf<FuelEntry>(await as(arjun).get(`${entries(bike.id)}/${third.id}`)).stationName,
+    ).toBe("HP COCO Sohna Road");
+    const expenses = dataOf<Expense[]>(
+      await as(arjun).get(`/api/v1/expenses?vehicleId=${car.id}&source=FUEL`).expect(200),
+    );
+    expect(
+      expenses.filter((expense) => expense.vendor === "HP COCO Sohna Road").map((e) => e.title),
+    ).toEqual(["HP COCO Sohna Road", "HP COCO Sohna Road"]);
+    await as(arjun).patch(`${STATIONS}/${pump}`, { name: " " }).expect(400);
+
+    // A station every fill-up was corrected away from is no longer suggested.
+    const stray = dataOf<FuelEntry>(await link(car.id, second.id, { name: "Wrong pump" }));
+    await as(arjun)
+      .delete(`${entries(car.id)}/${second.id}/station`)
+      .expect(200);
+    const offered = dataOf<StationCandidates>(
+      await as(arjun)
+        .post(`${entries(car.id)}/${second.id}/station-candidates`, {})
+        .expect(200),
+    );
+    expect(offered.candidates.map((candidate) => candidate.stationId)).toEqual([pump]);
+    expect(stray.stationId).not.toBe(pump);
+
+    // Nobody else's: not the station, its fill-ups, a rename, or a filter by another's vehicle.
+    await as(priya).get(`${STATIONS}/${pump}`).expect(404);
+    await as(priya).get(`${STATIONS}/${pump}/fill-ups`).expect(404);
+    await as(priya).patch(`${STATIONS}/${pump}`, { name: "Mine" }).expect(404);
+    const hers = await vehicle(priya);
+    await as(arjun).get(`${STATIONS}/${pump}?vehicleId=${hers.id}`).expect(404);
+    await as(arjun).get(`${STATIONS}/${randomUUID()}`).expect(404);
   });
 
   it("maps located fill-ups across vehicles, filtered by the account's days, never another user's", async () => {

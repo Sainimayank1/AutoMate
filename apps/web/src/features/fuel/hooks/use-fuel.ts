@@ -5,7 +5,7 @@ import type {
   Page,
   UpdateFuelEntryValues,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -30,7 +30,50 @@ export const fuelKeys = {
   locationList: (params: FuelLocationParams) => ["fuel-locations", params] as const,
   candidates: (id: string, openStreetMap: boolean) =>
     ["fuel-station-candidates", id, openStreetMap] as const,
+  /** Every station's page: any fill-up write may change its figures. */
+  stations: ["fuel-stations"] as const,
+  station: (id: string, params: FuelLocationParams) => ["fuel-stations", id, params] as const,
+  stationFillUps: (id: string, params: FuelLocationParams & { page: number }) =>
+    ["fuel-stations", id, "fill-ups", params] as const,
 };
+
+/** A station of yours with its figures (the map's filters). */
+export function useFuelStation(id: string, params: FuelLocationParams) {
+  return useQuery({
+    queryKey: fuelKeys.station(id, params),
+    queryFn: () => fuelService.station(id, params),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of a station's fill-ups, newest first. */
+export function useStationFillUps(id: string, params: FuelLocationParams & { page: number }) {
+  return useQuery({
+    queryKey: fuelKeys.stationFillUps(id, params),
+    queryFn: () => fuelService.stationFillUps(id, params),
+  });
+}
+
+/** Renames a station; its fill-ups (any vehicle's) and their expenses take the name. */
+export function useRenameStation(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => fuelService.renameStation(id, name),
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          ["fuel"],
+          fuelKeys.locations,
+          fuelKeys.stations,
+          ["fuel-station-candidates"],
+          expenseKeys.all,
+          dashboardKeys.all,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
+      toast.success("Station renamed.");
+    },
+  });
+}
 
 /**
  * Stations near a fill-up: the user's own (no provider call) and, once they ask, OpenStreetMap's.
@@ -107,6 +150,7 @@ function useSyncFuel() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: fuelKeys.vehicle(vehicleId) }),
       queryClient.invalidateQueries({ queryKey: fuelKeys.locations }),
+      queryClient.invalidateQueries({ queryKey: fuelKeys.stations }),
       queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.categories }),
