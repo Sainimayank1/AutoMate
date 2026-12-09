@@ -1,5 +1,6 @@
 import {
   addDays,
+  type BackupFuelStation,
   type CreateFuelEntryValues,
   type DateWindow,
   type FuelEntry,
@@ -7,6 +8,7 @@ import {
   type FuelLocation,
   type FuelLocationQuery,
   FUELS_FOR_VEHICLE,
+  type FuelStationLinkValues,
   type FuelSummary,
   type FuelType,
   isFuelTotalPlausible,
@@ -32,6 +34,7 @@ import { RegionalService } from "@/regional/regional.service";
 import { byHistoryOrder, computeMileage, fuelInWindow, summarize } from "./fuel.calculations";
 import { FUEL_LOCATION_SELECT, toFuelEntry, toFuelLocation } from "./fuel.mapper";
 import { toFuelExpense } from "./fuel-expense";
+import { FuelStationsService } from "./fuel-stations.service";
 
 const NOT_FOUND = "Fuel entry not found";
 
@@ -49,6 +52,7 @@ export class FuelService {
     private readonly vehicles: VehiclesService,
     private readonly expenses: LinkedExpensesService,
     private readonly regional: RegionalService,
+    private readonly stations: FuelStationsService,
   ) {}
 
   /**
@@ -150,16 +154,32 @@ export class FuelService {
 
   /**
    * Saves one fill-up and returns its id without re-reading the history. Bulk paths (restore,
-   * transfer) use it: get() loads the whole history, which per row would be quadratic.
+   * transfer) use it: get() loads the whole history, which per row would be quadratic. A restored
+   * station becomes the restoring account's own.
    */
-  async insert(userId: string, vehicleId: string, input: CreateFuelEntryValues): Promise<string> {
+  async insert(
+    userId: string,
+    vehicleId: string,
+    input: CreateFuelEntryValues,
+    station?: BackupFuelStation | null,
+  ): Promise<string> {
     const text = await this.regional.text(userId);
     return this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertWritable(vehicle, input.fuelType);
       const filledAt = new Date(input.filledAt);
       await assertOdometerInOrder(tx, vehicleId, filledAt, input.odometerKm, text);
-      const row = await tx.fuelEntry.create({ data: { ...input, filledAt, userId, vehicleId } });
+      const linked = station && (await this.stations.findOrCreate(tx, userId, station));
+      const row = await tx.fuelEntry.create({
+        data: {
+          ...input,
+          ...withoutStaleCapture(input),
+          ...(linked && { stationId: linked.id, stationName: linked.name }),
+          filledAt,
+          userId,
+          vehicleId,
+        },
+      });
       await this.expenses.sync(tx, toFuelExpense(row, text));
       await this.vehicles.raiseOdometer(vehicleId, row.odometerKm, tx);
       return row.id;
@@ -200,7 +220,20 @@ export class FuelService {
         });
       }
 
-      const row = await tx.fuelEntry.update({ where: { id }, data: { ...input, filledAt } });
+      // A typed name that isn't the linked station's means it's no longer that station.
+      const unlink =
+        current.stationId !== null &&
+        input.stationName !== undefined &&
+        input.stationName !== current.stationName;
+      const row = await tx.fuelEntry.update({
+        where: { id },
+        data: {
+          ...input,
+          ...withoutStaleCapture(input),
+          ...(unlink && { stationId: null }),
+          filledAt,
+        },
+      });
       await this.expenses.sync(tx, toFuelExpense(row, text));
       await this.vehicles.raiseOdometer(vehicleId, odometerKm, tx);
       if (odometerKm < current.odometerKm) {
@@ -211,6 +244,33 @@ export class FuelService {
         });
         await this.vehicles.correctOdometer(vehicleId, current.odometerKm, _max.odometerKm!, tx);
       }
+    });
+    return this.get(userId, vehicleId, id);
+  }
+
+  /**
+   * Links the station the user chose (one of theirs, an OpenStreetMap pump or a typed name), or
+   * removes the link (null). The fill-up's name and its expense follow; its coordinates never change.
+   */
+  async setStation(
+    userId: string,
+    vehicleId: string,
+    id: string,
+    link: FuelStationLinkValues | null,
+  ): Promise<FuelEntry> {
+    const text = await this.regional.text(userId);
+    await this.prisma.$transaction(async (tx) => {
+      assertWritable(await this.vehicles.lockOwned(userId, vehicleId, tx), null);
+      const current = await tx.fuelEntry.findFirst({ where: { id, userId, vehicleId } });
+      if (!current) throw new NotFoundException(NOT_FOUND);
+      // Removing a link that isn't there keeps a typed name.
+      if (!link && !current.stationId) return;
+      const station = link && (await this.stations.resolve(tx, userId, link, current));
+      const row = await tx.fuelEntry.update({
+        where: { id },
+        data: { stationId: station?.id ?? null, stationName: station?.name ?? null },
+      });
+      await this.expenses.sync(tx, toFuelExpense(row, text));
     });
     return this.get(userId, vehicleId, id);
   }
@@ -241,6 +301,11 @@ export class FuelService {
     const { perFill } = computeMileage(rows);
     return rows.map((row) => toFuelEntry(row, perFill.get(row.id)!)).reverse();
   }
+}
+
+/** Accuracy and capture time describe the position: they go when it goes. */
+function withoutStaleCapture(input: { latitude?: number | null }) {
+  return input.latitude === null ? { locationAccuracyM: null, locationCapturedAt: null } : {};
 }
 
 /** Archived vehicles are read-only (no adds, edits or deletes); a vehicle only takes its fuels. */

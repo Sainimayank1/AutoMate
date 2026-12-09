@@ -1,6 +1,7 @@
 import type {
   CreateFuelEntryValues,
   FuelEntry,
+  FuelStationLinkValues,
   Page,
   UpdateFuelEntryValues,
 } from "@automate/shared";
@@ -27,7 +28,27 @@ export const fuelKeys = {
   /** Every vehicle's: not under one vehicle's key. */
   locations: ["fuel-locations"] as const,
   locationList: (params: FuelLocationParams) => ["fuel-locations", params] as const,
+  candidates: (id: string, openStreetMap: boolean) =>
+    ["fuel-station-candidates", id, openStreetMap] as const,
 };
+
+/**
+ * Stations near a fill-up: the user's own (no provider call) and, once they ask, OpenStreetMap's.
+ * Never retried: a provider refusal shouldn't turn into more calls.
+ */
+export function useStationCandidates(
+  fill: { vehicleId: string; id: string },
+  openStreetMap: boolean,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: fuelKeys.candidates(fill.id, openStreetMap),
+    queryFn: () => fuelService.stationCandidates(fill.vehicleId, fill.id, openStreetMap),
+    enabled,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
 
 /** Located fill-ups for the map; waits for `enabled` (the garage, which sets the default vehicle). */
 export function useFuelLocations(params: FuelLocationParams, enabled = true) {
@@ -122,6 +143,34 @@ export function useUpdateFuelEntry(vehicleId: string, id: string) {
       toast.success("Fill-up updated.");
     },
     onError: handledByForm,
+  });
+}
+
+/** Links the chosen station (null removes the link); the fill-up's name and expense follow. */
+export function useSetFuelStation() {
+  const sync = useSyncFuel();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      fill,
+      link,
+    }: {
+      fill: { vehicleId: string; id: string };
+      link: FuelStationLinkValues | null;
+    }) =>
+      link
+        ? fuelService.setStation(fill.vehicleId, fill.id, link)
+        : fuelService.removeStation(fill.vehicleId, fill.id),
+    onSuccess: async (entry, { link }) => {
+      // A new station shows up among the candidates of nearby fill-ups.
+      await Promise.all([
+        sync(entry.vehicleId),
+        queryClient.invalidateQueries({ queryKey: ["fuel-station-candidates"] }),
+      ]);
+      toast.success(
+        link ? `Linked to ${entry.stationName}.` : "Station removed from this fill-up.",
+      );
+    },
   });
 }
 

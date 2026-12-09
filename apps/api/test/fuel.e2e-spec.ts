@@ -11,6 +11,7 @@ import type {
   FuelEntry,
   FuelLocation,
   FuelSummary,
+  StationCandidates,
   Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -86,6 +87,8 @@ describe("Fuel (e2e)", () => {
       request(app.getHttpServer()).post(url).auth(token, { type: "bearer" }).send(body),
     patch: (url: string, body: object) =>
       request(app.getHttpServer()).patch(url).auth(token, { type: "bearer" }).send(body),
+    put: (url: string, body: object) =>
+      request(app.getHttpServer()).put(url).auth(token, { type: "bearer" }).send(body),
     delete: (url: string) =>
       request(app.getHttpServer()).delete(url).auth(token, { type: "bearer" }),
   });
@@ -257,12 +260,16 @@ describe("Fuel (e2e)", () => {
       latitude: 28.4595,
       longitude: 77.0726,
       location: "Sector 29, Gurugram, Haryana",
+      locationAccuracyM: 12,
+      locationCapturedAt: "2026-11-24T08:31:00.000Z",
     };
     const created = dataOf<FuelEntry>(await as(arjun).post(entries(car.id), placed).expect(201));
     expect(created).toMatchObject({
       latitude: 28.4595,
       longitude: 77.0726,
       location: "Sector 29, Gurugram, Haryana",
+      locationAccuracyM: 12,
+      locationCapturedAt: "2026-11-24T08:31:00.000Z",
     });
 
     const half = await as(arjun)
@@ -281,11 +288,155 @@ describe("Fuel (e2e)", () => {
         location: null,
       })
       .expect(200);
+    // Accuracy and capture time describe the position: they go with it.
     expect(dataOf<FuelEntry>(cleared)).toMatchObject({
       latitude: null,
       longitude: null,
       location: null,
+      locationAccuracyM: null,
+      locationCapturedAt: null,
     });
+  });
+
+  it("links the station the user chooses, reuses it, and corrects or removes the link", async () => {
+    const car = await vehicle(arjun);
+    const placed = (day: number, latitude: number) => ({
+      ...fillUp,
+      stationName: undefined,
+      filledAt: `2026-11-${day}T08:30:00.000Z`,
+      odometerKm: String(8000 + day * 100),
+      latitude,
+      longitude: 77.0726,
+      location: "Sohna Road, Gurugram, Haryana",
+      locationAccuracyM: 15,
+      locationCapturedAt: `2026-11-${day}T08:32:00.000Z`,
+    });
+    const fill = async (day: number, latitude: number) =>
+      dataOf<FuelEntry>(await as(arjun).post(entries(car.id), placed(day, latitude)).expect(201));
+    const station = (id: string) => `${entries(car.id)}/${id}/station`;
+    const candidates = async (id: string, openStreetMap = false) =>
+      dataOf<StationCandidates>(
+        await as(arjun)
+          .post(`${entries(car.id)}/${id}/station-candidates`, { openStreetMap })
+          .expect(200),
+      );
+
+    const first = await fill(10, 28.4225);
+    expect(first).toMatchObject({ stationId: null, stationName: null });
+    expect(await candidates(first.id)).toEqual({ candidates: [], openStreetMap: false });
+
+    // A typed name stands where the fill-up was logged and becomes the fill-up's name.
+    const named = dataOf<FuelEntry>(
+      await as(arjun).put(station(first.id), { name: "HP Sohna Road" }).expect(200),
+    );
+    expect(named.stationName).toBe("HP Sohna Road");
+    expect(named.stationId).not.toBeNull();
+
+    // A later fill-up 11 m away is offered that station; nothing is linked until chosen.
+    const second = await fill(12, 28.4226);
+    const offered = await candidates(second.id);
+    expect(offered.candidates).toEqual([
+      expect.objectContaining({
+        stationId: named.stationId,
+        source: "USER",
+        name: "HP Sohna Road",
+        distanceM: 11,
+        confidence: "LIKELY",
+      }),
+    ]);
+    expect(
+      dataOf<FuelEntry>(await as(arjun).get(`${entries(car.id)}/${second.id}`)).stationId,
+    ).toBeNull();
+    await as(arjun).put(station(second.id), { stationId: named.stationId }).expect(200);
+    // The same name (any case) within 150 m is the same pump, not a duplicate.
+    const third = await fill(14, 28.4227);
+    expect(
+      dataOf<FuelEntry>(
+        await as(arjun).put(station(third.id), { name: "hp sohna road" }).expect(200),
+      ).stationId,
+    ).toBe(named.stationId);
+
+    // OpenStreetMap only when asked; a pump picked twice is one station.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              elements: [
+                {
+                  type: "node",
+                  id: 42,
+                  lat: 28.4227,
+                  lon: 77.0728,
+                  tags: { name: "Shell Sohna Road" },
+                },
+              ],
+            }),
+          ),
+        ),
+      ),
+    );
+    try {
+      const searched = await candidates(third.id, true);
+      expect(searched.openStreetMap).toBe(true);
+      const shell = searched.candidates.find((candidate) => candidate.sourceId === "node/42");
+      expect(shell).toMatchObject({ stationId: null, source: "OSM", name: "Shell Sohna Road" });
+      const pick = {
+        openStreetMap: {
+          sourceId: "node/42",
+          name: "Shell Sohna Road",
+          latitude: 28.4227,
+          longitude: 77.0728,
+        },
+      };
+      const corrected = dataOf<FuelEntry>(await as(arjun).put(station(third.id), pick).expect(200));
+      expect(corrected.stationName).toBe("Shell Sohna Road");
+      expect(corrected.stationId).not.toBe(named.stationId);
+      const again = dataOf<FuelEntry>(await as(arjun).put(station(second.id), pick).expect(200));
+      expect(again.stationId).toBe(corrected.stationId);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    // Typing another name in the fill-up unlinks it; removing a link keeps the fill-up.
+    const renamed = dataOf<FuelEntry>(
+      await as(arjun)
+        .patch(`${entries(car.id)}/${second.id}`, { stationName: "Some other pump" })
+        .expect(200),
+    );
+    expect(renamed).toMatchObject({ stationId: null, stationName: "Some other pump" });
+    const removed = dataOf<FuelEntry>(await as(arjun).delete(station(first.id)).expect(200));
+    expect(removed).toMatchObject({ stationId: null, stationName: null, latitude: 28.4225 });
+
+    await as(arjun).put(station(first.id), {}).expect(400);
+    await as(arjun).put(station(first.id), { name: "HP", stationId: named.stationId }).expect(400);
+    // No position: nothing to search around or place a named station at.
+    const unlocated = dataOf<FuelEntry>(
+      await as(arjun)
+        .post(entries(car.id), {
+          ...fillUp,
+          filledAt: "2026-11-20T08:00:00.000Z",
+          odometerKm: "10,500",
+        })
+        .expect(201),
+    );
+    await as(arjun)
+      .post(`${entries(car.id)}/${unlocated.id}/station-candidates`, {})
+      .expect(409);
+    await as(arjun).put(station(unlocated.id), { name: "HP Sohna Road" }).expect(409);
+
+    // Another user can't search around Arjun's fill-ups or link his stations.
+    await as(priya)
+      .post(`${entries(car.id)}/${first.id}/station-candidates`, {})
+      .expect(404);
+    const hers = await vehicle(priya);
+    const herFill = dataOf<FuelEntry>(
+      await as(priya).post(entries(hers.id), placed(10, 28.4225)).expect(201),
+    );
+    await as(priya)
+      .put(`${entries(hers.id)}/${herFill.id}/station`, { stationId: named.stationId })
+      .expect(404);
   });
 
   it("maps located fill-ups across vehicles, filtered by the account's days, never another user's", async () => {
@@ -336,6 +487,8 @@ describe("Fuel (e2e)", () => {
       latitude: 28.4595,
       longitude: 77.0726,
       location: "Sector 29, Gurugram, Haryana",
+      locationCapturedAt: null,
+      stationId: null,
       stationName: "IndianOil XP95",
       fuelType: "PETROL",
       quantity: "32.400",

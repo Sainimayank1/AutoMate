@@ -1,16 +1,18 @@
 import { Module } from "@nestjs/common";
 
 import { ExpensesModule } from "@/modules/expenses/expenses.module";
+import { GeocodingModule } from "@/modules/geocoding/geocoding.module";
 import { VehiclesModule } from "@/modules/vehicles/vehicles.module";
 
 import { FuelController } from "./fuel.controller";
 import { FuelService } from "./fuel.service";
 import { FuelLocationsController } from "./fuel-locations.controller";
+import { FuelStationsService } from "./fuel-stations.service";
 
 @Module({
-  imports: [VehiclesModule, ExpensesModule],
+  imports: [VehiclesModule, ExpensesModule, GeocodingModule],
   controllers: [FuelController, FuelLocationsController],
-  providers: [FuelService],
+  providers: [FuelService, FuelStationsService],
   exports: [FuelService],
 })
 export class FuelModule {}

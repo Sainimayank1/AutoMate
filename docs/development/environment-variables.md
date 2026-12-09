@@ -58,11 +58,12 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 
 ### Maps and places (optional)
 
-| Variable           | Required | Default                                       | Description                                                                                                                                                                                              |
-| ------------------ | -------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GEOCODER_URL`     | no       | `https://nominatim.openstreetmap.org/reverse` | A Nominatim-compatible `/reverse` endpoint, for the fuel form's location and trip place search. The public server allows about 1 request a second: use a keyed provider (e.g. LocationIQ) in production. |
-| `GEOCODER_API_KEY` | no       |                                               | Sent as `key` when set.                                                                                                                                                                                  |
-| `ROUTER_URL`       | no       | `https://router.project-osrm.org`             | An OSRM-compatible routing server for trip routes. The public demo is for development only.                                                                                                              |
+| Variable             | Required | Default                                       | Description                                                                                                                                                                                                                         |
+| -------------------- | -------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GEOCODER_URL`       | no       | `https://nominatim.openstreetmap.org/reverse` | A Nominatim-compatible `/reverse` endpoint, for the fuel form's location and trip place search. The public server allows about 1 request a second: use a keyed provider (e.g. LocationIQ) in production.                            |
+| `GEOCODER_API_KEY`   | no       |                                               | Sent as `key` when set.                                                                                                                                                                                                             |
+| `ROUTER_URL`         | no       | `https://router.project-osrm.org`             | An OSRM-compatible routing server for trip routes. The public demo is for development only.                                                                                                                                         |
+| `STATION_SEARCH_URL` | no       | `https://overpass-api.de/api/interpreter`     | An Overpass API endpoint, for finding fuel stations near a fill-up (only when the user taps "Search OpenStreetMap"). The public instance is for development and light use; self-host Overpass (free, open source) for real traffic. |
 
 ### Web Push and scheduled jobs (optional)
 

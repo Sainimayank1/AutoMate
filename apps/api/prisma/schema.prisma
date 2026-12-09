@@ -31,6 +31,7 @@ model User {
   authCodes            AuthCode[]
   vehicles             Vehicle[]
   fuelEntries          FuelEntry[]
+  fuelStations         FuelStation[]
   expenses             Expense[]
   expenseCategories    ExpenseCategory[]
   maintenanceSchedules MaintenanceSchedule[]
@@ -310,44 +311,83 @@ enum PaymentMethod {
 /// Mileage is derived from the vehicle's whole history by the API, never stored.
 /// CHECK constraints (positive amounts, non-negative odometer) are in the migration SQL.
 model FuelEntry {
-  id             String         @id @default(uuid(7)) @db.Uuid
-  userId         String         @map("user_id") @db.Uuid
-  vehicleId      String         @map("vehicle_id") @db.Uuid
-  filledAt       DateTime       @map("filled_at") @db.Timestamptz(3)
-  odometerKm     Int            @map("odometer_km")
-  fuelType       FuelType       @map("fuel_type")
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  userId             String         @map("user_id") @db.Uuid
+  vehicleId          String         @map("vehicle_id") @db.Uuid
+  filledAt           DateTime       @map("filled_at") @db.Timestamptz(3)
+  odometerKm         Int            @map("odometer_km")
+  fuelType           FuelType       @map("fuel_type")
   /// Litres, kg (CNG) or kWh (electric).
-  quantity       Decimal        @db.Decimal(10, 3)
+  quantity           Decimal        @db.Decimal(10, 3)
   /// Per litre (kg, kWh), to 6 decimals: a price per gallon converts without drifting.
-  pricePerUnit   Decimal        @map("price_per_unit") @db.Decimal(13, 6)
+  pricePerUnit       Decimal        @map("price_per_unit") @db.Decimal(13, 6)
   /// What was paid (may differ from quantity × price by pump rounding).
-  totalAmount    Decimal        @map("total_amount") @db.Decimal(12, 2)
-  isFullTank     Boolean        @map("is_full_tank")
+  totalAmount        Decimal        @map("total_amount") @db.Decimal(12, 2)
+  isFullTank         Boolean        @map("is_full_tank")
   /// A fill-up before this one wasn't logged: the mileage sequence restarts here.
-  missedPrevious Boolean        @default(false) @map("missed_previous")
-  stationName    String?        @map("station_name")
+  missedPrevious     Boolean        @default(false) @map("missed_previous")
+  stationName        String?        @map("station_name")
   /// Where it happened: the device's position when the add form opened (a pair, or both null).
-  latitude       Decimal?       @db.Decimal(9, 6)
-  longitude      Decimal?       @db.Decimal(9, 6)
+  latitude           Decimal?       @db.Decimal(9, 6)
+  longitude          Decimal?       @db.Decimal(9, 6)
   /// Address looked up for the coordinates; never typed by the user.
-  location       String?
-  paymentMethod  PaymentMethod? @map("payment_method")
-  notes          String?
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  location           String?
+  /// The position's accuracy (metres) and when the device took it: a capture long before or after
+  /// the fill-up says little about where it was bought. Null for older fill-ups.
+  locationAccuracyM  Int?           @map("location_accuracy_m")
+  locationCapturedAt DateTime?      @map("location_captured_at") @db.Timestamptz(3)
+  paymentMethod      PaymentMethod? @map("payment_method")
+  notes              String?
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle   Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   /// The trip this fill-up was bought on (its actual fuel); unlinked when the trip goes.
-  tripId  String? @map("trip_id") @db.Uuid
-  trip    Trip?   @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  tripId    String?      @map("trip_id") @db.Uuid
+  trip      Trip?        @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  /// The station the user confirmed (never set automatically); `stationName` mirrors its name.
+  stationId String?      @map("station_id") @db.Uuid
+  station   FuelStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
 
   /// Histories are read per vehicle in date order; also serves the cascade from vehicles.
   @@index([tripId])
+  @@index([stationId])
   @@index([vehicleId, filledAt])
   /// The fuel map reads every vehicle of a user in date order.
   @@index([userId, filledAt])
   @@map("fuel_entries")
+}
+
+/// Where a station's identity comes from.
+enum StationSource {
+  /// An OpenStreetMap fuel station (`sourceId` is its "node/123" id).
+  OSM
+  /// Named by the user (not on the map provider).
+  USER
+}
+
+/// A petrol pump the user filled up at. Each user keeps their own: no shared station database.
+model FuelStation {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  source    StationSource
+  /// The provider's id ("node/123"); null for one the user named.
+  sourceId  String?       @map("source_id")
+  name      String
+  address   String?
+  /// Where the pump is: the provider's position, or the fill-up's for one the user named.
+  latitude  Decimal       @db.Decimal(9, 6)
+  longitude Decimal       @db.Decimal(9, 6)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fillUps FuelEntry[]
+
+  /// One row per provider pump per user (the user's own have no id, so never clash).
+  @@unique([userId, source, sourceId])
+  @@map("fuel_stations")
 }
 
 enum CostClass {

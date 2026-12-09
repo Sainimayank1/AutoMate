@@ -1,3 +1,4 @@
+import { captureGapMinutes, LOCATION_LATE_MINUTES } from "@automate/shared";
 import { MapPin, RotateCw, X } from "lucide-react";
 import { useEffect, useId } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
@@ -13,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAddressAt, useCurrentLocation } from "@/features/fuel/hooks/use-current-location";
 import { formatNumber } from "@/utils/format";
 
-import type { FuelFormValues } from "./fuel-form-model";
+import { fromLocalDateTime, type FuelFormValues } from "./fuel-form-model";
 
 const coordinates = (latitude: number, longitude: number) =>
   `${formatNumber(latitude, { minFractionDigits: 5, maxFractionDigits: 5 })}, ${formatNumber(longitude, { minFractionDigits: 5, maxFractionDigits: 5 })}`;
@@ -26,9 +27,9 @@ const coordinates = (latitude: number, longitude: number) =>
 export function LocationField({ capture }: { capture: boolean }) {
   const id = useId();
   const { control, getValues, setValue } = useFormContext<FuelFormValues>();
-  const [latitude, longitude, address] = useWatch({
+  const [latitude, longitude, address, capturedAt, filledAt] = useWatch({
     control,
-    name: ["latitude", "longitude", "location"],
+    name: ["latitude", "longitude", "location", "locationCapturedAt", "filledAt"],
   });
   const { state, locate } = useCurrentLocation();
   const found = state.status === "found" ? state : null;
@@ -44,6 +45,8 @@ export function LocationField({ capture }: { capture: boolean }) {
     if (!found) return;
     setValue("latitude", found.latitude);
     setValue("longitude", found.longitude);
+    setValue("locationAccuracyM", found.accuracyM);
+    setValue("locationCapturedAt", found.capturedAt);
     setValue("location", "");
   }, [found, setValue]);
 
@@ -61,6 +64,8 @@ export function LocationField({ capture }: { capture: boolean }) {
     setValue("latitude", null, { shouldDirty: true });
     setValue("longitude", null, { shouldDirty: true });
     setValue("location", "", { shouldDirty: true });
+    setValue("locationAccuracyM", null);
+    setValue("locationCapturedAt", null);
   };
 
   const hasPlace = latitude !== null && longitude !== null;
@@ -74,6 +79,10 @@ export function LocationField({ capture }: { capture: boolean }) {
           ? "Couldn't get your location"
           : "Not recorded";
   const busy = state.status === "locating" || (hasPlace && !address && lookup.isFetching);
+  // Logging an earlier fill-up from somewhere else records that place, not the pump.
+  const filled = fromLocalDateTime(filledAt);
+  const gap = filled && capturedAt ? captureGapMinutes(filled.toISOString(), capturedAt) : null;
+  const late = hasPlace && gap !== null && gap > LOCATION_LATE_MINUTES;
 
   return (
     <Field>
@@ -105,7 +114,9 @@ export function LocationField({ capture }: { capture: boolean }) {
       <FieldDescription id={`${id}-hint`}>
         {state.status === "denied"
           ? "Allow location for this site in your browser, then refresh. The fill-up saves without it."
-          : "Recorded from your device so you can see where you filled up. Address data © OpenStreetMap contributors."}
+          : late
+            ? "Recorded at a different time from this fill-up, so it may not be where you filled up. Remove it if it isn't."
+            : "Recorded from your device so you can see where you filled up. Address data © OpenStreetMap contributors."}
       </FieldDescription>
     </Field>
   );

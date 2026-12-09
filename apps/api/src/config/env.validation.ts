@@ -72,6 +72,14 @@ const envSchema = z
      * development only (light use); point production at a hosted or self-run OSRM.
      */
     ROUTER_URL: z.url({ protocol: /^https?$/ }).default("https://router.project-osrm.org"),
+    /**
+     * Fuel stations near a fill-up (on an explicit search only): any Overpass API endpoint. The
+     * public instance (default) is for development and light use; self-host Overpass (free, open
+     * source) for real traffic.
+     */
+    STATION_SEARCH_URL: z
+      .url({ protocol: /^https?$/ })
+      .default("https://overpass-api.de/api/interpreter"),
 
     /**
      * Where document files live. `local` (the default outside production) keeps them on disk under

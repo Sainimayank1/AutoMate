@@ -3,12 +3,13 @@ import "leaflet/dist/leaflet.css";
 import { FUEL_UNIT, type FuelLocation, type Vehicle } from "@automate/shared";
 import { DivIcon, latLngBounds, type Layer, Marker } from "leaflet";
 import { type MarkerCluster, MarkerClusterGroup } from "leaflet.markercluster";
-import { ExternalLink, X } from "lucide-react";
+import { BadgeCheck, ExternalLink, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { IdentifyStation } from "@/features/fuel/components/identify-station";
 import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
 import { MAP_ATTRIBUTION, MAP_TILES } from "@/lib/map-tiles";
 import {
@@ -27,8 +28,10 @@ const pin = (size: number, classes: string) =>
     html: `<span class="block size-full rounded-full border-2 ${classes}"></span>`,
     iconSize: [size, size],
   });
-/** A fill-up whose station isn't identified (Phase 2 adds identified stations). */
+/** A fill-up whose station isn't identified, and one whose station the user confirmed. */
 const FILL_UP = pin(16, "border-muted-foreground bg-card");
+const IDENTIFIED = pin(16, "border-primary bg-card");
+const iconOf = (point: FuelLocation) => (point.stationId ? IDENTIFIED : FILL_UP);
 const SELECTED = pin(20, "border-background bg-primary");
 const clusterIcon = (cluster: MarkerCluster) =>
   new DivIcon({
@@ -94,6 +97,8 @@ function FillUpMarkers({
 }) {
   const map = useMap();
   const markers = useRef(new Map<string, Marker>());
+  // Refit only for a different set of fill-ups: linking a station mustn't reset the user's view.
+  const fitted = useRef("");
   useMapEvents({ click: () => onSelect(null) });
 
   useEffect(() => {
@@ -105,7 +110,7 @@ function FillUpMarkers({
       points.map((point) => [
         point.id,
         new Marker([point.latitude, point.longitude], {
-          icon: FILL_UP,
+          icon: iconOf(point),
           // An accessible name for keyboard users (markers take focus; Enter selects).
           title: `${point.stationName ?? "Fill-up"}, ${formatDate(point.filledAt)}`,
           keyboard: true,
@@ -117,16 +122,20 @@ function FillUpMarkers({
     // when the app moves to Leaflet 2.
     const layer = group as unknown as Layer;
     map.addLayer(layer);
-    map.fitBounds(group.getBounds().pad(0.1), { maxZoom: 16 });
+    const ids = points.map((point) => point.id).join();
+    if (ids !== fitted.current) map.fitBounds(group.getBounds().pad(0.1), { maxZoom: 16 });
+    fitted.current = ids;
     return () => void map.removeLayer(layer);
   }, [map, points, onSelect]);
 
   useEffect(() => {
-    const marker = selectedId ? markers.current.get(selectedId) : undefined;
-    marker?.setIcon(SELECTED);
-    // Keep it clear of the details card, which covers the map's lower part (about 220 px).
-    if (marker) map.panInside(marker.getLatLng(), { paddingBottomRight: [0, 240] });
-    return () => void marker?.setIcon(FILL_UP);
+    const point = points.find((item) => item.id === selectedId);
+    const marker = point && markers.current.get(point.id);
+    if (!point || !marker) return;
+    marker.setIcon(SELECTED);
+    // Keep it clear of the details card, which covers the map's lower part (about 260 px).
+    map.panInside(marker.getLatLng(), { paddingBottomRight: [0, 280] });
+    return () => void marker.setIcon(iconOf(point));
   }, [map, selectedId, points]);
 
   return null;
@@ -141,12 +150,21 @@ function FillUpDetails({
   vehicle: Vehicle | undefined;
   onClose: () => void;
 }) {
+  const [identifying, setIdentifying] = useState(false);
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="font-medium break-words">{point.stationName ?? "Fill-up"}</h2>
           <p className="text-muted-foreground tabular-nums">{formatDateTime(point.filledAt)}</p>
+          {point.stationId ? (
+            <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary">
+              <BadgeCheck className="size-3.5" aria-hidden />
+              Station confirmed by you
+            </p>
+          ) : (
+            <p className="mt-0.5 text-xs text-muted-foreground">Station not identified</p>
+          )}
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={onClose}>
           <X />
@@ -167,6 +185,10 @@ function FillUpDetails({
         )}
         {point.location && <p className="text-muted-foreground">{point.location}</p>}
       </div>
+      <Button variant="outline" size="sm" onClick={() => setIdentifying(true)}>
+        {point.stationId ? "Change station" : "Identify station"}
+      </Button>
+      <IdentifyStation fill={point} open={identifying} onOpenChange={setIdentifying} />
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <Link
           to={`/fuel/${point.vehicleId}/${point.id}/edit`}

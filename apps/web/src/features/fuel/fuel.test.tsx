@@ -37,6 +37,9 @@ const entry = (overrides: Partial<FuelEntry> = {}): FuelEntry => ({
   latitude: null,
   longitude: null,
   location: null,
+  locationAccuracyM: null,
+  locationCapturedAt: null,
+  stationId: null,
   paymentMethod: "UPI",
   notes: null,
   distanceKm: 548,
@@ -115,12 +118,15 @@ function stubGeolocation(answer: { latitude: number; longitude: number } | "deni
     configurable: true,
     value: {
       getCurrentPosition: (
-        success: (position: { coords: { latitude: number; longitude: number } }) => void,
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+          timestamp: number;
+        }) => void,
         failure: (error: { code: number; PERMISSION_DENIED: number }) => void,
       ) =>
         answer === "denied"
           ? failure({ code: 1, PERMISSION_DENIED: 1 })
-          : success({ coords: answer }),
+          : success({ coords: { ...answer, accuracy: 12.4 }, timestamp: Date.now() }),
     },
   });
 }
@@ -388,6 +394,16 @@ describe("fill-up location", () => {
       longitude: 77.072605,
     });
 
+    // Logging an earlier fill-up from here records here, not the pump: say so.
+    const when = screen.getByLabelText("Date & time");
+    const now = (when as HTMLInputElement).value;
+    await user.clear(when);
+    await user.type(when, "2026-11-20T08:00");
+    expect(screen.getByText(/Recorded at a different time from this fill-up/)).toBeInTheDocument();
+    await user.clear(when);
+    await user.type(when, now);
+    expect(screen.queryByText(/Recorded at a different time/)).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText("Odometer reading"), "8500");
     await user.type(screen.getByLabelText("Quantity (L)"), "10");
     await user.type(screen.getByLabelText("Price per L"), "100");
@@ -400,6 +416,8 @@ describe("fill-up location", () => {
       latitude: 28.459501,
       longitude: 77.072605,
       location: "IndianOil COCO, Sector 29, Gurugram, Haryana",
+      locationAccuracyM: 12,
+      locationCapturedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
   });
 
@@ -466,6 +484,8 @@ describe("fill-up location", () => {
       latitude: null,
       longitude: null,
       location: null,
+      locationAccuracyM: null,
+      locationCapturedAt: null,
     });
   });
 });
@@ -513,6 +533,8 @@ describe("fuel stations map", () => {
     latitude: 28.4595,
     longitude: 77.0726,
     location: "Sector 29, Gurugram, Haryana",
+    locationCapturedAt: null,
+    stationId: null,
     stationName: "IndianOil XP95",
     fuelType: "PETROL",
     quantity: "32.400",

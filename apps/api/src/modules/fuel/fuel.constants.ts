@@ -1,4 +1,10 @@
-import { FuelType, MileageStatus, PaymentMethod } from "@automate/shared";
+import {
+  FuelType,
+  MileageStatus,
+  PaymentMethod,
+  StationConfidence,
+  StationSource,
+} from "@automate/shared";
 import type { ApiResponseSchemaHost } from "@nestjs/swagger";
 
 type Schema = ApiResponseSchemaHost["schema"];
@@ -33,6 +39,9 @@ export const FUEL_ENTRY_SCHEMA: Schema = {
     latitude: { type: "number", nullable: true, example: 28.4595 },
     longitude: { type: "number", nullable: true, example: 77.0726 },
     location: text("IndianOil COCO, Sector 29, Gurugram, Haryana"),
+    locationAccuracyM: { type: "integer", nullable: true, example: 12 },
+    locationCapturedAt: { type: "string", format: "date-time", nullable: true },
+    stationId: { type: "string", format: "uuid", nullable: true },
     paymentMethod: { type: "string", nullable: true, enum: Object.values(PaymentMethod) },
     notes: text(),
     distanceKm: { type: "integer", nullable: true, example: 548 },
@@ -53,11 +62,38 @@ export const FUEL_LOCATION_SCHEMA: Schema = {
     latitude: { type: "number", example: 28.4595 },
     longitude: { type: "number", example: 77.0726 },
     location: text("IndianOil COCO, Sector 29, Gurugram, Haryana"),
+    locationCapturedAt: { type: "string", format: "date-time", nullable: true },
+    stationId: { type: "string", format: "uuid", nullable: true },
     stationName: text("IndianOil COCO, Sector 29"),
     fuelType: { type: "string", enum: Object.values(FuelType) },
     quantity: decimal("32.400"),
     totalAmount: decimal("3380.00"),
     odometerKm: { type: "integer", example: 8412 },
+  },
+};
+
+/** OpenAPI shape of `StationCandidates` (@automate/shared). */
+export const STATION_CANDIDATES_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    candidates: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          stationId: { type: "string", format: "uuid", nullable: true },
+          source: { type: "string", enum: Object.values(StationSource) },
+          sourceId: text("node/123456789"),
+          name: { type: "string", example: "IndianOil COCO Sector 29" },
+          address: text("Sector 29, Gurugram"),
+          latitude: { type: "number", example: 28.4672 },
+          longitude: { type: "number", example: 77.0647 },
+          distanceM: { type: "integer", example: 40 },
+          confidence: { type: "string", enum: Object.values(StationConfidence) },
+        },
+      },
+    },
+    openStreetMap: { type: "boolean" },
   },
 };
 

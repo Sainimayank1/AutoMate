@@ -128,6 +128,9 @@ export const fuelEntryBaseSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   location: optionalText(200),
+  /** The position's accuracy in metres and when the device took it (cleared with the position). */
+  locationAccuracyM: z.number().int().min(0).max(100_000).nullable().optional(),
+  locationCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
   paymentMethod: z
     .preprocess(blankToNull, z.enum(PaymentMethod, { error: "Choose a payment method" }).nullable())
     .optional(),
@@ -219,6 +222,11 @@ export interface FuelEntry {
   longitude: number | null;
   /** Address of the coordinates, when one was found. */
   location: string | null;
+  locationAccuracyM: number | null;
+  /** ISO instant the position was taken; null for older fill-ups. */
+  locationCapturedAt: string | null;
+  /** The station the user linked (`stationName` is its name). */
+  stationId: string | null;
   paymentMethod: PaymentMethod | null;
   notes: string | null;
   /** Kilometres since the previous fill-up; null for the first one. */
@@ -242,6 +250,8 @@ export interface FuelLocation {
   latitude: number;
   longitude: number;
   location: string | null;
+  locationCapturedAt: string | null;
+  stationId: string | null;
   stationName: string | null;
   fuelType: FuelType;
   quantity: string;
