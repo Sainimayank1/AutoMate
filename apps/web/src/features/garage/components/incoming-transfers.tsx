@@ -41,7 +41,7 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
-  const act = (kind: "accept" | "decline") => {
+  const act = async (kind: "accept" | "decline") => {
     setError(null);
     const parsed = transferCodeSchema.safeParse(code);
     if (!parsed.success) {
@@ -49,24 +49,21 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
       return;
     }
     setCodeError(null);
-    action.mutate(
-      { id: transfer.id, action: kind, code: parsed.data },
-      {
-        onSuccess: (done) => {
-          if (kind === "accept") {
-            toast.success(`${transfer.vehicleName} is now in your garage.`);
-            if (done.vehicleId) void navigate(`/garage/${done.vehicleId}`);
-          } else {
-            toast.success("Transfer declined.");
-          }
-        },
-        onError: (failure) => {
-          const problem = normalizeApiError(failure);
-          if (problem.fieldErrors.code) setCodeError(problem.fieldErrors.code);
-          else setError(problem.message);
-        },
-      },
-    );
+    // Awaited, not mutate()'s callbacks: the refetch after success drops this card, and callbacks
+    // of an unmounted caller never run, which lost the move to the vehicle now and then.
+    try {
+      const done = await action.mutateAsync({ id: transfer.id, action: kind, code: parsed.data });
+      if (kind === "accept") {
+        toast.success(`${transfer.vehicleName} is now in your garage.`);
+        if (done.vehicleId) void navigate(`/garage/${done.vehicleId}`);
+      } else {
+        toast.success("Transfer declined.");
+      }
+    } catch (failure) {
+      const problem = normalizeApiError(failure);
+      if (problem.fieldErrors.code) setCodeError(problem.fieldErrors.code);
+      else setError(problem.message);
+    }
   };
   const sender = transfer.otherParty.name
     ? `${transfer.otherParty.name} (${transfer.otherParty.email})`
@@ -100,10 +97,10 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
-          <Button variant="outline" disabled={busy} onClick={() => act("decline")}>
+          <Button variant="outline" disabled={busy} onClick={() => void act("decline")}>
             Decline
           </Button>
-          <Button disabled={busy} onClick={() => act("accept")}>
+          <Button disabled={busy} onClick={() => void act("accept")}>
             {busy && action.variables?.action === "accept" && <Spinner data-icon="inline-start" />}
             Accept vehicle
           </Button>
