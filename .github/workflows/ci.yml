@@ -1,10 +1,11 @@
-# Every push to main and every pull request: format, lint, types, unit and e2e tests (against a
-# throwaway Postgres), web tests and the production builds. Mirrors the local checks.
+# Every push to main or production and every pull request: format, lint, types, unit and e2e
+# tests (against a throwaway Postgres), web tests and the production builds. Mirrors the local
+# checks.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, production]
   pull_request:
 
 concurrency:
