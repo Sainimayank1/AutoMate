@@ -132,7 +132,8 @@ jobs:
         run: pnpm --filter @automate/web test:e2e
       - name: Server logs
         if: failure()
-        run: tail -n 100 api.log web.log
+        # No logs when a step before the servers' start failed; that step's output has the error.
+        run: tail -n 100 api.log web.log 2>/dev/null || echo "The servers didn't start."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
