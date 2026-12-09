@@ -115,6 +115,9 @@ jobs:
         run: pnpm --filter @automate/api codegen
       - name: Migrate
         run: pnpm --filter @automate/api prisma:deploy
+      # The system expense categories, as every deployment adds them on start (quick-add links name them).
+      - name: Reference data
+        run: pnpm --filter @automate/api prisma:seed
       - name: Build
         run: pnpm --filter @automate/api build && pnpm --filter @automate/web build
       - name: Start the API and the web preview
