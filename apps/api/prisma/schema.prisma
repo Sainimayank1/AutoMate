@@ -345,6 +345,8 @@ model FuelEntry {
   /// Histories are read per vehicle in date order; also serves the cascade from vehicles.
   @@index([tripId])
   @@index([vehicleId, filledAt])
+  /// The fuel map reads every vehicle of a user in date order.
+  @@index([userId, filledAt])
   @@map("fuel_entries")
 }
 

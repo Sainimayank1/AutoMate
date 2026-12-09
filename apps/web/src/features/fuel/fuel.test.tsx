@@ -1,13 +1,22 @@
-import type { FuelEntry, FuelSummary } from "@automate/shared";
+import type { FuelEntry, FuelLocation, FuelSummary } from "@automate/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
+
+// Leaflet doesn't render in jsdom; the map's inputs are what matter here.
+vi.mock("@/features/fuel/components/fuel-map", () => ({
+  default: ({ points }: { points: FuelLocation[] }) => (
+    <div data-testid="fuel-map">
+      {points.map((point) => point.stationName ?? "Fill-up").join(", ")}
+    </div>
+  ),
+}));
 
 const victoris = testVehicle();
 const ENTRIES = `/vehicles/${victoris.id}/fuel-entries`;
@@ -493,5 +502,69 @@ describe("edit fuel", () => {
       notes: "Highway run",
       pricePerUnit: "104.4",
     });
+  });
+});
+
+describe("fuel stations map", () => {
+  const point: FuelLocation = {
+    id: history[0]!.id,
+    vehicleId: victoris.id,
+    filledAt: "2026-11-24T08:30:00.000Z",
+    latitude: 28.4595,
+    longitude: 77.0726,
+    location: "Sector 29, Gurugram, Haryana",
+    stationName: "IndianOil XP95",
+    fuelType: "PETROL",
+    quantity: "32.400",
+    totalAmount: "3380.00",
+    odometerKm: 8412,
+  };
+
+  it("maps the active vehicle's located fill-ups, then every vehicle's", async () => {
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => okPage([point, { ...point, id: "x", stationName: null }]),
+    });
+    const router = renderApp("/fuel/stations");
+
+    expect(await screen.findByTestId("fuel-map")).toHaveTextContent("IndianOil XP95, Fill-up");
+    expect(screen.getByText(/Only fill-ups with a recorded location/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stations" })).toHaveAttribute("aria-selected", "true");
+    expect(calls.at(-1)?.params).toEqual({ vehicleId: victoris.id, page: 1, pageSize: 100 });
+
+    await router.navigate("/fuel/stations?vehicle=all");
+    await waitFor(() => expect(calls.at(-1)?.params).toEqual({ page: 1, pageSize: 100 }));
+  });
+
+  it("tells a first-time empty map from a filtered one, and clears the filters", async () => {
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => okPage([]),
+    });
+    renderApp("/fuel/stations?fuel=DIESEL&from=2026-11-01&to=2026-11-30");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText("No fill-ups with a location match these filters"),
+    ).toBeInTheDocument();
+    expect(calls.at(-1)?.params).toMatchObject({
+      fuelType: "DIESEL",
+      from: "2026-11-01",
+      to: "2026-11-30",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText("No fill-up locations yet")).toBeInTheDocument();
+    expect(calls.at(-1)?.params).toEqual({ vehicleId: victoris.id, page: 1, pageSize: 100 });
+  });
+
+  it("shows a retry when the map can't load", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => fail(500, "INTERNAL_ERROR", "Boom"),
+    });
+    renderApp("/fuel/stations");
+    expect(await screen.findByText("Couldn't load the map")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again|Retry/ })).toBeInTheDocument();
   });
 });

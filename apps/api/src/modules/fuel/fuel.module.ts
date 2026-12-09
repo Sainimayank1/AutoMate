@@ -5,10 +5,11 @@ import { VehiclesModule } from "@/modules/vehicles/vehicles.module";
 
 import { FuelController } from "./fuel.controller";
 import { FuelService } from "./fuel.service";
+import { FuelLocationsController } from "./fuel-locations.controller";
 
 @Module({
   imports: [VehiclesModule, ExpensesModule],
-  controllers: [FuelController],
+  controllers: [FuelController, FuelLocationsController],
   providers: [FuelService],
   exports: [FuelService],
 })

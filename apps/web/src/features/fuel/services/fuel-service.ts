@@ -2,14 +2,19 @@ import type {
   CreateFuelEntryValues,
   FuelEntry,
   FuelEntryListQuery,
+  FuelLocation,
+  FuelLocationQuery,
   FuelSummary,
   ReverseGeocodeResult,
   UpdateFuelEntryValues,
 } from "@automate/shared";
 
-import { request, requestPage } from "@/lib/api-client";
+import { request, requestAllPages, requestPage } from "@/lib/api-client";
 
 const entries = (vehicleId: string) => `/vehicles/${vehicleId}/fuel-entries`;
+
+/** Map filters; none means every vehicle, all dates and fuels. */
+export type FuelLocationParams = Omit<Partial<FuelLocationQuery>, "page" | "pageSize">;
 
 /** List filters; the API defaults the rest (page 1, 20 per page, every fill-up). */
 export type FuelListParams = Partial<FuelEntryListQuery>;
@@ -29,6 +34,13 @@ export const fuelService = {
     request<FuelEntry>({ method: "PATCH", url: `${entries(vehicleId)}/${id}`, data: values }),
   remove: (vehicleId: string, id: string) =>
     request<void>({ method: "DELETE", url: `${entries(vehicleId)}/${id}` }),
+  /**
+   * Every located fill-up the filters match, for the map (all pages).
+   * shortcut: fetches the whole filtered set 100 at a time; load by viewport when histories reach
+   * the thousands.
+   */
+  locations: (params: FuelLocationParams) =>
+    requestAllPages<FuelLocation>({ url: "/fuel-locations", params }),
   /** The address at the device's position, for the add form's automatic location. */
   addressAt: (latitude: number, longitude: number) =>
     request<ReverseGeocodeResult>({

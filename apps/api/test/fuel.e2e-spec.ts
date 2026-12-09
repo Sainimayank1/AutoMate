@@ -9,6 +9,7 @@ import type {
   ApiSuccessResponse,
   Expense,
   FuelEntry,
+  FuelLocation,
   FuelSummary,
   Vehicle,
 } from "@automate/shared";
@@ -285,6 +286,77 @@ describe("Fuel (e2e)", () => {
       longitude: null,
       location: null,
     });
+  });
+
+  it("maps located fill-ups across vehicles, filtered by the account's days, never another user's", async () => {
+    const car = await vehicle(arjun);
+    const bike = await vehicle(arjun);
+    const at = (latitude: number) => ({
+      latitude,
+      longitude: 77.0726,
+      location: "Sector 29, Gurugram, Haryana",
+    });
+    const located = dataOf<FuelEntry>(
+      await as(arjun)
+        .post(entries(car.id), { ...fillUp, ...at(28.4595) })
+        .expect(201),
+    );
+    // No location: stays in the history, never on the map.
+    const unlocated = dataOf<FuelEntry>(
+      await as(arjun)
+        .post(entries(car.id), {
+          ...fillUp,
+          filledAt: "2026-11-25T08:00:00.000Z",
+          odometerKm: "8,600",
+        })
+        .expect(201),
+    );
+    // 20:00 UTC on 26/11 is 01:30 on 27/11 in India, the account's zone.
+    const late = dataOf<FuelEntry>(
+      await as(arjun)
+        .post(entries(bike.id), {
+          ...fillUp,
+          filledAt: "2026-11-26T20:00:00.000Z",
+          odometerKm: "7,100",
+          ...at(28.4601),
+        })
+        .expect(201),
+    );
+    const map = async (token: string, query: string) =>
+      dataOf<FuelLocation[]>(await as(token).get(`/api/v1/fuel-locations?${query}`).expect(200));
+    const ids = (points: FuelLocation[]) => points.map((point) => point.id);
+
+    const carPoints = await map(arjun, `vehicleId=${car.id}`);
+    expect(ids(carPoints)).toEqual([located.id]);
+    // Only what the map shows: no payment method, notes or mileage.
+    expect(carPoints[0]).toEqual({
+      id: located.id,
+      vehicleId: car.id,
+      filledAt: "2026-11-24T08:30:00.000Z",
+      latitude: 28.4595,
+      longitude: 77.0726,
+      location: "Sector 29, Gurugram, Haryana",
+      stationName: "IndianOil XP95",
+      fuelType: "PETROL",
+      quantity: "32.400",
+      totalAmount: "3380.00",
+      odometerKm: 8412,
+    });
+    const every = ids(await map(arjun, "pageSize=100"));
+    expect(every).toEqual(expect.arrayContaining([located.id, late.id]));
+    expect(every).not.toContain(unlocated.id);
+
+    expect(ids(await map(arjun, `vehicleId=${bike.id}&to=2026-11-26`))).toEqual([]);
+    expect(ids(await map(arjun, `vehicleId=${bike.id}&from=2026-11-27&to=2026-11-27`))).toEqual([
+      late.id,
+    ]);
+    expect(ids(await map(arjun, `vehicleId=${car.id}&fuelType=DIESEL`))).toEqual([]);
+    await as(arjun).get(`/api/v1/fuel-locations?from=2026-11-27&to=2026-11-26`).expect(400);
+
+    // Another user: 404 for the vehicle, and none of these points in her own map.
+    await as(priya).get(`/api/v1/fuel-locations?vehicleId=${car.id}`).expect(404);
+    expect(ids(await map(priya, "pageSize=100"))).not.toContain(located.id);
+    await request(app.getHttpServer()).get("/api/v1/fuel-locations").expect(401);
   });
 
   it("looks up the address of a point for signed-in users only", async () => {

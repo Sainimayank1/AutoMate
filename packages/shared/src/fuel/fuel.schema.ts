@@ -179,6 +179,24 @@ export const fuelEntryListQuerySchema = paginationQuerySchema.extend({
 });
 export type FuelEntryListQuery = z.output<typeof fuelEntryListQuerySchema>;
 
+/**
+ * `GET /fuel-locations`: fill-ups with a recorded location, newest first, for the map. Every
+ * vehicle unless one is named; `from` and `to` are days in the account's time zone.
+ */
+export const fuelLocationQuerySchema = paginationQuerySchema
+  .extend({
+    vehicleId: z.uuid().optional(),
+    from: z.iso.date("Enter a valid date").optional(),
+    to: z.iso.date("Enter a valid date").optional(),
+    fuelType: z.enum(FuelType).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.from && value.to && value.from > value.to) {
+      ctx.addIssue({ code: "custom", path: ["to"], message: "Ends before it starts" });
+    }
+  });
+export type FuelLocationQuery = z.output<typeof fuelLocationQuerySchema>;
+
 export type CreateFuelEntryInput = z.input<typeof createFuelEntrySchema>;
 export type CreateFuelEntryValues = z.output<typeof createFuelEntrySchema>;
 export type UpdateFuelEntryValues = z.output<typeof updateFuelEntrySchema>;
@@ -210,6 +228,25 @@ export interface FuelEntry {
   mileageStatus: MileageStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A fill-up on the map: where the device was when it was logged (not proof of which station) and
+ * what was bought.
+ */
+export interface FuelLocation {
+  id: string;
+  vehicleId: string;
+  /** ISO instant. */
+  filledAt: string;
+  latitude: number;
+  longitude: number;
+  location: string | null;
+  stationName: string | null;
+  fuelType: FuelType;
+  quantity: string;
+  totalAmount: string;
+  odometerKm: number;
 }
 
 export interface MileagePoint {

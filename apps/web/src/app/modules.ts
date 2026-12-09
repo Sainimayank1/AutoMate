@@ -88,6 +88,13 @@ export const appModules = [
     icon: Fuel,
     navGroup: "management",
     lazy: () => import("@/features/fuel/fuel-route"),
+    children: [
+      {
+        path: "stations",
+        lazy: () => import("@/features/fuel/stations-route"),
+        handle: { title: "Stations" },
+      },
+    ],
     taskRoutes: [
       { path: "/fuel/new", lazy: () => import("@/features/fuel/new-fuel-entry-route") },
       {

@@ -1,9 +1,43 @@
-import type { FuelEntry } from "@automate/shared";
+import type { FuelEntry, FuelLocation } from "@automate/shared";
 
 import { decimalText } from "@/common/decimal";
 import type { FuelEntry as FuelEntryRow } from "@/generated/prisma/client";
 
 import type { FillMileage } from "./fuel.calculations";
+
+/** The columns a map point reads: no notes, payment or other details the map doesn't show. */
+export const FUEL_LOCATION_SELECT = {
+  id: true,
+  vehicleId: true,
+  filledAt: true,
+  latitude: true,
+  longitude: true,
+  location: true,
+  stationName: true,
+  fuelType: true,
+  quantity: true,
+  totalAmount: true,
+  odometerKm: true,
+} as const;
+
+/** A located fill-up for the map (rows are queried with a location, so the pair is set). */
+export function toFuelLocation(
+  row: Pick<FuelEntryRow, keyof typeof FUEL_LOCATION_SELECT>,
+): FuelLocation {
+  return {
+    id: row.id,
+    vehicleId: row.vehicleId,
+    filledAt: row.filledAt.toISOString(),
+    latitude: row.latitude!.toNumber(),
+    longitude: row.longitude!.toNumber(),
+    location: row.location,
+    stationName: row.stationName,
+    fuelType: row.fuelType,
+    quantity: row.quantity.toFixed(3),
+    totalAmount: row.totalAmount.toFixed(2),
+    odometerKm: row.odometerKm,
+  };
+}
 
 /** The only public shape of a fuel entry row, with its place in the mileage sequence. */
 export function toFuelEntry(

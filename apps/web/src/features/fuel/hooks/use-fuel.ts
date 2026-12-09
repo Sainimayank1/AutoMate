@@ -9,7 +9,11 @@ import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { expenseKeys } from "@/features/expenses/hooks/use-expenses";
-import { type FuelListParams, fuelService } from "@/features/fuel/services/fuel-service";
+import {
+  type FuelListParams,
+  type FuelLocationParams,
+  fuelService,
+} from "@/features/fuel/services/fuel-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
@@ -20,7 +24,19 @@ export const fuelKeys = {
   list: (vehicleId: string, params: FuelListParams) => ["fuel", vehicleId, "list", params] as const,
   summary: (vehicleId: string) => ["fuel", vehicleId, "summary"] as const,
   detail: (vehicleId: string, id: string) => ["fuel", vehicleId, "detail", id] as const,
+  /** Every vehicle's: not under one vehicle's key. */
+  locations: ["fuel-locations"] as const,
+  locationList: (params: FuelLocationParams) => ["fuel-locations", params] as const,
 };
+
+/** Located fill-ups for the map; waits for `enabled` (the garage, which sets the default vehicle). */
+export function useFuelLocations(params: FuelLocationParams, enabled = true) {
+  return useQuery({
+    queryKey: fuelKeys.locationList(params),
+    queryFn: () => fuelService.locations(params),
+    enabled,
+  });
+}
 
 /**
  * One page of a vehicle's fill-ups, newest first (page 1 by default). `vehicleId` may be empty
@@ -69,6 +85,7 @@ function useSyncFuel() {
   return (vehicleId: string) =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: fuelKeys.vehicle(vehicleId) }),
+      queryClient.invalidateQueries({ queryKey: fuelKeys.locations }),
       queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.categories }),

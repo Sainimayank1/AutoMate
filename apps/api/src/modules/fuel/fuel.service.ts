@@ -1,13 +1,18 @@
 import {
+  addDays,
   type CreateFuelEntryValues,
   type DateWindow,
   type FuelEntry,
   type FuelEntryListQuery,
+  type FuelLocation,
+  type FuelLocationQuery,
   FUELS_FOR_VEHICLE,
   type FuelSummary,
   type FuelType,
   isFuelTotalPlausible,
+  pageMeta,
   type UpdateFuelEntryValues,
+  zonedInstant,
 } from "@automate/shared";
 import {
   BadRequestException,
@@ -17,7 +22,7 @@ import {
 } from "@nestjs/common";
 
 import type { TextFormat } from "@/common/format";
-import { Paginated } from "@/common/pagination/paginated";
+import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -25,7 +30,7 @@ import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
 import { byHistoryOrder, computeMileage, fuelInWindow, summarize } from "./fuel.calculations";
-import { toFuelEntry } from "./fuel.mapper";
+import { FUEL_LOCATION_SELECT, toFuelEntry, toFuelLocation } from "./fuel.mapper";
 import { toFuelExpense } from "./fuel-expense";
 
 const NOT_FOUND = "Fuel entry not found";
@@ -66,6 +71,40 @@ export class FuelService {
           )),
     );
     return Paginated.of(matches, page);
+  }
+
+  /**
+   * Fill-ups with a recorded location, newest first, from every vehicle of the user's or one, for
+   * the map. Filters run in the database before paging; days are the account's own.
+   */
+  async locations(
+    userId: string,
+    { vehicleId, from, to, fuelType, ...page }: FuelLocationQuery,
+  ): Promise<Paginated<FuelLocation>> {
+    if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
+    const { timeZone } = await this.regional.of(userId);
+    const where: Prisma.FuelEntryWhereInput = {
+      userId,
+      latitude: { not: null },
+      ...(vehicleId && { vehicleId }),
+      ...(fuelType && { fuelType }),
+      ...((from || to) && {
+        filledAt: {
+          ...(from && { gte: zonedInstant(from, timeZone) }),
+          ...(to && { lt: zonedInstant(addDays(to, 1), timeZone) }),
+        },
+      }),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.fuelEntry.findMany({
+        where,
+        select: FUEL_LOCATION_SELECT,
+        orderBy: [{ filledAt: "desc" }, { id: "desc" }],
+        ...pageArgs(page),
+      }),
+      this.prisma.fuelEntry.count({ where }),
+    ]);
+    return new Paginated(rows.map(toFuelLocation), pageMeta(page, total));
   }
 
   /** Whether the vehicle has any fill-up. */

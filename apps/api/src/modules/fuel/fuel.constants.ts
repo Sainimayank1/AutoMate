@@ -43,6 +43,24 @@ export const FUEL_ENTRY_SCHEMA: Schema = {
   },
 };
 
+/** OpenAPI shape of `FuelLocation` (@automate/shared). */
+export const FUEL_LOCATION_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    id: { type: "string", format: "uuid" },
+    vehicleId: { type: "string", format: "uuid" },
+    filledAt: { type: "string", format: "date-time" },
+    latitude: { type: "number", example: 28.4595 },
+    longitude: { type: "number", example: 77.0726 },
+    location: text("IndianOil COCO, Sector 29, Gurugram, Haryana"),
+    stationName: text("IndianOil COCO, Sector 29"),
+    fuelType: { type: "string", enum: Object.values(FuelType) },
+    quantity: decimal("32.400"),
+    totalAmount: decimal("3380.00"),
+    odometerKm: { type: "integer", example: 8412 },
+  },
+};
+
 /** OpenAPI shape of `FuelSummary` (@automate/shared). */
 export const FUEL_SUMMARY_SCHEMA: Schema = {
   type: "object",
