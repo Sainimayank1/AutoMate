@@ -40,7 +40,7 @@ export class HealthController {
     return this.health.check();
   }
 
-  /** For uptime-monitor pings (deployment.md §2b): a database query would keep Neon awake. */
+  /** For uptime-monitor keep-awake pings: a query would keep a serverless database awake. */
   @Get("live")
   @Public()
   @SkipThrottle()

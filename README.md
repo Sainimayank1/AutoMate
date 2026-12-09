@@ -342,10 +342,11 @@ GitHub Actions runs all of these on every push to `main` and every pull request.
   Guides: [self-hosting](docs/deployment/self-hosting.md) (install, updates, rollback) and
   [backup and restore](docs/deployment/backup-and-restore.md) (with a cron-ready
   `deploy/backup.sh`).
-- **Alternative: managed free tiers.** The web app on Cloudflare Pages, the API on Render,
-  PostgreSQL on Neon and files on Cloudflare R2. The repository includes the configuration
-  (`render.yaml`, `apps/web/public/_redirects` and `_headers`); the guide is
-  [docs/architecture/deployment.md](docs/architecture/deployment.md).
+- **Any other host.** The API is a Node.js app on PostgreSQL (build and start commands in
+  [apps/api/README.md](apps/api/README.md#deploying)) and the web app is static files
+  (`apps/web/public/_redirects` and `_headers` work on Cloudflare Pages and Netlify). Every
+  setting is in [environment variables](docs/development/environment-variables.md). The
+  maintainers' own setup (Cloudflare Pages, Render, Neon, R2) is kept on the `production` branch.
 
 In any deployment: set strong secrets, serve over HTTPS, never expose PostgreSQL to the internet,
 and back up the database and files regularly. See [SECURITY.md](SECURITY.md).

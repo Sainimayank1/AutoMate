@@ -170,7 +170,7 @@ Roles and permissions are not built. The product has no roles: every record belo
 
 ## 8. Health checks
 
-`GET /api/v1/health` (public, not rate-limited) pings PostgreSQL with a 3 s timeout, generous enough for a serverless database waking from idle. When `REDIS_ENABLED=true` it also pings Redis. `GET /api/v1/health/live` only answers that the API is running, without touching the database, for keep-awake pings ([deployment.md §2b](deployment.md#2b-keeping-the-api-awake-optional)).
+`GET /api/v1/health` (public, not rate-limited) pings PostgreSQL with a 3 s timeout, generous enough for a serverless database waking from idle. When `REDIS_ENABLED=true` it also pings Redis. `GET /api/v1/health/live` only answers that the API is running, without touching the database, for keep-awake pings from an uptime monitor.
 
 - 200: `data = { status: "ok", checks: { database: "up" }, app: { name, environment, apiVersion, uptimeSeconds } }`
 - 503 `SERVICE_UNAVAILABLE`: `error.details[0]` holds the same report with the failing check `down`. Only up/down is exposed, never driver messages.

@@ -29,7 +29,8 @@ pnpm + Turborepo monorepo · TypeScript strict
 - `apps/web`: React + Vite, shadcn/ui + Tailwind, TanStack Query, Zustand, React Hook Form + Zod, Axios, Recharts, TanStack Table
 - `apps/api`: NestJS (REST, Swagger), Prisma + PostgreSQL, JWT + Passport, argon2, pino
 - `packages/shared`: Zod schemas, types, enums, constants used by both apps
-- Local: Docker Compose. Hosting: Cloudflare Pages (web), Render (api), Neon (DB), R2 (files); config and steps in `docs/architecture/deployment.md`, CI in `.github/workflows/ci.yml`. Redis/BullMQ only when needed.
+- Local: Docker Compose. Self-hosting: `docker-compose.prod.yml` (`docs/deployment/self-hosting.md`). CI in `.github/workflows/ci.yml`. Redis/BullMQ only when needed.
+- **Branches:** `main` holds the app and the generic setup; contributors work against it. The maintainers' hosted setup (Cloudflare Pages, Render, Neon, R2: `render.yaml`, the Pages proxy in `functions/`, `docs/architecture/deployment.md`) lives only on `production`, which Render and Pages deploy. `production` takes `main` by a merge commit (never squash or rebase); never merge `production` into `main`.
 
 ## Build order (do not build everything at once)
 

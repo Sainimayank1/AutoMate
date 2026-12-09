@@ -21,8 +21,10 @@ Run AutoMate on one server: PostgreSQL, the API and the web app, with automatic 
   one-off: migrations + reference data, then exits
 ```
 
-Prefer managed services instead? See [the managed-hosting guide](../architecture/deployment.md)
-(Cloudflare Pages, Render, Neon and R2).
+Prefer managed services instead? Any Node.js host and PostgreSQL work: see
+[Deploying](../../apps/api/README.md#deploying) and the
+[environment variables](../development/environment-variables.md). The maintainers' own Cloudflare
+Pages, Render, Neon and R2 setup is kept on the `production` branch.
 
 ## What you need
 

@@ -7,9 +7,10 @@ export const PROXY_SECRET_HEADER = "x-proxy-secret";
 export const PROXY_CLIENT_IP_HEADER = "x-client-ip";
 
 /**
- * Behind the optional Cloudflare Pages proxy (`functions/api/[[path]].ts`) every request comes
- * from Cloudflare, so rate limits would lump all users together. A request carrying the shared
- * secret gets the client address the proxy saw; any other request keeps the `trust proxy` one.
+ * Behind a same-site proxy (the maintainers run a Cloudflare Pages Function, kept on the
+ * `production` branch) every request comes from the proxy, so rate limits would lump all users
+ * together. A request carrying the shared secret gets the client address the proxy saw; any other
+ * request keeps the `trust proxy` one.
  */
 export function proxyClientIpMiddleware(secret: string) {
   const expected = Buffer.from(secret);
