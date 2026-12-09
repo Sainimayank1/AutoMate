@@ -4,6 +4,7 @@ Start with the [project README](../README.md). This folder holds everything deep
 
 ## Using and running AutoMate
 
+- [Fuel stations guide](guides/fuel-stations.md): the fill-up map, identifying stations, station pages and location privacy.
 - [Environment variables](development/environment-variables.md): every setting the API and web app read.
 - [Database](development/database.md): migrations, seeding (including the demo data), resets and backups.
 - [Troubleshooting](development/troubleshooting.md): common problems and fixes.
@@ -30,7 +31,8 @@ How the code is organised and why:
 - [Backend](architecture/backend.md), [API conventions](architecture/api-conventions.md),
   [Database](architecture/database.md), [Security](architecture/security.md)
 - [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md)
-- Modules: [Dashboard](architecture/dashboard.md), [Expenses](architecture/expenses.md),
+- Modules: [Dashboard](architecture/dashboard.md), [Fuel stations](architecture/fuel-stations.md),
+  [Expenses](architecture/expenses.md),
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),
   [Trips](architecture/trips.md), [Analytics](architecture/analytics.md),
   [Notifications](architecture/notifications.md), [Settings](architecture/settings.md),

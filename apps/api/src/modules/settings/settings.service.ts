@@ -263,6 +263,7 @@ export class SettingsService {
     const data = {
       theme: values.theme,
       defaultVehicleId: values.defaultVehicleId,
+      fuelLocation: values.fuelLocation,
       ...values.regional,
       notifyEnabled: notifications.enabled,
       notifyDocuments: notifications.documents,
@@ -430,6 +431,7 @@ function toPreferences(row: UserPreference | null, lastEmail: Date | null): User
   return {
     theme: row?.theme ?? ThemePreference.DARK,
     defaultVehicleId: row?.defaultVehicleId ?? null,
+    fuelLocation: row?.fuelLocation ?? true,
     notifications: row
       ? {
           enabled: row.notifyEnabled,

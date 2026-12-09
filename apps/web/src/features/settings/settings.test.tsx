@@ -14,6 +14,7 @@ const victoris = testVehicle();
 const preferences: UserPreferences = {
   theme: "DARK",
   defaultVehicleId: null,
+  fuelLocation: true,
   notifications: {
     enabled: true,
     documents: true,
@@ -84,10 +85,15 @@ describe("settings", () => {
     expect(await screen.findByRole("heading", { name: testUser.name })).toBeInTheDocument();
     await user.click(await screen.findByRole("radio", { name: "Light" }));
     await user.click(screen.getByRole("switch", { name: "Trip reminders" }));
+    await user.click(screen.getByRole("switch", { name: "Record fill-up locations" }));
     const patches = () =>
       calls.filter((call) => call.method === "patch" && call.url === "/users/me/preferences");
-    await waitFor(() => expect(patches()).toHaveLength(2));
-    expect(patches().map(body)).toEqual([{ theme: "LIGHT" }, { notifications: { trips: false } }]);
+    await waitFor(() => expect(patches()).toHaveLength(3));
+    expect(patches().map(body)).toEqual([
+      { theme: "LIGHT" },
+      { notifications: { trips: false } },
+      { fuelLocation: false },
+    ]);
     expect(screen.getByText("DD/MM/YYYY")).toBeInTheDocument();
   });
 

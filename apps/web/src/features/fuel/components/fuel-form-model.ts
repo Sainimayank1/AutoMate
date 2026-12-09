@@ -36,6 +36,11 @@ export type FuelFormValues = {
   latitude: number | null;
   longitude: number | null;
   location: string;
+  /** From the device with the position; null when unknown. */
+  locationAccuracyM: number | null;
+  locationCapturedAt: string | null;
+  /** The linked station, shown only (links change in the Stations tab, never through this form). */
+  stationId: string | null;
   notes: string;
 };
 
@@ -96,6 +101,9 @@ export function newFuelForm(vehicle: Vehicle, history: FuelEntry[] = []): FuelFo
     latitude: null,
     longitude: null,
     location: "",
+    locationAccuracyM: null,
+    locationCapturedAt: null,
+    stationId: null,
     notes: "",
   };
 }
@@ -116,6 +124,9 @@ export function toFuelForm(entry: FuelEntry): FuelFormValues {
     latitude: entry.latitude,
     longitude: entry.longitude,
     location: entry.location ?? "",
+    locationAccuracyM: entry.locationAccuracyM,
+    locationCapturedAt: entry.locationCapturedAt,
+    stationId: entry.stationId,
     notes: entry.notes ?? "",
   };
 }

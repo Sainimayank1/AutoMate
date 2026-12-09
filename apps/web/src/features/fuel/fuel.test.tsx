@@ -1,13 +1,30 @@
-import type { FuelEntry, FuelSummary } from "@automate/shared";
+import {
+  DEFAULT_REGIONAL,
+  type FuelEntry,
+  type FuelLocation,
+  type FuelSummary,
+  type StationRanking,
+  type StationsSummary,
+  type UserPreferences,
+} from "@automate/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
+
+// Leaflet doesn't render in jsdom; the map's inputs are what matter here.
+vi.mock("@/features/fuel/components/fuel-map", () => ({
+  default: ({ points }: { points: FuelLocation[] }) => (
+    <div data-testid="fuel-map">
+      {points.map((point) => point.stationName ?? "Fill-up").join(", ")}
+    </div>
+  ),
+}));
 
 const victoris = testVehicle();
 const ENTRIES = `/vehicles/${victoris.id}/fuel-entries`;
@@ -28,6 +45,9 @@ const entry = (overrides: Partial<FuelEntry> = {}): FuelEntry => ({
   latitude: null,
   longitude: null,
   location: null,
+  locationAccuracyM: null,
+  locationCapturedAt: null,
+  stationId: null,
   paymentMethod: "UPI",
   notes: null,
   distanceKm: 548,
@@ -85,11 +105,38 @@ type Routes = Record<
   (config: InternalAxiosRequestConfig) => MockReply | Promise<MockReply>
 >;
 
-/** Answers by "METHOD url"; everything else is a 404. */
+const preferences = (fuelLocation = true): UserPreferences => ({
+  theme: "DARK",
+  defaultVehicleId: null,
+  fuelLocation,
+  notifications: {
+    enabled: true,
+    documents: true,
+    maintenance: true,
+    payments: true,
+    trips: true,
+    fuel: true,
+    monthlySummary: false,
+    email: false,
+  },
+  quietHours: null,
+  reminderTiming: {
+    documentDays: [30, 7, 1],
+    serviceLeadDays: 30,
+    serviceLeadKm: 1000,
+    paymentDays: 3,
+  },
+  regional: DEFAULT_REGIONAL,
+  calendarFeed: { enabled: false, createdAt: null, lastAccessedAt: null },
+  emailLastSentAt: null,
+});
+
+/** Answers by "METHOD url" (default preferences included); everything else is a 404. */
 function api(routes: Routes) {
   return mockApi((config) => {
     const key = `${(config.method ?? "get").toUpperCase()} ${config.url}`;
-    return routes[key]?.(config) ?? fail(404, "NOT_FOUND", "Not found");
+    const route = routes[key] ?? (key === "GET /users/me/preferences" && (() => ok(preferences())));
+    return route ? route(config) : fail(404, "NOT_FOUND", "Not found");
   });
 }
 const bodyOf = (config: InternalAxiosRequestConfig | undefined) =>
@@ -106,12 +153,15 @@ function stubGeolocation(answer: { latitude: number; longitude: number } | "deni
     configurable: true,
     value: {
       getCurrentPosition: (
-        success: (position: { coords: { latitude: number; longitude: number } }) => void,
+        success: (position: {
+          coords: { latitude: number; longitude: number; accuracy: number };
+          timestamp: number;
+        }) => void,
         failure: (error: { code: number; PERMISSION_DENIED: number }) => void,
       ) =>
         answer === "denied"
           ? failure({ code: 1, PERMISSION_DENIED: 1 })
-          : success({ coords: answer }),
+          : success({ coords: { ...answer, accuracy: 12.4 }, timestamp: Date.now() }),
     },
   });
 }
@@ -379,6 +429,16 @@ describe("fill-up location", () => {
       longitude: 77.072605,
     });
 
+    // Logging an earlier fill-up from here records here, not the pump: say so.
+    const when = screen.getByLabelText("Date & time");
+    const now = (when as HTMLInputElement).value;
+    await user.clear(when);
+    await user.type(when, "2026-11-20T08:00");
+    expect(screen.getByText(/Recorded at a different time from this fill-up/)).toBeInTheDocument();
+    await user.clear(when);
+    await user.type(when, now);
+    expect(screen.queryByText(/Recorded at a different time/)).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText("Odometer reading"), "8500");
     await user.type(screen.getByLabelText("Quantity (L)"), "10");
     await user.type(screen.getByLabelText("Price per L"), "100");
@@ -391,7 +451,52 @@ describe("fill-up location", () => {
       latitude: 28.459501,
       longitude: 77.072605,
       location: "IndianOil COCO, Sector 29, Gurugram, Haryana",
+      locationAccuracyM: 12,
+      locationCapturedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     });
+  });
+
+  it("asks for the position only when tapped while automatic location is off", async () => {
+    let asked = 0;
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition: (
+          success: (position: {
+            coords: { latitude: number; longitude: number; accuracy: number };
+            timestamp: number;
+          }) => void,
+        ) => {
+          asked++;
+          success({
+            coords: { latitude: 28.4595, longitude: 77.0726, accuracy: 10 },
+            timestamp: Date.now(),
+          });
+        },
+      },
+    });
+    api({
+      "GET /users/me/preferences": () => ok(preferences(false)),
+      "GET /vehicles": () => okPage([victoris]),
+      [`GET ${ENTRIES}`]: () => okPage([]),
+      "POST /geocode/reverse": () => ok({ address: "Sector 29, Gurugram, Haryana" }),
+    });
+    renderApp("/fuel/new");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(
+        "Automatic location is off in Settings. Tap to record it for this fill-up.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Location/)).toHaveValue("Not recorded");
+    expect(asked).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: "Record location" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Location/)).toHaveValue("Sector 29, Gurugram, Haryana"),
+    );
+    expect(asked).toBe(1);
   });
 
   it("keeps a location removed while its address was still loading", async () => {
@@ -406,7 +511,9 @@ describe("fill-up location", () => {
     const router = renderApp("/fuel/new");
     const user = userEvent.setup();
 
-    expect(await screen.findByLabelText(/Location/)).toHaveValue("Looking up the address…");
+    // Once the preferences say automatic location is on.
+    const location = await screen.findByLabelText(/Location/);
+    await waitFor(() => expect(location).toHaveValue("Looking up the address…"));
     await user.click(screen.getByRole("button", { name: "Remove location" }));
     answer(ok({ address: "Sector 29, Gurugram, Haryana" }));
     await waitFor(() => expect(screen.getByLabelText(/Location/)).toHaveValue("Not recorded"));
@@ -432,9 +539,8 @@ describe("fill-up location", () => {
     const router = renderApp("/fuel/new");
     const user = userEvent.setup();
 
-    expect(await screen.findByLabelText(/Location/)).toHaveValue(
-      "Location access is blocked for this site",
-    );
+    const location = await screen.findByLabelText(/Location/);
+    await waitFor(() => expect(location).toHaveValue("Location access is blocked for this site"));
 
     // Allowed on retry; no address found, so the coordinates show.
     stubGeolocation({ latitude: 28.4595, longitude: 77.0726 });
@@ -457,6 +563,8 @@ describe("fill-up location", () => {
       latitude: null,
       longitude: null,
       location: null,
+      locationAccuracyM: null,
+      locationCapturedAt: null,
     });
   });
 });
@@ -493,5 +601,187 @@ describe("edit fuel", () => {
       notes: "Highway run",
       pricePerUnit: "104.4",
     });
+  });
+});
+
+describe("fuel stations map", () => {
+  const point: FuelLocation = {
+    id: history[0]!.id,
+    vehicleId: victoris.id,
+    filledAt: "2026-11-24T08:30:00.000Z",
+    latitude: 28.4595,
+    longitude: 77.0726,
+    location: "Sector 29, Gurugram, Haryana",
+    locationCapturedAt: null,
+    stationId: null,
+    stationName: "IndianOil XP95",
+    fuelType: "PETROL",
+    quantity: "32.400",
+    totalAmount: "3380.00",
+    odometerKm: 8412,
+  };
+
+  const noStations: StationsSummary = {
+    stations: 0,
+    visits: 0,
+    totalAmount: "0.00",
+    share: 0,
+    quantities: [],
+    fillUps: { total: 3, totalAmount: "8241.34", locatedUnlinked: 1, unlocated: 2 },
+  };
+  const located = (calls: InternalAxiosRequestConfig[]) =>
+    calls.filter((call) => call.url === "/fuel-locations").at(-1)?.params as unknown;
+
+  it("maps the active vehicle's located fill-ups, then every vehicle's", async () => {
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => okPage([point, { ...point, id: "x", stationName: null }]),
+      "GET /fuel-stations/summary": () => ok(noStations),
+    });
+    const router = renderApp("/fuel/stations");
+
+    expect(await screen.findByTestId("fuel-map")).toHaveTextContent("IndianOil XP95, Fill-up");
+    expect(screen.getByText(/Only fill-ups with a recorded location/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stations" })).toHaveAttribute("aria-selected", "true");
+    expect(located(calls)).toEqual({ vehicleId: victoris.id, page: 1, pageSize: 100 });
+    // How much of the history the station figures see; no ranking without a station.
+    const quality = (await screen.findByText(/0 of 3 fill-ups are linked to a station\./)).closest(
+      "p",
+    )!;
+    expect(quality).toHaveTextContent(
+      "0 of 3 fill-ups are linked to a station. 1 more has a location: identify its station. 2 have no location and stay out of the station figures.",
+    );
+    expect(screen.queryByText("Your stations")).not.toBeInTheDocument();
+
+    // Past fill-ups: the map narrows to those without a station, until "Show all".
+    const user = userEvent.setup();
+    await user.click(within(quality).getByRole("button", { name: "identify its station" }));
+    expect(await screen.findByText(/Showing fill-ups without a station/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(located(calls)).toEqual({
+        vehicleId: victoris.id,
+        unidentified: true,
+        page: 1,
+        pageSize: 100,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    // Every fill-up again (from the cache).
+    await waitFor(() =>
+      expect(screen.queryByText(/Showing fill-ups without a station/)).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("fuel-map")).toHaveTextContent("IndianOil XP95, Fill-up");
+
+    await router.navigate("/fuel/stations?vehicle=all");
+    await waitFor(() => expect(located(calls)).toEqual({ page: 1, pageSize: 100 }));
+  });
+
+  it("totals your stations and ranks them, by visits or another measure", async () => {
+    const ranked = (id: string, name: string, visits: number, share: number): StationRanking => ({
+      id,
+      source: "USER",
+      sourceId: null,
+      name,
+      address: null,
+      latitude: 28.46,
+      longitude: 77.07,
+      share,
+      stats: {
+        visits,
+        totalAmount: "3380.00",
+        averageAmount: "3380.00",
+        quantities: [{ unit: "L", visits, total: "32.400", average: "32.400" }],
+        firstVisit: "2026-11-24T08:30:00.000Z",
+        lastVisit: "2026-11-24T08:30:00.000Z",
+        vehicles: [],
+      },
+    });
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => okPage([point]),
+      "GET /fuel-stations/summary": () =>
+        ok({
+          ...noStations,
+          stations: 2,
+          visits: 3,
+          totalAmount: "6760.00",
+          share: 82,
+          quantities: [{ unit: "L", visits: 3, total: "64.800", average: "21.600" }],
+          fillUps: { total: 3, totalAmount: "8241.34", locatedUnlinked: 0, unlocated: 0 },
+        }),
+      "GET /fuel-stations": (config) =>
+        okPage(
+          (config.params as { sort: string }).sort === "visits"
+            ? [ranked("a", "HP Sohna Road", 2, 41), ranked("b", "Shell Golf Course Rd", 1, 41)]
+            : [ranked("b", "Shell Golf Course Rd", 1, 41), ranked("a", "HP Sohna Road", 2, 41)],
+        ),
+    });
+    renderApp("/fuel/stations");
+    const user = userEvent.setup();
+
+    const summary = within(await screen.findByRole("region", { name: "Station summary" }));
+    expect(await summary.findByText("₹6,760.00")).toBeInTheDocument();
+    expect(summary.getByText("82% of your fuel spend")).toBeInTheDocument();
+    expect(summary.getByText("3 of 3 fill-ups are linked to a station.")).toBeInTheDocument();
+
+    const first = await screen.findByRole("link", { name: "HP Sohna Road" });
+    expect(first).toHaveAttribute("href", "/fuel/stations/a");
+    expect(screen.getByText("2 visits · 32.4 L · last 24/11/2026")).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "HP Sohna Road: 41% of your fuel spend" }),
+    ).toBeInTheDocument();
+    expect(calls.filter((call) => call.url === "/fuel-stations").at(-1)?.params).toEqual({
+      vehicleId: victoris.id,
+      sort: "visits",
+      page: 1,
+    });
+
+    await user.click(screen.getByRole("combobox", { name: "Rank stations by" }));
+    await user.click(await screen.findByRole("option", { name: "Recently visited" }));
+    await waitFor(() =>
+      expect(screen.getAllByRole("link", { name: /Sohna|Golf/ })[0]).toHaveTextContent(
+        "Shell Golf Course Rd",
+      ),
+    );
+    expect(calls.filter((call) => call.url === "/fuel-stations").at(-1)?.params).toMatchObject({
+      sort: "recent",
+    });
+  });
+
+  it("tells a first-time empty map from a filtered one, and clears the filters", async () => {
+    const calls = api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => okPage([]),
+      "GET /fuel-stations/summary": () =>
+        ok({ ...noStations, fillUps: { ...noStations.fillUps, total: 0 } }),
+    });
+    renderApp("/fuel/stations?fuel=DIESEL&from=2026-11-01&to=2026-11-30");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText("No fill-ups with a location match these filters"),
+    ).toBeInTheDocument();
+    expect(located(calls)).toMatchObject({
+      fuelType: "DIESEL",
+      from: "2026-11-01",
+      to: "2026-11-30",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText("No fill-up locations yet")).toBeInTheDocument();
+    expect(located(calls)).toEqual({ vehicleId: victoris.id, page: 1, pageSize: 100 });
+    // No fill-ups at all: no station figures either.
+    expect(screen.queryByRole("region", { name: "Station summary" })).not.toBeInTheDocument();
+  });
+
+  it("shows a retry when the map can't load", async () => {
+    api({
+      "GET /vehicles": () => okPage([victoris]),
+      "GET /fuel-locations": () => fail(500, "INTERNAL_ERROR", "Boom"),
+      "GET /fuel-stations/summary": () => ok(noStations),
+    });
+    renderApp("/fuel/stations");
+    expect(await screen.findByText("Couldn't load the map")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again|Retry/ })).toBeInTheDocument();
   });
 });

@@ -128,6 +128,9 @@ export const fuelEntryBaseSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   location: optionalText(200),
+  /** The position's accuracy in metres and when the device took it (cleared with the position). */
+  locationAccuracyM: z.number().int().min(0).max(100_000).nullable().optional(),
+  locationCapturedAt: z.iso.datetime({ offset: true }).nullable().optional(),
   paymentMethod: z
     .preprocess(blankToNull, z.enum(PaymentMethod, { error: "Choose a payment method" }).nullable())
     .optional(),
@@ -179,6 +182,47 @@ export const fuelEntryListQuerySchema = paginationQuerySchema.extend({
 });
 export type FuelEntryListQuery = z.output<typeof fuelEntryListQuerySchema>;
 
+/** Every vehicle unless one is named; `from` and `to` are days in the account's time zone. */
+const fuelFilters = {
+  vehicleId: z.uuid().optional(),
+  from: z.iso.date("Enter a valid date").optional(),
+  to: z.iso.date("Enter a valid date").optional(),
+  fuelType: z.enum(FuelType).optional(),
+};
+const datesInOrder = (value: { from?: string; to?: string }, ctx: z.RefinementCtx) => {
+  if (value.from && value.to && value.from > value.to) {
+    ctx.addIssue({ code: "custom", path: ["to"], message: "Ends before it starts" });
+  }
+};
+
+/** `GET /fuel-stations/:id`: the map's filters, applied to a station's figures. */
+export const fuelFiltersSchema = z.object(fuelFilters).superRefine(datesInOrder);
+export type FuelFilters = z.output<typeof fuelFiltersSchema>;
+
+/**
+ * `GET /fuel-locations` (fill-ups with a recorded location, for the map) and
+ * `GET /fuel-stations/:id/fill-ups`: newest first, filtered, a page at a time.
+ */
+export const fuelLocationQuerySchema = paginationQuerySchema
+  .extend({
+    ...fuelFilters,
+    /** The map only: just the fill-ups without a station, to identify past ones. */
+    unidentified: z.stringbool().optional(),
+  })
+  .superRefine(datesInOrder);
+export type FuelLocationQuery = z.output<typeof fuelLocationQuerySchema>;
+
+/**
+ * `GET /fuel-stations`: your stations ranked by visits, spend, fuel bought (in the filtered fuel's
+ * unit, litres without one) or the latest visit, after the map's filters.
+ */
+export const STATION_SORTS = ["visits", "spend", "quantity", "recent"] as const;
+export type StationSort = (typeof STATION_SORTS)[number];
+export const stationListQuerySchema = paginationQuerySchema
+  .extend({ ...fuelFilters, sort: z.enum(STATION_SORTS).default("visits") })
+  .superRefine(datesInOrder);
+export type StationListQuery = z.output<typeof stationListQuerySchema>;
+
 export type CreateFuelEntryInput = z.input<typeof createFuelEntrySchema>;
 export type CreateFuelEntryValues = z.output<typeof createFuelEntrySchema>;
 export type UpdateFuelEntryValues = z.output<typeof updateFuelEntrySchema>;
@@ -201,6 +245,11 @@ export interface FuelEntry {
   longitude: number | null;
   /** Address of the coordinates, when one was found. */
   location: string | null;
+  locationAccuracyM: number | null;
+  /** ISO instant the position was taken; null for older fill-ups. */
+  locationCapturedAt: string | null;
+  /** The station the user linked (`stationName` is its name). */
+  stationId: string | null;
   paymentMethod: PaymentMethod | null;
   notes: string | null;
   /** Kilometres since the previous fill-up; null for the first one. */
@@ -210,6 +259,27 @@ export interface FuelEntry {
   mileageStatus: MileageStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A fill-up on the map: where the device was when it was logged (not proof of which station) and
+ * what was bought.
+ */
+export interface FuelLocation {
+  id: string;
+  vehicleId: string;
+  /** ISO instant. */
+  filledAt: string;
+  latitude: number;
+  longitude: number;
+  location: string | null;
+  locationCapturedAt: string | null;
+  stationId: string | null;
+  stationName: string | null;
+  fuelType: FuelType;
+  quantity: string;
+  totalAmount: string;
+  odometerKm: number;
 }
 
 export interface MileagePoint {

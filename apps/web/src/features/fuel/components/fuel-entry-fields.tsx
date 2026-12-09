@@ -63,6 +63,7 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
   const { control, getValues, setValue, getFieldState, formState } =
     useFormContext<FuelFormValues>();
   const fuelType = useWatch({ control, name: "fuelType" });
+  const linkedStation = useWatch({ control, name: "stationId" });
   const unit = FUEL_UNIT[fuelType];
   // Once the amount paid is typed in, quantity and price stop overwriting it. A saved fill-up
   // already has what was paid: correcting its price or quantity doesn't change that.
@@ -329,6 +330,11 @@ export function FuelEntryFields({ vehicle, vehicles, history, editingId }: FuelE
           name="stationName"
           label="Fuel station"
           optional
+          description={
+            linkedStation
+              ? "Confirmed on the Stations map. Typing a different name removes that link."
+              : undefined
+          }
           render={(field) => (
             <>
               <Input

@@ -1,15 +1,21 @@
 import type {
   CreateFuelEntryValues,
   FuelEntry,
+  FuelStationLinkValues,
   Page,
+  StationSort,
   UpdateFuelEntryValues,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { expenseKeys } from "@/features/expenses/hooks/use-expenses";
-import { type FuelListParams, fuelService } from "@/features/fuel/services/fuel-service";
+import {
+  type FuelListParams,
+  type FuelLocationParams,
+  fuelService,
+} from "@/features/fuel/services/fuel-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
@@ -20,7 +26,107 @@ export const fuelKeys = {
   list: (vehicleId: string, params: FuelListParams) => ["fuel", vehicleId, "list", params] as const,
   summary: (vehicleId: string) => ["fuel", vehicleId, "summary"] as const,
   detail: (vehicleId: string, id: string) => ["fuel", vehicleId, "detail", id] as const,
+  /** Every vehicle's: not under one vehicle's key. */
+  locations: ["fuel-locations"] as const,
+  locationList: (params: FuelLocationParams) => ["fuel-locations", params] as const,
+  candidates: (id: string, openStreetMap: boolean) =>
+    ["fuel-station-candidates", id, openStreetMap] as const,
+  /** Every station's page: any fill-up write may change its figures. */
+  stations: ["fuel-stations"] as const,
+  ranking: (params: FuelLocationParams & { sort: StationSort; page: number }) =>
+    ["fuel-stations", "list", params] as const,
+  stationsSummary: (params: FuelLocationParams) => ["fuel-stations", "summary", params] as const,
+  station: (id: string, params: FuelLocationParams) => ["fuel-stations", id, params] as const,
+  stationFillUps: (id: string, params: FuelLocationParams & { page: number }) =>
+    ["fuel-stations", id, "fill-ups", params] as const,
 };
+
+/** One page of your stations, ranked (the map's filters). */
+export function useStationRanking(
+  params: FuelLocationParams & { sort: StationSort; page: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: fuelKeys.ranking(params),
+    queryFn: () => fuelService.stations(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Your stations together, and how many fill-ups have one (the map's filters). */
+export function useStationsSummary(params: FuelLocationParams, enabled = true) {
+  return useQuery({
+    queryKey: fuelKeys.stationsSummary(params),
+    queryFn: () => fuelService.stationsSummary(params),
+    enabled,
+  });
+}
+
+/** A station of yours with its figures (the map's filters). */
+export function useFuelStation(id: string, params: FuelLocationParams) {
+  return useQuery({
+    queryKey: fuelKeys.station(id, params),
+    queryFn: () => fuelService.station(id, params),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of a station's fill-ups, newest first. */
+export function useStationFillUps(id: string, params: FuelLocationParams & { page: number }) {
+  return useQuery({
+    queryKey: fuelKeys.stationFillUps(id, params),
+    queryFn: () => fuelService.stationFillUps(id, params),
+  });
+}
+
+/** Renames a station; its fill-ups (any vehicle's) and their expenses take the name. */
+export function useRenameStation(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => fuelService.renameStation(id, name),
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          ["fuel"],
+          fuelKeys.locations,
+          fuelKeys.stations,
+          ["fuel-station-candidates"],
+          expenseKeys.all,
+          dashboardKeys.all,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
+      toast.success("Station renamed.");
+    },
+  });
+}
+
+/**
+ * Stations near a fill-up: the user's own (no provider call) and, once they ask, OpenStreetMap's.
+ * Never retried: a provider refusal shouldn't turn into more calls.
+ */
+export function useStationCandidates(
+  fill: { vehicleId: string; id: string },
+  openStreetMap: boolean,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: fuelKeys.candidates(fill.id, openStreetMap),
+    queryFn: () => fuelService.stationCandidates(fill.vehicleId, fill.id, openStreetMap),
+    enabled,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Located fill-ups for the map; waits for `enabled` (the garage, which sets the default vehicle). */
+export function useFuelLocations(params: FuelLocationParams, enabled = true) {
+  return useQuery({
+    queryKey: fuelKeys.locationList(params),
+    queryFn: () => fuelService.locations(params),
+    enabled,
+  });
+}
 
 /**
  * One page of a vehicle's fill-ups, newest first (page 1 by default). `vehicleId` may be empty
@@ -69,6 +175,8 @@ function useSyncFuel() {
   return (vehicleId: string) =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: fuelKeys.vehicle(vehicleId) }),
+      queryClient.invalidateQueries({ queryKey: fuelKeys.locations }),
+      queryClient.invalidateQueries({ queryKey: fuelKeys.stations }),
       queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
       queryClient.invalidateQueries({ queryKey: expenseKeys.categories }),
@@ -105,6 +213,34 @@ export function useUpdateFuelEntry(vehicleId: string, id: string) {
       toast.success("Fill-up updated.");
     },
     onError: handledByForm,
+  });
+}
+
+/** Links the chosen station (null removes the link); the fill-up's name and expense follow. */
+export function useSetFuelStation() {
+  const sync = useSyncFuel();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      fill,
+      link,
+    }: {
+      fill: { vehicleId: string; id: string };
+      link: FuelStationLinkValues | null;
+    }) =>
+      link
+        ? fuelService.setStation(fill.vehicleId, fill.id, link)
+        : fuelService.removeStation(fill.vehicleId, fill.id),
+    onSuccess: async (entry, { link }) => {
+      // A new station shows up among the candidates of nearby fill-ups.
+      await Promise.all([
+        sync(entry.vehicleId),
+        queryClient.invalidateQueries({ queryKey: ["fuel-station-candidates"] }),
+      ]);
+      toast.success(
+        link ? `Linked to ${entry.stationName}.` : "Station removed from this fill-up.",
+      );
+    },
   });
 }
 
