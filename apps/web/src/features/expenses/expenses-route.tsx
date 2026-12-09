@@ -1,12 +1,11 @@
 import { type Expense, type ExpenseSummary } from "@automate/shared";
-import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "cn";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
-import { DataTable } from "@/components/common/data-table";
+import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatCard } from "@/components/common/stat-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -92,7 +91,7 @@ export function Component() {
     search,
   });
 
-  const columns: ColumnDef<Expense>[] = [
+  const columns: DataTableColumn<Expense>[] = [
     {
       id: "date",
       header: "Date",
