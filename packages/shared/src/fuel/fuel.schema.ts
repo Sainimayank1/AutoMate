@@ -208,6 +208,17 @@ export const fuelLocationQuerySchema = paginationQuerySchema
   .superRefine(datesInOrder);
 export type FuelLocationQuery = z.output<typeof fuelLocationQuerySchema>;
 
+/**
+ * `GET /fuel-stations`: your stations ranked by visits, spend, fuel bought (in the filtered fuel's
+ * unit, litres without one) or the latest visit, after the map's filters.
+ */
+export const STATION_SORTS = ["visits", "spend", "quantity", "recent"] as const;
+export type StationSort = (typeof STATION_SORTS)[number];
+export const stationListQuerySchema = paginationQuerySchema
+  .extend({ ...fuelFilters, sort: z.enum(STATION_SORTS).default("visits") })
+  .superRefine(datesInOrder);
+export type StationListQuery = z.output<typeof stationListQuerySchema>;
+
 export type CreateFuelEntryInput = z.input<typeof createFuelEntrySchema>;
 export type CreateFuelEntryValues = z.output<typeof createFuelEntrySchema>;
 export type UpdateFuelEntryValues = z.output<typeof updateFuelEntrySchema>;

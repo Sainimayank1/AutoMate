@@ -1,4 +1,5 @@
 import {
+  addMonths,
   type BackupFuelStation,
   distanceM,
   FUEL_UNIT,
@@ -8,6 +9,7 @@ import {
   type FuelStationDetails,
   type FuelStationLinkValues,
   type FuelType,
+  MIN_MILEAGE_OBSERVATIONS,
   pageMeta,
   rateCandidates,
   STATION_SEARCH_RADIUS_M,
@@ -15,9 +17,15 @@ import {
   type StationCandidates,
   type StationCandidatesQuery,
   type StationFillUp,
+  type StationListQuery,
+  type StationMileage,
+  type StationMonth,
   type StationQuantity,
+  type StationRanking,
   StationSource,
+  type StationsSummary,
   type StationStats,
+  todayIn,
 } from "@automate/shared";
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 
@@ -34,6 +42,7 @@ import { StationSearchService } from "@/modules/geocoding/station-search.service
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
+import { computeMileage, type FuelFill, type Sequence } from "./fuel.calculations";
 import { fuelEntryWhere } from "./fuel.mapper";
 import { toFuelExpense } from "./fuel-expense";
 
@@ -65,50 +74,119 @@ export class FuelStationsService {
     private readonly expenses: LinkedExpensesService,
   ) {}
 
-  /** A station of the user's, with figures from the saved fill-ups linked to it (filtered). */
+  /** Your stations ranked by `sort`, with their figures and share of the fuel spend (filtered). */
+  async list(
+    userId: string,
+    { page, pageSize, sort, ...filters }: StationListQuery,
+  ): Promise<Paginated<StationRanking>> {
+    const { where } = await this.scope(userId, filters);
+    const [groups, spend] = await Promise.all([this.groups(where), this.spend(where)]);
+    const unit = filters.fuelType ? FUEL_UNIT[filters.fuelType] : "L";
+    const ranked = Paginated.of(rankStations(groups, sort, unit), { page, pageSize });
+    const rows = await this.prisma.fuelStation.findMany({
+      where: { userId, id: { in: ranked.items.map(({ stationId }) => stationId) } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return new Paginated(
+      ranked.items.map(({ stationId, stats }) => ({
+        ...toStation(byId.get(stationId)!),
+        stats,
+        share: shareOf(stats.totalAmount, spend.totalAmount),
+      })),
+      ranked.meta,
+    );
+  }
+
+  /** Your stations together, and how many of the fill-ups (filtered) have a station or a location. */
+  async summary(userId: string, filters: FuelFilters): Promise<StationsSummary> {
+    const { where } = await this.scope(userId, filters);
+    const [groups, spend, locatedUnlinked] = await Promise.all([
+      this.groups(where),
+      this.spend(where),
+      this.prisma.fuelEntry.count({
+        where: { ...where, stationId: null, latitude: { not: null } },
+      }),
+    ]);
+    const stats = stationStats(groups);
+    return {
+      stations: new Set(groups.map((group) => group.stationId)).size,
+      visits: stats.visits,
+      totalAmount: stats.totalAmount,
+      share: shareOf(stats.totalAmount, spend.totalAmount),
+      quantities: stats.quantities,
+      fillUps: {
+        total: spend.count,
+        totalAmount: spend.totalAmount.toFixed(2),
+        locatedUnlinked,
+        unlocated: spend.count - stats.visits - locatedUnlinked,
+      },
+    };
+  }
+
+  /**
+   * A station of the user's, with figures from the saved fill-ups linked to it (filtered): totals,
+   * share of the fuel spend, months and the mileage observed after full tanks filled there.
+   */
   async details(userId: string, id: string, filters: FuelFilters): Promise<FuelStationDetails> {
     const station = await this.owned(userId, id);
-    const groups = await this.prisma.fuelEntry.groupBy({
-      by: ["vehicleId", "fuelType"],
-      where: await this.linkedWhere(userId, id, filters),
-      _count: { _all: true },
-      _sum: { quantity: true, totalAmount: true },
-      _min: { filledAt: true },
-      _max: { filledAt: true },
-    });
+    const { where, timeZone } = await this.scope(userId, filters);
+    const here = { ...where, stationId: id };
+    const [groups, spend, visits] = await Promise.all([
+      this.groups(here),
+      this.spend(where),
+      this.prisma.fuelEntry.findMany({
+        where: here,
+        select: { id: true, filledAt: true, totalAmount: true },
+      }),
+    ]);
+    const stats = stationStats(groups);
+    const inScope = new Set(visits.map((visit) => visit.id));
     return {
       ...toStation(station),
-      stats: stationStats(
-        groups.map((group) => ({
-          vehicleId: group.vehicleId,
-          fuelType: group.fuelType,
-          visits: group._count._all,
-          quantity: group._sum.quantity!,
-          totalAmount: group._sum.totalAmount!,
-          first: group._min.filledAt!,
-          last: group._max.filledAt!,
-        })),
+      stats,
+      share: shareOf(stats.totalAmount, spend.totalAmount),
+      months: stationMonths(visits, timeZone),
+      mileage: stationMileage(
+        await this.histories(
+          userId,
+          stats.vehicles.map((use) => use.vehicleId),
+        ),
+        id,
+        (fill) => inScope.has(fill.id),
       ),
     };
   }
 
-  /** The station's fill-ups, newest first, a page at a time (filtered). No coordinates. */
+  /**
+   * The station's fill-ups, newest first, a page at a time (filtered), each with the mileage
+   * observed after it when that counts for the station. No coordinates.
+   */
   async fillUps(
     userId: string,
     id: string,
     { page, pageSize, ...filters }: FuelLocationQuery,
   ): Promise<Paginated<StationFillUp>> {
     await this.owned(userId, id);
-    const where = await this.linkedWhere(userId, id, filters);
+    const { where } = await this.scope(userId, filters);
+    const here = { ...where, stationId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.fuelEntry.findMany({
-        where,
+        where: here,
         orderBy: [{ filledAt: "desc" }, { id: "desc" }],
         ...pageArgs({ page, pageSize }),
       }),
-      this.prisma.fuelEntry.count({ where }),
+      this.prisma.fuelEntry.count({ where: here }),
     ]);
-    return new Paginated(rows.map(toStationFillUp), pageMeta({ page, pageSize }, total));
+    const histories = await this.histories(userId, [...new Set(rows.map((row) => row.vehicleId))]);
+    const observed = new Map(
+      [...histories.values()]
+        .flatMap((history) => stationSequences(history, id))
+        .map((sequence) => [sequence.openedBy.id, sequence]),
+    );
+    return new Paginated(
+      rows.map((row) => toStationFillUp(row, observed.get(row.id))),
+      pageMeta({ page, pageSize }, total),
+    );
   }
 
   /**
@@ -262,20 +340,72 @@ export class FuelStationsService {
     return station;
   }
 
-  /** The station's fill-ups after the filters; a named vehicle must be the user's. */
-  private async linkedWhere(
-    userId: string,
-    stationId: string,
-    filters: FuelFilters,
-  ): Promise<Prisma.FuelEntryWhereInput> {
+  /** The user's fill-ups after the filters; a named vehicle must be the user's. */
+  private async scope(userId: string, filters: FuelFilters) {
     if (filters.vehicleId) await this.vehicles.findOwned(userId, filters.vehicleId);
     const { timeZone } = await this.regional.of(userId);
-    return { ...fuelEntryWhere(userId, filters, timeZone), stationId };
+    return { where: fuelEntryWhere(userId, filters, timeZone), timeZone };
+  }
+
+  /** Linked fill-ups totalled per station, vehicle and fuel (one row each). */
+  private async groups(where: Prisma.FuelEntryWhereInput): Promise<StationGroup[]> {
+    const groups = await this.prisma.fuelEntry.groupBy({
+      by: ["stationId", "vehicleId", "fuelType"],
+      where: { stationId: { not: null }, ...where },
+      _count: { _all: true },
+      _sum: { quantity: true, totalAmount: true },
+      _min: { filledAt: true },
+      _max: { filledAt: true },
+    });
+    return groups.map((group) => ({
+      stationId: group.stationId!,
+      vehicleId: group.vehicleId,
+      fuelType: group.fuelType,
+      visits: group._count._all,
+      quantity: group._sum.quantity!,
+      totalAmount: group._sum.totalAmount!,
+      first: group._min.filledAt!,
+      last: group._max.filledAt!,
+    }));
+  }
+
+  /** Every fill-up the filters cover, station or not: the denominator of a share. */
+  private async spend(where: Prisma.FuelEntryWhereInput) {
+    const { _count, _sum } = await this.prisma.fuelEntry.aggregate({
+      where,
+      _count: { _all: true },
+      _sum: { totalAmount: true },
+    });
+    return { count: _count._all, totalAmount: _sum.totalAmount ?? new Prisma.Decimal(0) };
+  }
+
+  /** Each vehicle's whole fuel history, as the mileage engine reads it. */
+  private async histories(userId: string, vehicleIds: string[]) {
+    // shortcut: whole histories, as the Fuel page loads them; store sequences if histories reach tens of thousands.
+    const rows = vehicleIds.length
+      ? await this.prisma.fuelEntry.findMany({
+          where: { userId, vehicleId: { in: vehicleIds } },
+          select: {
+            id: true,
+            vehicleId: true,
+            stationId: true,
+            filledAt: true,
+            odometerKm: true,
+            fuelType: true,
+            quantity: true,
+            totalAmount: true,
+            isFullTank: true,
+            missedPrevious: true,
+          },
+        })
+      : [];
+    return groupBy(rows, (row) => row.vehicleId);
   }
 }
 
 /** One vehicle's fill-ups of one fuel at a station, as the database totals them. */
 export interface StationGroup {
+  stationId: string;
   vehicleId: string;
   fuelType: FuelType;
   visits: number;
@@ -328,6 +458,123 @@ export function stationStats(groups: StationGroup[]): StationStats {
   };
 }
 
+/**
+ * Stations ranked: most visits, most spend, most fuel in `unit` or the latest visit first; ties go
+ * to visits, then spend, then the latest visit, then the id (a stable order for paging).
+ */
+export function rankStations(
+  groups: StationGroup[],
+  sort: StationListQuery["sort"],
+  unit: StationQuantity["unit"],
+): { stationId: string; stats: StationStats }[] {
+  const stations = [...groupBy(groups, (group) => group.stationId)].map(([stationId, rows]) => ({
+    stationId,
+    stats: stationStats(rows),
+  }));
+  const quantity = ({ stats }: (typeof stations)[number]) =>
+    new Prisma.Decimal(stats.quantities.find((row) => row.unit === unit)?.total ?? 0);
+  const spend = ({ stats }: (typeof stations)[number]) => new Prisma.Decimal(stats.totalAmount);
+  const by = {
+    visits: (a, b) => b.stats.visits - a.stats.visits,
+    spend: (a, b) => spend(b).comparedTo(spend(a)),
+    quantity: (a, b) => quantity(b).comparedTo(quantity(a)),
+    recent: (a, b) => b.stats.lastVisit!.localeCompare(a.stats.lastVisit!),
+  } satisfies Record<
+    string,
+    (a: (typeof stations)[number], b: (typeof stations)[number]) => number
+  >;
+  return stations.sort(
+    (a, b) =>
+      by[sort](a, b) ||
+      by.visits(a, b) ||
+      by.spend(a, b) ||
+      by.recent(a, b) ||
+      a.stationId.localeCompare(b.stationId),
+  );
+}
+
+/** Spend per month in the account's time zone, from the first visit's month to the last's. */
+export function stationMonths(
+  visits: { filledAt: Date; totalAmount: Prisma.Decimal }[],
+  timeZone: string,
+): StationMonth[] {
+  const byMonth = groupBy(visits, (visit) => todayIn(timeZone, visit.filledAt).slice(0, 7));
+  const keys = [...byMonth.keys()].sort();
+  const months: StationMonth[] = [];
+  for (let month = keys[0]; month && month <= keys.at(-1)!;) {
+    const rows = byMonth.get(month) ?? [];
+    months.push({
+      month,
+      visits: rows.length,
+      totalAmount: sumOf(rows.map((row) => row.totalAmount)).toFixed(2),
+    });
+    month = addMonths(`${month}-01`, 1).slice(0, 7);
+  }
+  return months;
+}
+
+/** A fill-up as the station's mileage reads it. */
+export type StationFill = FuelFill & { vehicleId: string; stationId: string | null };
+
+/**
+ * One vehicle's full-tank sequences that count for a station: the full tank that opened it, and
+ * every top-up before the next full tank, were bought there. The fuel burnt over that distance is
+ * what was bought there; the closing fill-up only measures it, wherever it was.
+ */
+export function stationSequences(history: StationFill[], stationId: string) {
+  return computeMileage(history).sequences.filter((sequence) => countsFor(sequence, stationId));
+}
+
+const countsFor = (sequence: Sequence<StationFill>, stationId: string) =>
+  sequence.openedBy.stationId === stationId &&
+  sequence.partials.every((fill) => fill.stationId === stationId);
+
+/**
+ * Per vehicle and fuel, the mileage observed after full tanks filled at the station (those
+ * `inScope`, i.e. after the filters), against the vehicle's own over all its full tanks. No figure
+ * below `MIN_MILEAGE_OBSERVATIONS`.
+ */
+export function stationMileage(
+  histories: Map<string, StationFill[]>,
+  stationId: string,
+  inScope: (fill: StationFill) => boolean,
+): StationMileage[] {
+  const rows: StationMileage[] = [];
+  for (const [vehicleId, history] of histories) {
+    const all = computeMileage(history).sequences;
+    const fullTanks = history.filter(
+      (fill) => fill.isFullTank && fill.stationId === stationId && inScope(fill),
+    );
+    for (const [fuelType, tanks] of groupBy(fullTanks, (fill) => fill.fuelType)) {
+      const ofFuel = all.filter((sequence) => sequence.closedBy.fuelType === fuelType);
+      const here = ofFuel.filter(
+        (sequence) => countsFor(sequence, stationId) && inScope(sequence.openedBy),
+      );
+      rows.push({
+        vehicleId,
+        fuelType,
+        fullTanks: tanks.length,
+        observations: here.length,
+        mileage: here.length >= MIN_MILEAGE_OBSERVATIONS ? mileageOver(here) : null,
+        overall: ofFuel.length
+          ? { mileage: mileageOver(ofFuel), observations: ofFuel.length }
+          : null,
+      });
+    }
+  }
+  return rows.sort((a, b) => b.observations - a.observations || b.fullTanks - a.fullTanks);
+}
+
+/** km ÷ fuel over the sequences together (longer drives weigh more), as the Fuel page does. */
+const mileageOver = (sequences: Sequence[]) =>
+  new Prisma.Decimal(sequences.reduce((km, sequence) => km + sequence.distanceKm, 0))
+    .div(sumOf(sequences.map((sequence) => sequence.quantity)))
+    .toFixed(2);
+
+/** Percent (1 decimal) of `whole`; null when `whole` is nothing. */
+const shareOf = (part: string, whole: Prisma.Decimal) =>
+  whole.gt(0) ? new Prisma.Decimal(part).div(whole).times(100).toDecimalPlaces(1).toNumber() : null;
+
 const sumOf = (values: Prisma.Decimal[]) =>
   values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
 
@@ -342,7 +589,7 @@ const toStation = (row: FuelStationRow): FuelStation => ({
   ...toCandidateBase(row),
 });
 
-const toStationFillUp = (row: FuelEntryRow): StationFillUp => ({
+const toStationFillUp = (row: FuelEntryRow, observed?: Sequence): StationFillUp => ({
   id: row.id,
   vehicleId: row.vehicleId,
   filledAt: row.filledAt.toISOString(),
@@ -354,6 +601,9 @@ const toStationFillUp = (row: FuelEntryRow): StationFillUp => ({
   located: row.latitude !== null && row.longitude !== null,
   locationCapturedAt: row.locationCapturedAt?.toISOString() ?? null,
   stationId: row.stationId,
+  observation: observed
+    ? { mileage: observed.mileage.toFixed(2), distanceKm: observed.distanceKm }
+    : null,
 });
 
 const toCandidateBase = (row: FuelStationRow) => ({

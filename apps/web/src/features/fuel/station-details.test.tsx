@@ -54,6 +54,29 @@ const station: FuelStationDetails = {
       },
     ],
   },
+  share: 36.4,
+  months: [
+    { month: "2026-10", visits: 1, totalAmount: "500.05" },
+    { month: "2026-11", visits: 2, totalAmount: "5050.00" },
+  ],
+  mileage: [
+    {
+      vehicleId: victoris.id,
+      fuelType: "PETROL",
+      fullTanks: 4,
+      observations: 3,
+      mileage: "16.40",
+      overall: { mileage: "16.10", observations: 21 },
+    },
+    {
+      vehicleId: bike.id,
+      fuelType: "PETROL",
+      fullTanks: 1,
+      observations: 0,
+      mileage: null,
+      overall: null,
+    },
+  ],
 };
 const fill = (overrides: Partial<StationFillUp> = {}): StationFillUp => ({
   id: "0190d4a2-0000-7000-8000-00000000f001",
@@ -67,6 +90,7 @@ const fill = (overrides: Partial<StationFillUp> = {}): StationFillUp => ({
   located: true,
   locationCapturedAt: null,
   stationId: ID,
+  observation: null,
   ...overrides,
 });
 
@@ -91,7 +115,7 @@ describe("station details", () => {
       [`GET ${STATION}`]: () => ok(station),
       [`GET ${STATION}/fill-ups`]: () =>
         okPage([
-          fill({ located: false }),
+          fill({ located: false, observation: { mileage: "12.30", distanceKm: 400 } }),
           fill({ id: "f2", vehicleId: bike.id, filledAt: "2026-11-14T08:30:00.000Z" }),
         ]),
     });
@@ -107,6 +131,20 @@ describe("station details", () => {
     expect(summary.getByText("₹5,550.05")).toBeInTheDocument();
     expect(summary.getByText("2 of 3 visits")).toBeInTheDocument();
     expect(summary.getByText("First visit 10/11/2026")).toBeInTheDocument();
+    expect(summary.getByText("36.4% of your fuel spend")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Spending at this station by month, Oct 26 to Nov 26" }),
+    ).toBeInTheDocument();
+
+    // Observed mileage: a figure from three observations, a sample size always, none below it.
+    expect(screen.getByText("16.4 km/L")).toBeInTheDocument();
+    expect(screen.getByText("3 observations from 4 full tanks here")).toBeInTheDocument();
+    expect(screen.getByText("All its full tanks: 16.1 km/L (21)")).toBeInTheDocument();
+    expect(screen.getByText("0 of 3 needed")).toBeInTheDocument();
+    expect(screen.queryByText(/better fuel/i)).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Observed mileage after this fill-up: 12.3 km/L over 400 km"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open in Google Maps/ })).toHaveAttribute(
       "href",
       "https://www.google.com/maps/search/?api=1&query=28.4672,77.0647",

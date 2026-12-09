@@ -3,6 +3,7 @@ import type {
   FuelEntry,
   FuelStationLinkValues,
   Page,
+  StationSort,
   UpdateFuelEntryValues,
 } from "@automate/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,10 +33,35 @@ export const fuelKeys = {
     ["fuel-station-candidates", id, openStreetMap] as const,
   /** Every station's page: any fill-up write may change its figures. */
   stations: ["fuel-stations"] as const,
+  ranking: (params: FuelLocationParams & { sort: StationSort; page: number }) =>
+    ["fuel-stations", "list", params] as const,
+  stationsSummary: (params: FuelLocationParams) => ["fuel-stations", "summary", params] as const,
   station: (id: string, params: FuelLocationParams) => ["fuel-stations", id, params] as const,
   stationFillUps: (id: string, params: FuelLocationParams & { page: number }) =>
     ["fuel-stations", id, "fill-ups", params] as const,
 };
+
+/** One page of your stations, ranked (the map's filters). */
+export function useStationRanking(
+  params: FuelLocationParams & { sort: StationSort; page: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: fuelKeys.ranking(params),
+    queryFn: () => fuelService.stations(params),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Your stations together, and how many fill-ups have one (the map's filters). */
+export function useStationsSummary(params: FuelLocationParams, enabled = true) {
+  return useQuery({
+    queryKey: fuelKeys.stationsSummary(params),
+    queryFn: () => fuelService.stationsSummary(params),
+    enabled,
+  });
+}
 
 /** A station of yours with its figures (the map's filters). */
 export function useFuelStation(id: string, params: FuelLocationParams) {

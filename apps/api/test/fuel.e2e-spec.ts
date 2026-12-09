@@ -14,6 +14,8 @@ import type {
   FuelSummary,
   StationCandidates,
   StationFillUp,
+  StationRanking,
+  StationsSummary,
   Vehicle,
 } from "@automate/shared";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -518,6 +520,29 @@ describe("Fuel (e2e)", () => {
           },
         ],
       },
+      // Of every fill-up of the account's (earlier tests' too).
+      share: expect.any(Number) as number,
+      months: [{ month: "2026-11", visits: 3, totalAmount: "5550.05" }],
+      // The car's two full tanks here each opened a sequence (9,000 → 9,200 → 9,600 km): too few
+      // for a figure. The bike's has no full tank after it yet.
+      mileage: [
+        {
+          vehicleId: car.id,
+          fuelType: "PETROL",
+          fullTanks: 2,
+          observations: 2,
+          mileage: null,
+          overall: { mileage: "11.34", observations: 2 },
+        },
+        {
+          vehicleId: bike.id,
+          fuelType: "PETROL",
+          fullTanks: 1,
+          observations: 0,
+          mileage: null,
+          overall: null,
+        },
+      ],
     });
     // The map's filters: a vehicle, and days in the account's time zone.
     expect((await details(`?vehicleId=${bike.id}`)).stats).toMatchObject({
@@ -551,12 +576,44 @@ describe("Fuel (e2e)", () => {
       located: true,
       locationCapturedAt: null,
       stationId: pump,
+      observation: null,
     });
+    // Each with the mileage observed after it: 400 km on the day-16 fill's 32.4 L, 200 km on 20.5 L.
     expect(
       dataOf<StationFillUp[]>(
         await as(arjun).get(`${STATIONS}/${pump}/fill-ups?vehicleId=${car.id}`).expect(200),
-      ).map((row) => row.id),
-    ).toEqual([second.id, first.id]);
+      ).map((row) => [row.id, row.observation]),
+    ).toEqual([
+      [second.id, { mileage: "12.35", distanceKm: 400 }],
+      [first.id, { mileage: "9.76", distanceKm: 200 }],
+    ]);
+
+    // Rankings and the summary, by the car: 5,050 of its 8,430 at this station.
+    expect((await details(`?vehicleId=${car.id}`)).share).toBe(59.9);
+    const ranked = dataOf<StationRanking[]>(
+      await as(arjun).get(`${STATIONS}?vehicleId=${car.id}&sort=spend`).expect(200),
+    );
+    expect(ranked).toEqual([
+      expect.objectContaining({
+        id: pump,
+        name: "HP Sohna Road",
+        share: 59.9,
+        stats: expect.objectContaining({ visits: 2, totalAmount: "5050.00" }) as object,
+      }),
+    ]);
+    expect(
+      dataOf<StationsSummary>(
+        await as(arjun).get(`${STATIONS}/summary?vehicleId=${car.id}`).expect(200),
+      ),
+    ).toEqual({
+      stations: 1,
+      visits: 2,
+      totalAmount: "5050.00",
+      share: 59.9,
+      quantities: [{ unit: "L", visits: 2, total: "50.500", average: "25.250" }],
+      fillUps: { total: 3, totalAmount: "8430.00", locatedUnlinked: 1, unlocated: 0 },
+    });
+    await as(arjun).get(`${STATIONS}?sort=cheapest`).expect(400);
 
     // A rename reaches every linked fill-up and its expense.
     const renamed = dataOf<FuelStationDetails>(
@@ -588,6 +645,9 @@ describe("Fuel (e2e)", () => {
     expect(stray.stationId).not.toBe(pump);
 
     // Nobody else's: not the station, its fill-ups, a rename, or a filter by another's vehicle.
+    const theirs = dataOf<StationRanking[]>(await as(priya).get(STATIONS).expect(200));
+    expect(theirs.map((station) => station.id)).not.toContain(pump);
+    await as(priya).get(`${STATIONS}/summary?vehicleId=${car.id}`).expect(404);
     await as(priya).get(`${STATIONS}/${pump}`).expect(404);
     await as(priya).get(`${STATIONS}/${pump}/fill-ups`).expect(404);
     await as(priya).patch(`${STATIONS}/${pump}`, { name: "Mine" }).expect(404);

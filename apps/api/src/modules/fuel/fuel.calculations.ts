@@ -32,8 +32,11 @@ export type FillMileage = {
 };
 
 /** Fuel used between two full tanks: what one mileage figure rests on. */
-type Sequence = {
-  closedBy: FuelFill;
+export type Sequence<F extends FuelFill = FuelFill> = {
+  /** The full tank whose fuel was burnt over the distance, and the top-ups after it. */
+  openedBy: F;
+  partials: F[];
+  closedBy: F;
   distanceKm: number;
   quantity: Decimal;
   cost: Decimal;
@@ -58,17 +61,19 @@ const sum = (values: Decimal[]) =>
  * nothing unseen went into the tank: a missed fill-up, a change of fuel (bi-fuel CNG) or no distance
  * restarts it, and partial fills with no full tank before them never count.
  */
-export function computeMileage(fills: FuelFill[]): {
+export function computeMileage<F extends FuelFill>(
+  fills: F[],
+): {
   perFill: Map<string, FillMileage>;
-  sequences: Sequence[];
+  sequences: Sequence<F>[];
 } {
   const perFill = new Map<string, FillMileage>();
-  const sequences: Sequence[] = [];
-  let previous: FuelFill | null = null;
-  let anchor: FuelFill | null = null;
-  let partials: FuelFill[] = [];
+  const sequences: Sequence<F>[] = [];
+  let previous: F | null = null;
+  let anchor: F | null = null;
+  let partials: F[] = [];
 
-  const mark = (list: FuelFill[], status: MileageStatus) => {
+  const mark = (list: F[], status: MileageStatus) => {
     for (const fill of list) perFill.get(fill.id)!.status = status;
   };
 
@@ -104,6 +109,8 @@ export function computeMileage(fills: FuelFill[]): {
       result.status = MileageStatus.CALCULATED;
       mark(partials, MileageStatus.ROLLED_IN);
       sequences.push({
+        openedBy: anchor!,
+        partials,
         closedBy: fill,
         distanceKm,
         quantity,

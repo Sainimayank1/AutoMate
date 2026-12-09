@@ -199,9 +199,68 @@ export interface StationStats {
   vehicles: StationVehicleUse[];
 }
 
+/** A station's spend in one month ("YYYY-MM", the account's time zone). */
+export interface StationMonth {
+  month: string;
+  visits: number;
+  totalAmount: string;
+}
+
+/** Observed mileage is shown only from this many observations. */
+export const MIN_MILEAGE_OBSERVATIONS = 3;
+
+/**
+ * One vehicle's observed mileage after full tanks filled at a station, in one fuel. An observation
+ * is a full tank bought there (and every top-up before the next full tank bought there too) and
+ * the distance to that next full tank, by the full-tank method. Not a measure of fuel quality.
+ */
+export interface StationMileage {
+  vehicleId: string;
+  fuelType: FuelType;
+  /** Full tanks filled at the station (after the filters). */
+  fullTanks: number;
+  observations: number;
+  /** km per unit over the observations; null below `MIN_MILEAGE_OBSERVATIONS`. */
+  mileage: string | null;
+  /** The vehicle's own figure over all its full tanks of this fuel, for context; null with none. */
+  overall: { mileage: string; observations: number } | null;
+}
+
 /** `GET /fuel-stations/:id`. */
 export interface FuelStationDetails extends FuelStation {
   stats: StationStats;
+  /** Percent (1 decimal) of the fuel spend the filters cover; null when that is nothing. */
+  share: number | null;
+  /** First to last visit, months without one at zero. */
+  months: StationMonth[];
+  /** Most observations first. */
+  mileage: StationMileage[];
+}
+
+/** `GET /fuel-stations`: a station with its figures after the filters. */
+export interface StationRanking extends FuelStation {
+  stats: StationStats;
+  share: number | null;
+}
+
+/** `GET /fuel-stations/summary`: your stations together, and how many fill-ups have one. */
+export interface StationsSummary {
+  /** Stations with a visit after the filters. */
+  stations: number;
+  /** Fill-ups linked to a station, and what they cost. */
+  visits: number;
+  totalAmount: string;
+  share: number | null;
+  quantities: StationQuantity[];
+  /** Every fill-up the filters cover (data quality: how much of it the station figures see). */
+  fillUps: {
+    total: number;
+    totalAmount: string;
+    /** No station, but a location to identify one from. */
+    locatedUnlinked: number;
+    /** Neither. */
+    unlocated: number;
+  };
 }
 
 /** A fill-up on a station's page: whether it has a location, never the coordinates. */
@@ -217,6 +276,8 @@ export interface StationFillUp {
   located: boolean;
   locationCapturedAt: string | null;
   stationId: string | null;
+  /** The mileage observed after this fill-up when it counts for the station (see `StationMileage`). */
+  observation: { mileage: string; distanceKm: number } | null;
 }
 
 export interface StationCandidates {

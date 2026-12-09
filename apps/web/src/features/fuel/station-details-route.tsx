@@ -1,7 +1,9 @@
 import {
   FUEL_UNIT,
   type FuelStationDetails,
+  MIN_MILEAGE_OBSERVATIONS,
   type StationFillUp,
+  type StationMileage,
   stationNameSchema,
   type Vehicle,
 } from "@automate/shared";
@@ -37,6 +39,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FuelFilters } from "@/features/fuel/components/fuel-filters";
 import { IdentifyStation } from "@/features/fuel/components/identify-station";
+import { StationSpendChart } from "@/features/fuel/components/station-spend-chart";
 import {
   useFuelStation,
   useRenameStation,
@@ -44,13 +47,15 @@ import {
   useStationFillUps,
 } from "@/features/fuel/hooks/use-fuel";
 import { type FuelFilterState, useFuelFilters } from "@/features/fuel/hooks/use-fuel-filters";
-import { vehicleName } from "@/features/garage/constants";
+import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import {
   formatCurrency,
   formatDate,
   formatDateTime,
   formatDistance,
+  formatEfficiency,
+  formatNumber,
   formatPricePerVolume,
   formatRegistration,
   formatVolume,
@@ -159,7 +164,16 @@ function StationDetails({
       <section className="flex flex-col gap-2" aria-label="Summary">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
           <Stat label="Visits">{stats.visits}</Stat>
-          <Stat label="Total spent">{formatCurrency(stats.totalAmount)}</Stat>
+          <Stat
+            label="Total spent"
+            caption={
+              station.share === null
+                ? undefined
+                : `${formatNumber(station.share)}% of your fuel spend`
+            }
+          >
+            {formatCurrency(stats.totalAmount)}
+          </Stat>
           <Stat label="Fuel bought">{amounts.length ? amounts.join(" · ") : "—"}</Stat>
           <Stat
             label="Average fill-up"
@@ -188,13 +202,29 @@ function StationDetails({
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-12">
-        <FillUps
-          // New filters start from the first page.
-          key={JSON.stringify(filters.query)}
-          station={station}
-          filters={filters}
-          vehicles={vehicles}
-        />
+        <div className="flex flex-col gap-6 lg:col-span-8">
+          <Card>
+            <CardHeader>
+              <CardTitle>Monthly spending</CardTitle>
+              <CardDescription>What you paid here each month</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {station.months.length ? (
+                <StationSpendChart months={station.months} />
+              ) : (
+                <p className="text-sm text-muted-foreground">No visits match these filters.</p>
+              )}
+            </CardContent>
+          </Card>
+          <FillUps
+            // New filters start from the first page.
+            key={JSON.stringify(filters.query)}
+            station={station}
+            filters={filters}
+            vehicles={vehicles}
+          />
+          <MileageObservations rows={station.mileage} vehicles={vehicles} />
+        </div>
         <div className="flex flex-col gap-6 lg:col-span-4">
           <Card>
             <CardHeader>
@@ -306,7 +336,7 @@ function FillUps({
   const [identifying, setIdentifying] = useState<StationFillUp | null>(null);
   const items = fills.data?.items;
   return (
-    <Card className="lg:col-span-8">
+    <Card>
       <CardHeader>
         <CardTitle>Fill-ups here</CardTitle>
         <CardDescription>Newest first</CardDescription>
@@ -358,6 +388,13 @@ function FillUps({
                       {formatPricePerVolume(fill.pricePerUnit, unit)}/{volumeLabel(unit)} ·{" "}
                       {formatDistance(fill.odometerKm)}
                     </p>
+                    {fill.observation && (
+                      <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                        Observed mileage after this fill-up:{" "}
+                        {formatEfficiency(fill.observation.mileage, unit)} over{" "}
+                        {formatDistance(fill.observation.distanceKm)}
+                      </p>
+                    )}
                   </Link>
                   <span className="shrink-0 pt-0.5 text-sm font-medium tabular-nums">
                     {formatCurrency(fill.totalAmount)}
@@ -405,6 +442,77 @@ function FillUps({
           onOpenChange={(open) => !open && setIdentifying(null)}
         />
       )}
+    </Card>
+  );
+}
+
+/**
+ * The mileage observed after full tanks filled here, per vehicle and fuel, beside the vehicle's
+ * own: a sample size always, a figure only from `MIN_MILEAGE_OBSERVATIONS`, never a verdict on
+ * the fuel.
+ */
+function MileageObservations({ rows, vehicles }: { rows: StationMileage[]; vehicles: Vehicle[] }) {
+  const fuels = (vehicleId: string) => rows.filter((row) => row.vehicleId === vehicleId).length;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Mileage observations</CardTitle>
+        <CardDescription>Observed mileage after full tanks filled at this station</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
+        {rows.length === 0 ? (
+          <p className="text-muted-foreground">No full tanks filled here match these filters.</p>
+        ) : (
+          <ul className="flex flex-col divide-y">
+            {rows.map((row) => {
+              const car = carOf(vehicles, row.vehicleId);
+              const unit = FUEL_UNIT[row.fuelType];
+              return (
+                <li
+                  key={`${row.vehicleId}-${row.fuelType}`}
+                  className="flex items-start justify-between gap-3 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {car ? vehicleName(car) : "A vehicle"}
+                      {fuels(row.vehicleId) > 1 && ` · ${FUEL_TYPE_LABELS[row.fuelType]}`}
+                    </p>
+                    <p className="text-muted-foreground tabular-nums">
+                      {row.observations} {row.observations === 1 ? "observation" : "observations"}{" "}
+                      from {row.fullTanks} full {row.fullTanks === 1 ? "tank" : "tanks"} here
+                    </p>
+                    {row.overall && (
+                      <p className="text-muted-foreground tabular-nums">
+                        All its full tanks: {formatEfficiency(row.overall.mileage, unit)} (
+                        {row.overall.observations})
+                      </p>
+                    )}
+                  </div>
+                  {row.mileage ? (
+                    <span className="shrink-0 font-heading text-lg font-medium tabular-nums">
+                      {formatEfficiency(row.mileage, unit)}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-right text-muted-foreground">
+                      Not enough yet
+                      <br />
+                      <span className="tabular-nums">
+                        {row.observations} of {MIN_MILEAGE_OBSERVATIONS} needed
+                      </span>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">
+          A full tank counts when it, and any top-ups before the next full tank, were bought here:
+          the distance to that next full tank divided by the fuel added. Driving, traffic, AC, roads
+          and the vehicle&apos;s condition all change mileage, so this doesn&apos;t measure fuel
+          quality.
+        </p>
+      </CardContent>
     </Card>
   );
 }

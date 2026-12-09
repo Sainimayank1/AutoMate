@@ -108,16 +108,54 @@ const quantity: Schema = {
 };
 
 /** OpenAPI shape of `FuelStationDetails` (@automate/shared). */
+const stationFields = {
+  id: { type: "string", format: "uuid" },
+  source: { type: "string", enum: Object.values(StationSource) },
+  sourceId: text("node/123456789"),
+  name: { type: "string", example: "IndianOil COCO Sector 29" },
+  address: text("Sector 29, Gurugram"),
+  latitude: { type: "number", example: 28.4672 },
+  longitude: { type: "number", example: 77.0647 },
+} satisfies Schema["properties"];
+const share = { type: "number", example: 38.5, nullable: true } satisfies Schema;
+
 export const FUEL_STATION_DETAILS_SCHEMA: Schema = {
   type: "object",
   properties: {
-    id: { type: "string", format: "uuid" },
-    source: { type: "string", enum: Object.values(StationSource) },
-    sourceId: text("node/123456789"),
-    name: { type: "string", example: "IndianOil COCO Sector 29" },
-    address: text("Sector 29, Gurugram"),
-    latitude: { type: "number", example: 28.4672 },
-    longitude: { type: "number", example: 77.0647 },
+    ...stationFields,
+    share,
+    months: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          month: { type: "string", example: "2026-11" },
+          visits: { type: "integer", example: 3 },
+          totalAmount: decimal("9450.00"),
+        },
+      },
+    },
+    mileage: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          vehicleId: { type: "string", format: "uuid" },
+          fuelType: { type: "string", enum: Object.values(FuelType) },
+          fullTanks: { type: "integer", example: 6 },
+          observations: { type: "integer", example: 4 },
+          mileage: decimal("16.42", true),
+          overall: {
+            type: "object",
+            nullable: true,
+            properties: {
+              mileage: decimal("16.10"),
+              observations: { type: "integer", example: 21 },
+            },
+          },
+        },
+      },
+    },
     stats: {
       type: "object",
       properties: {
@@ -159,6 +197,45 @@ export const STATION_FILL_UP_SCHEMA: Schema = {
     located: { type: "boolean" },
     locationCapturedAt: { type: "string", format: "date-time", nullable: true },
     stationId: { type: "string", format: "uuid", nullable: true },
+    observation: {
+      type: "object",
+      nullable: true,
+      properties: {
+        mileage: decimal("16.42"),
+        distanceKm: { type: "integer", example: 512 },
+      },
+    },
+  },
+};
+
+/** OpenAPI shape of `StationRanking` (@automate/shared). */
+export const STATION_RANKING_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    ...stationFields,
+    share,
+    stats: FUEL_STATION_DETAILS_SCHEMA.properties!.stats!,
+  },
+};
+
+/** OpenAPI shape of `StationsSummary` (@automate/shared). */
+export const STATIONS_SUMMARY_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    stations: { type: "integer", example: 5 },
+    visits: { type: "integer", example: 31 },
+    totalAmount: decimal("98450.00"),
+    share,
+    quantities: { type: "array", items: quantity },
+    fillUps: {
+      type: "object",
+      properties: {
+        total: { type: "integer", example: 48 },
+        totalAmount: decimal("152300.00"),
+        locatedUnlinked: { type: "integer", example: 9 },
+        unlocated: { type: "integer", example: 8 },
+      },
+    },
   },
 };
 

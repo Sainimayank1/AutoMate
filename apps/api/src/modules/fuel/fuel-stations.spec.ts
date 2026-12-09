@@ -3,7 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import { Prisma } from "@/generated/prisma/client";
 
-import { type StationGroup, stationStats } from "./fuel-stations.service";
+import {
+  rankStations,
+  type StationFill,
+  type StationGroup,
+  stationMileage,
+  stationMonths,
+  stationSequences,
+  stationStats,
+} from "./fuel-stations.service";
 
 const onTime: Parameters<typeof rateCandidates>[1] = {
   filledAt: "2026-10-18T13:10:00.000Z",
@@ -79,6 +87,7 @@ describe("rateCandidates", () => {
 
 describe("stationStats", () => {
   const group = (overrides: Partial<StationGroup>): StationGroup => ({
+    stationId: "pump",
     vehicleId: "car",
     fuelType: "PETROL",
     visits: 1,
@@ -153,5 +162,132 @@ describe("stationStats", () => {
       lastVisit: null,
       vehicles: [],
     });
+  });
+});
+
+describe("rankStations", () => {
+  const group = (stationId: string, visits: number, spend: string, litres: string, last: string) =>
+    ({
+      stationId,
+      vehicleId: "car",
+      fuelType: "PETROL" as const,
+      visits,
+      quantity: new Prisma.Decimal(litres),
+      totalAmount: new Prisma.Decimal(spend),
+      first: new Date("2026-01-01T00:00:00Z"),
+      last: new Date(last),
+    }) satisfies StationGroup;
+  const groups = [
+    group("busy", 5, "5000.00", "50.000", "2026-03-01T00:00:00Z"),
+    group("big", 2, "9000.10", "90.000", "2026-02-01T00:00:00Z"),
+    group("tie", 2, "9000.00", "95.000", "2026-01-01T00:00:00Z"),
+    group("new", 1, "100.00", "1.000", "2026-06-01T00:00:00Z"),
+    // CNG at "new": kg never counts towards litres.
+    { ...group("new", 1, "100.00", "200.000", "2026-06-01T00:00:00Z"), fuelType: "CNG" as const },
+  ];
+  const order = (sort: Parameters<typeof rankStations>[1], unit: "L" | "kg" = "L") =>
+    rankStations(groups, sort, unit).map((row) => row.stationId);
+
+  it("ranks by visits, spend, fuel in one unit or the latest visit, ties by visits then spend", () => {
+    expect(order("visits")).toEqual(["busy", "big", "tie", "new"]);
+    expect(order("spend")).toEqual(["big", "tie", "busy", "new"]);
+    expect(order("quantity")).toEqual(["tie", "big", "busy", "new"]);
+    expect(order("quantity", "kg")).toEqual(["new", "busy", "big", "tie"]);
+    expect(order("recent")).toEqual(["new", "busy", "big", "tie"]);
+    expect(rankStations(groups, "visits", "L")[3]!.stats).toMatchObject({
+      visits: 2,
+      totalAmount: "200.00",
+    });
+  });
+});
+
+describe("stationMonths", () => {
+  it("buckets by the account's month and fills the gaps with zero", () => {
+    const visit = (at: string, amount: string) => ({
+      filledAt: new Date(at),
+      totalAmount: new Prisma.Decimal(amount),
+    });
+    expect(
+      stationMonths(
+        [
+          visit("2026-04-02T05:00:00Z", "300.00"),
+          visit("2026-01-10T10:00:00Z", "100.10"),
+          // 01:30 on 1 February in India.
+          visit("2026-01-31T20:00:00Z", "200.20"),
+        ],
+        "Asia/Kolkata",
+      ),
+    ).toEqual([
+      { month: "2026-01", visits: 1, totalAmount: "100.10" },
+      { month: "2026-02", visits: 1, totalAmount: "200.20" },
+      { month: "2026-03", visits: 0, totalAmount: "0.00" },
+      { month: "2026-04", visits: 1, totalAmount: "300.00" },
+    ]);
+    expect(stationMonths([], "Asia/Kolkata")).toEqual([]);
+  });
+});
+
+describe("station mileage", () => {
+  let day = 0;
+  const fill = (
+    stationId: string,
+    odometerKm: number,
+    litres: string,
+    extra: Partial<StationFill> = {},
+  ): StationFill => ({
+    id: `f${++day}`,
+    vehicleId: "car",
+    stationId,
+    filledAt: new Date(Date.UTC(2026, 0, day)),
+    odometerKm,
+    fuelType: "PETROL",
+    quantity: new Prisma.Decimal(litres),
+    totalAmount: new Prisma.Decimal(litres).times(100),
+    isFullTank: true,
+    missedPrevious: false,
+    ...extra,
+  });
+  day = 0;
+  const history = [
+    fill("A", 1000, "30"), // f1: opens 400 km on 25 L → counts for A
+    fill("B", 1400, "25"), // f2: opens a tank topped up at A → counts for no station
+    fill("A", 1600, "10", { isFullTank: false }), // f3
+    fill("C", 1800, "15"), // f4: counts for C
+    fill("A", 2200, "30"), // f5: 300 km on 20 L → A
+    fill("X", 2500, "20"), // f6
+    fill("X", 2900, "25"), // f7
+    fill("A", 3300, "25"), // f8: the next fill-up says one was missed → no observation
+    fill("A", 3800, "25", { missedPrevious: true }), // f9: 300 km on 20 L → A
+    fill("B", 4100, "20"), // f10
+  ];
+
+  it("counts a tank for the station it was filled at, top-ups included, never the closing one's", () => {
+    const opened = (station: string) =>
+      stationSequences(history, station).map((sequence) => sequence.openedBy.id);
+    expect(opened("A")).toEqual(["f1", "f5", "f9"]);
+    expect(opened("B")).toEqual([]);
+    expect(opened("C")).toEqual(["f4"]);
+  });
+
+  it("averages distance over fuel, shows nothing below three, and sets the vehicle's own beside it", () => {
+    const histories = new Map([["car", history]]);
+    expect(stationMileage(histories, "A", () => true)).toEqual([
+      {
+        vehicleId: "car",
+        fuelType: "PETROL",
+        fullTanks: 4,
+        observations: 3,
+        // 1,000 km on 65 L.
+        mileage: "15.38",
+        // 2,600 km on 170 L over all seven sequences.
+        overall: { mileage: "15.29", observations: 7 },
+      },
+    ]);
+    expect(stationMileage(histories, "A", (row) => row.id !== "f9")[0]).toMatchObject({
+      fullTanks: 3,
+      observations: 2,
+      mileage: null,
+    });
+    expect(stationMileage(histories, "nowhere", () => true)).toEqual([]);
   });
 });

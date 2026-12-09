@@ -5,6 +5,7 @@ import {
   fuelLocationQuerySchema,
   fuelStationLinkSchema,
   stationCandidatesQuerySchema,
+  stationListQuerySchema,
   stationNameSchema,
   updateFuelEntrySchema,
 } from "@automate/shared";
@@ -17,4 +18,5 @@ export class FuelLocationQueryDto extends createZodDto(fuelLocationQuerySchema) 
 export class FuelStationLinkDto extends createZodDto(fuelStationLinkSchema) {}
 export class FuelFiltersDto extends createZodDto(fuelFiltersSchema) {}
 export class StationNameDto extends createZodDto(stationNameSchema) {}
+export class StationListQueryDto extends createZodDto(stationListQuerySchema) {}
 export class StationCandidatesQueryDto extends createZodDto(stationCandidatesQuerySchema) {}

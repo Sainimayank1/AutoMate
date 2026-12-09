@@ -10,6 +10,9 @@ import type {
   ReverseGeocodeResult,
   StationCandidates,
   StationFillUp,
+  StationRanking,
+  StationSort,
+  StationsSummary,
   UpdateFuelEntryValues,
 } from "@automate/shared";
 
@@ -62,6 +65,11 @@ export const fuelService = {
   /** One page of a station's fill-ups, newest first. */
   stationFillUps: (id: string, params: FuelLocationParams & { page?: number }) =>
     requestPage<StationFillUp>({ url: `/fuel-stations/${id}/fill-ups`, params }),
+  /** One page of your stations, ranked, filtered like the map. */
+  stations: (params: FuelLocationParams & { sort: StationSort; page: number }) =>
+    requestPage<StationRanking>({ url: "/fuel-stations", params }),
+  stationsSummary: (params: FuelLocationParams) =>
+    request<StationsSummary>({ url: "/fuel-stations/summary", params }),
   renameStation: (id: string, name: string) =>
     request<FuelStationDetails>({ method: "PATCH", url: `/fuel-stations/${id}`, data: { name } }),
   /** The address at the device's position, for the add form's automatic location. */
