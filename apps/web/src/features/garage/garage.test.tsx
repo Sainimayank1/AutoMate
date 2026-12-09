@@ -22,7 +22,10 @@ const creta = testVehicle({
   odometerKm: 42180,
 });
 
-type Routes = Record<string, (config: InternalAxiosRequestConfig) => MockReply>;
+type Routes = Record<
+  string,
+  (config: InternalAxiosRequestConfig) => MockReply | Promise<MockReply>
+>;
 
 /** Answers by "METHOD url" (query string ignored); everything else is a 404. */
 function api(routes: Routes) {
@@ -355,11 +358,21 @@ describe("vehicle transfer", () => {
   });
 
   it("accepts a vehicle offered by another account and opens it", async () => {
+    // Like the API: once accepted, the transfer is no longer pending, so its card goes away while
+    // a slower refetch (the garage list here) is still on its way.
+    const accepted = transfer({ status: "ACCEPTED", vehicleId: victoris.id });
+    let done = false;
     const calls = api({
       ...garage([creta]),
-      "GET /vehicle-transfers": () => okPage([transfer()]),
-      [`POST /vehicle-transfers/${transfer().id}/accept`]: () =>
-        ok(transfer({ status: "ACCEPTED", vehicleId: victoris.id })),
+      "GET /vehicles": () =>
+        done
+          ? new Promise((reply) => setTimeout(() => reply(okPage([creta, victoris])), 50))
+          : okPage([creta]),
+      "GET /vehicle-transfers": () => okPage([done ? accepted : transfer()]),
+      [`POST /vehicle-transfers/${transfer().id}/accept`]: () => {
+        done = true;
+        return ok(accepted);
+      },
       [`GET /vehicles/${victoris.id}`]: () => ok(victoris),
     });
     const router = renderApp("/garage");
