@@ -144,6 +144,9 @@ docker compose -f docker-compose.prod.yml down -v     # stop and DELETE all data
 - The API runs as a non-root user with all Linux capabilities dropped; Caddy adds security headers
   and HTTPS (with automatic renewal).
 - Swagger is off (`SWAGGER_ENABLED=false`). Sign-in is rate limited.
-- The default geocoding, routing and map tile services are public OpenStreetMap services meant for
-  light use. For real traffic, set your own providers in `.env`.
+- The default geocoding, routing, fuel station search and map tile services are free public
+  OpenStreetMap services meant for light use. For real traffic, point `GEOCODER_URL`, `ROUTER_URL`,
+  `STATION_SEARCH_URL` and `VITE_MAP_TILE_URL` at your own (Nominatim, OSRM, Overpass and a tile
+  server are all free and open source) or at a free tier. Usage per provider:
+  [fuel-stations.md](../architecture/fuel-stations.md#providers-and-usage).
 - Keep the server and Docker updated, and see [SECURITY.md](../../SECURITY.md) to report issues.

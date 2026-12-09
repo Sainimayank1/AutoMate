@@ -139,6 +139,7 @@ export const updatePreferencesSchema = z.object({
     .nullable()
     .optional(),
   defaultVehicleId: z.uuid("Choose a vehicle").nullable().optional(),
+  fuelLocation: z.boolean().optional(),
   /** Only the fields sent change. */
   regional: regionalPreferencesSchema.partial().optional(),
   notifications: z
@@ -161,6 +162,8 @@ export interface UserPreferences {
   theme: ThemePreference;
   /** Opened first on sign-in; null: the first vehicle. */
   defaultVehicleId: string | null;
+  /** The fuel form records the device's position when it opens; off, only when the user asks. */
+  fuelLocation: boolean;
   notifications: NotificationPreferences;
   regional: RegionalPreferences;
   quietHours: QuietHours | null;

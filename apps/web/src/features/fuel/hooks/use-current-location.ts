@@ -4,11 +4,13 @@ import { useCallback, useState } from "react";
 import { fuelService } from "@/features/fuel/services/fuel-service";
 
 export type DevicePosition = { latitude: number; longitude: number };
+/** A fix: where, how precise (metres) and when the device took it (ISO instant). */
+export type DeviceFix = DevicePosition & { accuracyM: number; capturedAt: string };
 
 export type LocationState =
   | { status: "idle" }
   | { status: "locating" }
-  | ({ status: "found" } & DevicePosition)
+  | ({ status: "found" } & DeviceFix)
   /** The user (or the browser's settings) said no. */
   | { status: "denied" }
   /** No geolocation API, no fix, or a timeout. */
@@ -28,11 +30,13 @@ export function useCurrentLocation() {
     }
     setState({ status: "locating" });
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) =>
+      ({ coords, timestamp }) =>
         setState({
           status: "found",
           latitude: round(coords.latitude),
           longitude: round(coords.longitude),
+          accuracyM: Math.round(coords.accuracy),
+          capturedAt: new Date(timestamp).toISOString(),
         }),
       (error) =>
         setState({ status: error.code === error.PERMISSION_DENIED ? "denied" : "unavailable" }),

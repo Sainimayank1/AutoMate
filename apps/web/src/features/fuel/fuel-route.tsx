@@ -4,13 +4,13 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { PageContainer } from "@/components/common/page-container";
-import { PageHeader } from "@/components/common/page-header";
 import { SectionHeader } from "@/components/common/section-header";
 import { StatCard } from "@/components/common/stat-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AddFuelButton, FuelHeader } from "@/features/fuel/components/fuel-header";
 import { FuelHistory } from "@/features/fuel/components/fuel-history";
 import { MileageChart } from "@/features/fuel/components/mileage-chart";
 import { useFuelSummary } from "@/features/fuel/hooks/use-fuel";
@@ -30,15 +30,6 @@ import {
   volumeLabel,
 } from "@/utils/format";
 
-const addFuel = (
-  <Button asChild>
-    <Link to="/fuel/new">
-      <Fuel data-icon="inline-start" />
-      Add fuel
-    </Link>
-  </Button>
-);
-
 /**
  * Stitch "Fuel": six instruments, mileage trend and benchmarks, then the history, for the active
  * vehicle. Every figure comes from the API (`/fuel-summary`). Deviation: the "ARAI claimed" line
@@ -51,7 +42,7 @@ export function Component() {
   const summary = useFuelSummary(vehicle?.id);
 
   const header = (description: ReactNode) => (
-    <PageHeader title="Fuel & mileage" description={description} actions={vehicle && addFuel} />
+    <FuelHeader tab="overview" description={description} actions={vehicle && <AddFuelButton />} />
   );
 
   if (garage.isError && !garage.data) {
@@ -137,7 +128,7 @@ function FuelEmptyState() {
             full-tank fills.
           </p>
         </div>
-        {addFuel}
+        <AddFuelButton />
       </div>
     </div>
   );

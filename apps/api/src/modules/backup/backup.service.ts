@@ -11,6 +11,8 @@ import {
   type BackupFileLink,
   type BackupFileRef,
   type BackupFileTarget,
+  type BackupFuelStation,
+  backupFuelStationSchema,
   type BackupIssue,
   type BackupRestoreReport,
   type BackupSection,
@@ -144,7 +146,10 @@ interface VehiclePlan {
   issues: BackupIssue[];
   vehicle: CreateVehicleValues | null;
   archived: boolean;
-  fuel: (Planned<CreateFuelEntryValues> & { backupId: string | null })[];
+  fuel: (Planned<CreateFuelEntryValues> & {
+    backupId: string | null;
+    station: BackupFuelStation | null;
+  })[];
   services: WithFiles<Planned<CreateServiceRecordValues>>[];
   expenses: PlannedExpense[];
   trips: { index: number; row: TripBackupRow }[];
@@ -516,6 +521,7 @@ export class BackupService {
     ] = await Promise.all([
       this.prisma.fuelEntry.findMany({
         where,
+        include: { station: true },
         orderBy: [{ filledAt: "asc" }, { odometerKm: "asc" }],
       }),
       this.prisma.serviceRecord.findMany({
@@ -621,6 +627,17 @@ export class BackupService {
         latitude: fill.latitude?.toNumber() ?? null,
         longitude: fill.longitude?.toNumber() ?? null,
         location: fill.location,
+        locationAccuracyM: fill.locationAccuracyM,
+        locationCapturedAt: fill.locationCapturedAt?.toISOString() ?? null,
+        // The pump itself, not the account's station id: restore makes it the restorer's own.
+        station: fill.station && {
+          source: fill.station.source,
+          sourceId: fill.station.sourceId,
+          name: fill.station.name,
+          address: fill.station.address,
+          latitude: fill.station.latitude.toNumber(),
+          longitude: fill.station.longitude.toNumber(),
+        },
         paymentMethod: fill.paymentMethod,
         notes: fill.notes,
       })),
@@ -890,7 +907,9 @@ export class BackupService {
         }
         const { id: _fill, ...values } = result.data;
         const backupId = typeof row.backupId === "string" ? row.backupId : null;
-        return [{ index: rowIndex, values, backupId }];
+        // A station that doesn't parse is left out; the fill-up keeps its station name.
+        const station = backupFuelStationSchema.safeParse(row.station).data ?? null;
+        return [{ index: rowIndex, values, backupId, station }];
       })
       // Oldest first, so each reading lands after the ones before it.
       .sort((a, b) => a.values.filledAt.localeCompare(b.values.filledAt));
@@ -1179,9 +1198,9 @@ export class BackupService {
         if (ok) counts.inspections += 1;
       }
       const fillIds = new Map<string, string>();
-      for (const { index, values, backupId } of plan.fuel) {
+      for (const { index, values, backupId, station } of plan.fuel) {
         const ok = await this.attempt(issues, "fuel", index, async () => {
-          const fillId = await this.fuel.insert(userId, vehicleId, values);
+          const fillId = await this.fuel.insert(userId, vehicleId, values, station);
           if (backupId) fillIds.set(backupId, fillId);
         });
         if (ok) counts.fuel += 1;

@@ -6,6 +6,7 @@ import type { CostClass } from "../expenses/expense-categories.js";
 import type { CreateExpenseInput, createRefundSchema } from "../expenses/expense.schema.js";
 import type { createDocumentSchema } from "../documents/document.schema.js";
 import type { CreateFuelEntryInput } from "../fuel/fuel.schema.js";
+import type { BackupFuelStation } from "../fuel/fuel-station.schema.js";
 import type { CreateServiceRecordInput } from "../maintenance/maintenance.schema.js";
 import { SUPPORTED_CURRENCIES, type SupportedCurrency } from "../settings/regional.schema.js";
 import type { CreateVehicleInput } from "../vehicles/vehicle.schema.js";
@@ -64,7 +65,11 @@ export interface BackupFileRef {
   size: number;
 }
 /** `backupId` re-links trips to the fill-ups that were their fuel. */
-export type BackupFuelRow = Omit<CreateFuelEntryInput, "id"> & { backupId: string };
+/** `station` is the pump itself: a restore makes it the restoring account's own station. */
+export type BackupFuelRow = Omit<CreateFuelEntryInput, "id"> & {
+  backupId: string;
+  station?: BackupFuelStation | null;
+};
 export type BackupServiceRow = Omit<CreateServiceRecordInput, "id"> & { files: BackupFileRef[] };
 /** One vehicle's share; a shared expense comes back as each vehicle's own. */
 export type BackupExpenseRow = Omit<

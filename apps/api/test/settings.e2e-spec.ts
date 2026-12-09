@@ -232,6 +232,7 @@ describe("Settings (e2e)", () => {
     expect(defaults).toMatchObject({
       theme: "DARK",
       defaultVehicleId: null,
+      fuelLocation: true,
       notifications: { enabled: true, documents: true, monthlySummary: false },
       regional: { currency: "INR", timeZone: "Asia/Kolkata" },
     });
@@ -241,6 +242,7 @@ describe("Settings (e2e)", () => {
         .patch("/api/v1/users/me/preferences", {
           theme: "LIGHT",
           defaultVehicleId: car.id,
+          fuelLocation: false,
           notifications: { trips: false },
         })
         .expect(200),
@@ -248,6 +250,7 @@ describe("Settings (e2e)", () => {
     expect(changed).toMatchObject({
       theme: "LIGHT",
       defaultVehicleId: car.id,
+      fuelLocation: false,
       notifications: { enabled: true, trips: false, documents: true },
     });
     // Someone else's vehicle can't be the default.

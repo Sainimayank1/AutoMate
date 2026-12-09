@@ -4,12 +4,7 @@ import { decodePolyline } from "@automate/shared";
 import { latLngBounds } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from "react-leaflet";
 
-import { env } from "@/lib/env";
-
-// Blank counts as unset (a Docker build argument may pass an empty string).
-const TILES = env.VITE_MAP_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+import { MAP_ATTRIBUTION, MAP_TILES } from "@/lib/map-tiles";
 
 export type MapPlace = { label: string; latitude: number; longitude: number };
 
@@ -43,7 +38,7 @@ export default function TripMap({
       className={className ?? "h-72 w-full rounded-lg"}
       aria-label="Trip map"
     >
-      <TileLayer url={TILES} attribution={ATTRIBUTION} />
+      <TileLayer url={MAP_TILES} attribution={MAP_ATTRIBUTION} />
       {line.length > 0 && (
         <Polyline positions={line} pathOptions={{ color: "var(--primary)", weight: 4 }} />
       )}

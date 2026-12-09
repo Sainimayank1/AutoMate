@@ -9,6 +9,7 @@ export const PREFERENCES_SCHEMA: Schema = {
   properties: {
     theme: { type: "string", enum: Object.values(ThemePreference) },
     defaultVehicleId: { type: "string", format: "uuid", nullable: true },
+    fuelLocation: { type: "boolean", example: true },
     notifications: {
       type: "object",
       properties: {
