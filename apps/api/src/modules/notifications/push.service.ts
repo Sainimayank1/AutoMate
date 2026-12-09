@@ -11,7 +11,7 @@ import {
 } from "@automate/shared";
 import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import webpush, { WebPushError } from "web-push";
+import { sendNotification, WebPushError } from "web-push";
 
 import type { Env } from "@/config/env.validation";
 import { PrismaService } from "@/database/prisma.service";
@@ -227,7 +227,7 @@ export class PushService {
     payload: PushPayload,
   ): Promise<"sent" | "gone" | "failed"> {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
         JSON.stringify(payload),
         {

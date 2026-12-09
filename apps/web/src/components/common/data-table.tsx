@@ -1,11 +1,13 @@
 import {
   type ColumnDef,
+  createPaginatedRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  rowPaginationFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,8 +24,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-type DataTableProps<TData> = {
-  columns: ColumnDef<TData>[];
+/** TanStack Table 9 registers features explicitly: these tables only sort and page. */
+const features = tableFeatures({
+  rowSortingFeature,
+  rowPaginationFeature,
+  sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+});
+
+/** A column of a <DataTable>. */
+export type DataTableColumn<TData extends object> = ColumnDef<typeof features, TData>;
+
+type DataTableProps<TData extends object> = {
+  columns: DataTableColumn<TData>[];
   data: TData[];
   loading?: boolean;
   /** Shown when there are no rows, e.g. an <EmptyState>. */
@@ -37,7 +50,7 @@ type DataTableProps<TData> = {
 };
 
 /** Table foundation on TanStack Table: client-side sorting and paging, or one server page as is. */
-export function DataTable<TData>({
+export function DataTable<TData extends object>({
   columns,
   data,
   loading,
@@ -47,17 +60,16 @@ export function DataTable<TData>({
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns non-memoizable functions by design.
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: paginate ? getPaginationRowModel() : undefined,
+    // One server page: shown whole and unsorted.
+    manualPagination: !paginate,
     enableSorting: paginate,
-    initialState: { pagination: { pageSize } },
+    initialState: { pagination: { pageIndex: 0, pageSize } },
   });
 
   const rows = table.getRowModel().rows;
@@ -125,7 +137,7 @@ export function DataTable<TData>({
             ) : rows.length ? (
               rows.map((row) => (
                 <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
+                  {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
@@ -148,7 +160,7 @@ export function DataTable<TData>({
 
       {paginate && (
         <Pager
-          page={table.getState().pagination.pageIndex + 1}
+          page={table.state.pagination.pageIndex + 1}
           pageCount={pageCount}
           onPageChange={(page) => table.setPageIndex(page - 1)}
         />

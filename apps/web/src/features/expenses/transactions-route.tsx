@@ -1,5 +1,4 @@
 import { CostClass, type Expense, type Vehicle } from "@automate/shared";
-import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "cn";
 import { Download, Tags, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,7 +6,7 @@ import { Link, Outlet } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
-import { DataTable } from "@/components/common/data-table";
+import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -127,7 +126,7 @@ export function Component() {
   const exportCsv = async (expenses: Expense[]) =>
     downloadCsv(`automate-expenses-${accountToday()}.csv`, expensesToCsv(expenses, vehicleLabel));
 
-  const columns: ColumnDef<Expense>[] = [
+  const columns: DataTableColumn<Expense>[] = [
     {
       id: "select",
       header: () => (

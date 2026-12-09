@@ -17,7 +17,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import webpush from "web-push";
+import { generateVAPIDKeys } from "web-push";
 
 import { AppModule } from "@/app.module";
 import { configureApp } from "@/app.setup";
@@ -39,7 +39,7 @@ describe("Push (e2e)", () => {
   const today = todayIn("Asia/Kolkata", new Date());
 
   beforeAll(async () => {
-    const keys = webpush.generateVAPIDKeys();
+    const keys = generateVAPIDKeys();
     process.env.PUSH_VAPID_PUBLIC_KEY = keys.publicKey;
     process.env.PUSH_VAPID_PRIVATE_KEY = keys.privateKey;
     process.env.PUSH_CONTACT = "mailto:push@example.test";

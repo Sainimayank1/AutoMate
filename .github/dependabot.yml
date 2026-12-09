@@ -18,6 +18,11 @@ updates:
       # Types follow the Node.js runtime (24); move them with it.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
+      # TypeScript 7.0 ships the tsc binary without the compiler API that `nest build` and
+      # typescript-eslint need; both expect it back in 7.1.
+      # shortcut: remove this once 7.1 is out and the Nest CLI and typescript-eslint support it.
+      - dependency-name: "typescript"
+        versions: ["7.0.x"]
       # Nest 12 waits for nestjs-zod (request validation), which supports @nestjs/common 10 and 11
       # only; a lone Nest 12 package next to Nest 11 core can't even start the API.
       # shortcut: remove this once nestjs-zod accepts @nestjs/common 12, then take the nestjs group.

@@ -1,12 +1,11 @@
 import { FUEL_UNIT, type FuelEntry, MileageStatus } from "@automate/shared";
-import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "cn";
 import { CircleDashed, EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { DataTable } from "@/components/common/data-table";
+import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -143,7 +142,7 @@ export function FuelHistory({ vehicleId, showFuel }: { vehicleId: string; showFu
   const lastPage = Math.max(meta?.totalPages ?? 1, 1);
   if (meta && page > lastPage) setPage(lastPage);
 
-  const columns: ColumnDef<FuelEntry>[] = [
+  const columns: DataTableColumn<FuelEntry>[] = [
     {
       id: "date",
       header: "Date",
