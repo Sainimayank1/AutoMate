@@ -61,7 +61,13 @@ export async function signUp(request: APIRequestContext, name: string): Promise<
   });
   expect(verified.ok(), await verified.text()).toBe(true);
   const token = ((await verified.json()) as { data: { accessToken: string } }).data.accessToken;
-  const call = async <T>(method: string, url: string, data?: object) => {
+  return { name, email, password, call: caller(request, token) };
+}
+
+/** Calls the API as the session the token belongs to. */
+const caller =
+  (request: APIRequestContext, token: string): Account["call"] =>
+  async <T>(method: string, url: string, data?: object) => {
     const reply = await request.fetch(`${API}${url}`, {
       method,
       headers: { origin: ORIGIN, authorization: `Bearer ${token}` },
@@ -70,8 +76,6 @@ export async function signUp(request: APIRequestContext, name: string): Promise<
     expect(reply.ok(), `${method} ${url}: ${await reply.text()}`).toBe(true);
     return reply.status() === 204 ? (undefined as T) : ((await reply.json()) as { data: T }).data;
   };
-  return { name, email, password, call };
-}
 
 const register = (request: APIRequestContext, data: object) =>
   request.post(`${API}/auth/register`, { headers: { origin: ORIGIN }, data });
@@ -110,3 +114,76 @@ export async function addVehicle(account: Account) {
 /** The first match a person can see (phones hide the sidebar's copy, for example). */
 export const visible = (page: Page, text: string | RegExp) =>
   page.getByText(text).filter({ visible: true }).first();
+
+/** The service worker controls the page (it can open offline). */
+export const CONTROLLED = () => navigator.serviceWorker.controller !== null;
+
+/** True once the warm-up has finished and kept its full copies (offline.md §5). */
+export const PREPARED = async () => {
+  const name = (await indexedDB.databases())
+    .map((db) => db.name)
+    .find((db) => db?.startsWith("automate-offline:"));
+  if (!name) return false;
+  return new Promise<boolean>((resolve) => {
+    const open = indexedDB.open(name);
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("queries")) {
+        db.close();
+        return resolve(false);
+      }
+      const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
+      read.onsuccess = () => {
+        db.close();
+        resolve(!!read.result);
+      };
+      read.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    };
+  });
+};
+
+/**
+ * The same account signed in again: through another browser context's `request`, it's another
+ * device. Returns the account with a caller for the new session.
+ */
+export async function signIn(request: APIRequestContext, account: Account): Promise<Account> {
+  const reply = await request.post(`${API}/auth/login`, {
+    headers: { origin: ORIGIN },
+    data: { email: account.email, password: account.password, rememberMe: true },
+  });
+  expect(reply.ok(), await reply.text()).toBe(true);
+  const token = ((await reply.json()) as { data: { accessToken: string } }).data.accessToken;
+  return { ...account, call: caller(request, token) };
+}
+
+/** True once a query whose key contains `part` is kept on the device (offline.md §5). */
+export const KEPT = async (part: string) => {
+  const name = (await indexedDB.databases())
+    .map((db) => db.name)
+    .find((db) => db?.startsWith("automate-offline:"));
+  if (!name) return false;
+  return new Promise<boolean>((resolve) => {
+    const open = indexedDB.open(name);
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("queries")) {
+        db.close();
+        return resolve(false);
+      }
+      const keys = db.transaction("queries").objectStore("queries").getAllKeys();
+      keys.onsuccess = () => {
+        db.close();
+        resolve(keys.result.some((key) => String(key).includes(part)));
+      };
+      keys.onerror = () => {
+        db.close();
+        resolve(false);
+      };
+    };
+  });
+};

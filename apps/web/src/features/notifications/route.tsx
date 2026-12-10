@@ -6,6 +6,7 @@ import { useSearchParams } from "react-router";
 import { Link } from "react-router";
 
 import { Pager } from "@/components/common/pager";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -95,6 +96,7 @@ export function Component() {
         </>
       }
     >
+      <WaitingToSync entities={["notification"]} />
       <ToggleGroup
         type="single"
         variant="outline"

@@ -83,3 +83,30 @@ describe("when the device runs out of room", () => {
     expect(warning.mock.calls[0]?.[0]).toMatch(/nearly out of space/);
   });
 });
+
+describe("when the queue can't be opened", () => {
+  it("a queue from a newer build (after a rollback) is left as it is: saving is online only", async () => {
+    // A later build upgraded this account's queue past what this one knows.
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open(`automate-outbox:${userId}`, 999);
+      open.onupgradeneeded = () => open.result.createObjectStore("operations");
+      open.onsuccess = () => {
+        open.result.close();
+        resolve();
+      };
+      open.onerror = () => reject(open.error);
+    });
+
+    await expect(outboxFor(userId)).rejects.toThrow();
+    // No answer and nowhere to keep it: the form hears so, and nothing claims it was saved.
+    await expect(expense()).rejects.toMatchObject({ status: null });
+    const kept = await new Promise<number>((resolve) => {
+      const open = indexedDB.open(`automate-outbox:${userId}`);
+      open.onsuccess = () => {
+        resolve(open.result.version);
+        open.result.close();
+      };
+    });
+    expect(kept).toBe(999);
+  });
+});

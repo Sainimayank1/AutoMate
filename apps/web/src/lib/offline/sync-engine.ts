@@ -11,7 +11,7 @@ import {
   type Upload,
   watchOutbox,
 } from "@/lib/offline/outbox";
-import { resolveChange } from "@/lib/offline/resolve-change";
+import { changedFields, resolveChange } from "@/lib/offline/resolve-change";
 import { queueingAs, refreshCounts } from "@/lib/offline/save";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore } from "@/stores/connectivity-store";
@@ -56,7 +56,7 @@ export const backoff = (attempts: number, random = Math.random) =>
 
 export function outcomeOf(
   error: ApiError,
-  op: Pick<Operation, "kind" | "attempts">,
+  op: Pick<Operation, "kind" | "attempts" | "goneIsDone">,
   random = Math.random,
 ): Outcome {
   const { status } = error;
@@ -73,7 +73,7 @@ export function outcomeOf(
   // Deleted on the server: a delete is done; an edit, or a create replayed after a delete, isn't.
   if (status === 410) return { type: "conflict" };
   if (status === 404) {
-    if (op.kind === "delete") return { type: "synced" };
+    if (op.kind === "delete" || op.goneIsDone) return { type: "synced" };
     return op.kind === "update" ? { type: "conflict" } : { type: "failed" };
   }
   if (status !== null && status >= 500 && op.attempts < MAX_SERVER_ERRORS) {
@@ -111,6 +111,8 @@ let running: Promise<void> | null = null;
 export function syncNow({ force = false } = {}): Promise<void> {
   const userId = sendingAs();
   if (!userId || useSyncStore.getState().paused) return Promise.resolve();
+  // Asked to skip the backoff during a run that doesn't: once more after it, skipping it.
+  if (running && force) return running.then(() => syncNow({ force }));
   running ??= oneTab(`automate:sync:${userId}`, () => replay(userId, force)).finally(() => {
     running = null;
   });
@@ -371,10 +373,13 @@ async function check(outbox: Outbox, op: Operation, precondition: ApiError): Pro
   }
   if (resolution.outcome === "rebase" && !op.rebased) {
     // Once, on the server's version: a second 412 means someone is editing it right now.
+    const base = op.base?.fields ?? {};
     await outbox.update(op.opId, {
       status: "pending",
       rebased: true,
-      base: { fields: op.base?.fields ?? {}, updatedAt: String(server.updatedAt) },
+      // Only what this device changed: the form's other fields may have changed on the server.
+      ...(op.kind !== "delete" && { body: changedFields(op.body ?? {}, base) }),
+      base: { fields: base, updatedAt: String(server.updatedAt) },
     });
     return send(outbox, op.opId);
   }
@@ -389,14 +394,19 @@ async function check(outbox: Outbox, op: Operation, precondition: ApiError): Pro
 }
 
 let soon: ReturnType<typeof setTimeout> | null = null;
+let soonForce = false;
 
 /** A sync shortly, once however often it's asked for; `stagger` spreads devices coming back. */
 export function syncSoon({ force = false, stagger = false } = {}) {
+  // A call already waiting takes this one's `force` too, never drops it.
+  soonForce ||= force;
   if (soon) return;
   soon = setTimeout(
     () => {
       soon = null;
-      void syncNow({ force });
+      const forced = soonForce;
+      soonForce = false;
+      void syncNow({ force: forced });
     },
     stagger ? Math.random() * 3_000 : 0,
   );
@@ -429,9 +439,10 @@ export function startSync() {
   useSessionStore.subscribe((state, prev) => {
     if (state.session?.user.id !== prev.session?.user.id || state.status !== prev.status) follow();
     if (state.status === "authenticated" && prev.status !== "authenticated") {
-      // Signed in again: what waited for it goes now. A newer build is still needed after a 426.
+      // Signed in again: what waited for it goes now, backoff or not (someone signed in: it can't
+      // loop). A newer build is still needed after a 426.
       if (useSyncStore.getState().paused === "sign-in") useSyncStore.setState({ paused: null });
-      syncSoon();
+      syncSoon({ force: true });
     }
   });
   let lastForced = 0;

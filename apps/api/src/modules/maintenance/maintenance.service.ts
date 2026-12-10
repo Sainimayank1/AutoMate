@@ -24,6 +24,7 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
@@ -279,9 +280,11 @@ export class MaintenanceService {
     vehicleId: string,
     id: string,
     input: UpdateScheduleValues,
+    expected?: Date,
   ): Promise<MaintenanceSchedule> {
     await this.prisma.$transaction(async (tx) => {
       const { vehicle, row } = await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged(row, expected);
       const changes = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
       );
@@ -299,9 +302,10 @@ export class MaintenanceService {
     return this.get(userId, vehicleId, id);
   }
 
-  async remove(userId: string, vehicleId: string, id: string): Promise<void> {
+  async remove(userId: string, vehicleId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await this.locked(tx, userId, vehicleId, id);
+      const { row } = await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged(row, expected);
       await tx.maintenanceSchedule.delete({ where: { id } });
     });
     this.logger.log(`Maintenance schedule ${id} deleted`);

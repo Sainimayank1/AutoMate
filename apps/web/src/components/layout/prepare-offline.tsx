@@ -1,21 +1,28 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { documentsCopyQuery } from "@/features/documents/hooks/use-documents";
+import { documentsCopyQuery, documentSummaryQuery } from "@/features/documents/hooks/use-documents";
 import {
   expenseCategoriesQuery,
   expensesCopyQuery,
   expenseSummaryQuery,
+  expenseTrendQuery,
 } from "@/features/expenses/hooks/use-expenses";
 import { fuelCopyQuery, fuelEntriesQuery, fuelSummaryQuery } from "@/features/fuel/hooks/use-fuel";
 import { vehiclesQuery } from "@/features/garage/hooks/use-vehicles";
 import {
   maintenanceOverviewQuery,
+  OVERVIEW_PERIOD,
   recordsCopyQuery,
 } from "@/features/maintenance/hooks/use-maintenance";
 import { notificationSummaryQuery } from "@/features/notifications/hooks/use-notifications";
 import { preferencesQuery } from "@/features/settings/hooks/use-settings";
-import { tripCategoriesQuery, tripsCopyQuery } from "@/features/trips/hooks/use-trips";
+import {
+  TRIP_OVERVIEW_PERIOD,
+  tripCategoriesQuery,
+  tripOverviewQuery,
+  tripsCopyQuery,
+} from "@/features/trips/hooks/use-trips";
 import { lastWarmUp, markWarmUp, refreshKept } from "@/lib/offline/query-cache";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -56,10 +63,15 @@ function prepare(client: QueryClient) {
       refreshKept(client, expensesCopyQuery()),
       refreshKept(client, tripsCopyQuery()),
       refreshKept(client, documentsCopyQuery()),
+      refreshKept(client, documentSummaryQuery(undefined)),
       ...vehicles.flatMap(({ id }) => [
         refreshKept(client, fuelEntriesQuery(id)),
         refreshKept(client, fuelSummaryQuery(id)),
+        // The schedules page's overview, and the overview page's first period.
         refreshKept(client, maintenanceOverviewQuery(id)),
+        refreshKept(client, maintenanceOverviewQuery(id, { period: OVERVIEW_PERIOD })),
+        refreshKept(client, expenseTrendQuery(id)),
+        refreshKept(client, tripOverviewQuery({ period: TRIP_OVERVIEW_PERIOD, vehicleId: id })),
         refreshKept(client, expenseSummaryQuery(id)),
         refreshKept(client, fuelCopyQuery(id)),
         refreshKept(client, recordsCopyQuery(id)),

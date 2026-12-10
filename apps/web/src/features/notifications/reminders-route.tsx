@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Pager } from "@/components/common/pager";
 import { Segmented } from "@/components/common/segmented";
 import { StatusBadge } from "@/components/common/status-badge";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -91,6 +92,7 @@ export function Component() {
       description="Reminders you set yourself, alongside the ones AutoMate raises"
       actions={add}
     >
+      <WaitingToSync entities={["reminder"]} />
       <Segmented
         aria-label="Reminders"
         className="self-start"
@@ -164,7 +166,7 @@ export function Component() {
                     size="sm"
                     className="max-md:h-10"
                     disabled={done.isPending}
-                    onClick={() => done.mutate({ id: reminder.id, done: status === "open" })}
+                    onClick={() => done.mutate({ reminder, done: status === "open" })}
                   >
                     {status === "open" ? "Mark done" : "Reopen"}
                   </Button>
@@ -218,7 +220,7 @@ export function Component() {
         confirmLabel="Delete"
         destructive
         onConfirm={async () => {
-          if (deleting) await remove.mutateAsync(deleting.id);
+          if (deleting) await remove.mutateAsync(deleting);
         }}
       />
     </NotificationsLayout>

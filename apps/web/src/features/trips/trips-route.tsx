@@ -31,7 +31,7 @@ import { DistanceChart } from "@/features/trips/components/distance-chart";
 import { TripRow } from "@/features/trips/components/trip-row";
 import { TripsLayout } from "@/features/trips/components/trips-layout";
 import { TRIP_PERIODS, type TripPeriod, typeColor } from "@/features/trips/constants";
-import { useTripOverview, useTrips } from "@/features/trips/hooks/use-trips";
+import { TRIP_OVERVIEW_PERIOD, useTripOverview, useTrips } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { accountToday } from "@/utils/account-time";
@@ -66,7 +66,7 @@ export function Component() {
   const raw = params.get("period") ?? "";
   const period = (TRIP_PERIODS as readonly string[]).includes(raw)
     ? (raw as TripPeriod)
-    : ReportingPeriod.THIS_MONTH;
+    : TRIP_OVERVIEW_PERIOD;
   const custom =
     period === ReportingPeriod.CUSTOM
       ? customWindow(params.get("from") ?? undefined, params.get("to") ?? undefined, accountToday())

@@ -29,6 +29,17 @@ describe("resolveChange", () => {
     ).toEqual({ outcome: "rebase" });
   });
 
+  it("a field the form sent unchanged is the server's to change: no conflict over it", () => {
+    const base = { title: "FASTag top-up", amount: "500.00" };
+    const mine = { title: "FASTag top-up", amount: "550" };
+    const renamed = { title: "FASTag top-up (Paytm)", amount: "500.00" };
+    expect(resolveChange({ base, mine, server: renamed })).toEqual({ outcome: "rebase" });
+    expect(resolveChange({ base, mine, server: { ...renamed, amount: "600.00" } })).toEqual({
+      outcome: "conflict",
+      fields: ["amount"],
+    });
+  });
+
   it("the same field changed to something else on both sides is a conflict, naming it", () => {
     expect(
       resolveChange({

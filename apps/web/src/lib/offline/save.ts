@@ -129,6 +129,8 @@ export interface Target {
   /** Records it needs or belongs to (its vehicle, its trip). */
   refs?: string[];
   readUrl?: string;
+  verb?: string;
+  goneIsDone?: boolean;
 }
 type Versioned = { updatedAt: string };
 
@@ -182,9 +184,12 @@ export function saveDelete(
   });
 }
 
-/** An action on a record (archive): no body, no version. */
-export function saveAction<T>({ id, ...target }: Target & { id: string }): Promise<Saved<T>> {
-  return requestOrQueue<T>({ ...target, entityId: id, kind: "action", method: "POST" });
+/** An action on a record (archive, snooze): no version; safe to send twice. */
+export function saveAction<T>(
+  { id, ...target }: Target & { id: string },
+  body?: Record<string, unknown>,
+): Promise<Saved<T>> {
+  return requestOrQueue<T>({ ...target, entityId: id, kind: "action", method: "POST", body });
 }
 
 /** The fields a delete checks: those the person can edit (the update schema's). */

@@ -18,7 +18,8 @@ COPY apps/web apps/web
 # The API is reached on the same site through Caddy, so a path is enough.
 ARG VITE_API_BASE_URL=/api/v1
 ARG VITE_MAP_TILE_URL=
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} VITE_MAP_TILE_URL=${VITE_MAP_TILE_URL}
+ARG VITE_OFFLINE=
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} VITE_MAP_TILE_URL=${VITE_MAP_TILE_URL} VITE_OFFLINE=${VITE_OFFLINE}
 RUN pnpm --filter @automate/shared build && pnpm --filter @automate/web build
 
 FROM caddy:2.11-alpine AS runtime

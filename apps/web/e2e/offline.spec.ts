@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addVehicle, signUp, visible } from "./helpers";
+import { addVehicle, CONTROLLED, PREPARED, signUp, visible } from "./helpers";
 
 /**
  * Opening AutoMate without a connection (docs/architecture/offline.md). Needs a production build
@@ -64,36 +64,6 @@ test("pages seen online open offline with their data; others say they aren't sav
 
 // Functions, not strings: the app's CSP refuses evaluating strings in the page.
 /** The app's service worker controls the page. */
-const CONTROLLED = () => navigator.serviceWorker.controller !== null;
-
-/** True once the warm-up has finished and kept its full copies (offline.md §5). */
-const PREPARED = async () => {
-  const name = (await indexedDB.databases())
-    .map((db) => db.name)
-    .find((db) => db?.startsWith("automate-offline:"));
-  if (!name) return false;
-  return new Promise<boolean>((resolve) => {
-    const open = indexedDB.open(name);
-    open.onerror = () => resolve(false);
-    open.onsuccess = () => {
-      const db = open.result;
-      if (!db.objectStoreNames.contains("queries")) {
-        db.close();
-        return resolve(false);
-      }
-      const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
-      read.onsuccess = () => {
-        db.close();
-        resolve(!!read.result);
-      };
-      read.onerror = () => {
-        db.close();
-        resolve(false);
-      };
-    };
-  });
-};
-
 test("lists filter offline, with filters never used online", async ({ page, context }) => {
   const account = await signUp(page.request, "Arjun Mehta");
   await addVehicle(account); // one fill-up, so one fuel expense of ₹3,129.60
@@ -217,4 +187,37 @@ test("a document saved offline with a file is created, then gets the file, once 
     "/documents",
   );
   expect(document).toMatchObject({ name: "PUC certificate", files: [{ fileName: "puc.pdf" }] });
+});
+
+test("a reminder marked done offline moves to its next date once, back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const reminder = await account.call<{ id: string }>("POST", "/reminders", {
+    title: "Renew FASTag KYC",
+    dueDate: due,
+    repeat: "MONTHLY",
+    remindDaysBefore: 3,
+  });
+  await page.goto("/notifications/reminders");
+  await expect(page.getByText("Renew FASTag KYC")).toBeVisible();
+  await page.waitForFunction(CONTROLLED);
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Mark done" }).click();
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("Marked done")).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  const after = await account.call<{ dueDate: string }>("GET", `/reminders/${reminder.id}`);
+  // A month on: moved, and only once.
+  const days = (Date.parse(after.dueDate) - Date.parse(due)) / 86_400_000;
+  expect(days).toBeGreaterThanOrEqual(28);
+  expect(days).toBeLessThanOrEqual(31);
 });

@@ -13,6 +13,7 @@ import type {
 import {
   filterTrips,
   pageOf,
+  ReportingPeriod,
   summarizeTrips,
   tripFiltersSchema,
   tripListQuerySchema,
@@ -38,10 +39,18 @@ import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 
-export function useTripOverview(params: TripOverviewParams, enabled = true) {
-  return useQuery({
+export const tripOverviewQuery = (params: TripOverviewParams) =>
+  queryOptions({
     queryKey: tripsKeys.overview(params),
     queryFn: () => tripsService.overview(params),
+  });
+
+/** The overview page's first period: the warm-up keeps that view for offline (offline.md §5). */
+export const TRIP_OVERVIEW_PERIOD = ReportingPeriod.THIS_MONTH;
+
+export function useTripOverview(params: TripOverviewParams, enabled = true) {
+  return useQuery({
+    ...tripOverviewQuery(params),
     enabled,
     // Changing the period or vehicle keeps the last figures on screen while the next load.
     placeholderData: (previous) => previous,

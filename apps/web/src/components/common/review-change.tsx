@@ -25,6 +25,15 @@ const LABELS: Record<string, string> = {
   fileIds: "Files",
   isFullTank: "Full tank",
   distanceKm: "Distance",
+  categoryKey: "Category",
+  vehicleId: "Vehicle",
+  intervalKm: "Every (km)",
+  intervalMonths: "Every (months)",
+  dueKm: "Due at (km)",
+  lastDoneKm: "Last done at (km)",
+  leadKm: "Remind me before (km)",
+  leadDays: "Remind me before (days)",
+  remindDaysBefore: "Remind me before (days)",
 };
 const label = (field: string) =>
   LABELS[field] ??

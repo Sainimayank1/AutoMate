@@ -8,8 +8,9 @@
  *   the same value). Send it again with the server's version.
  * - `conflict`: the server changed a field this edit changes, to something else. The person decides.
  *
- * A delete counts every field the device saw as "touched": it never removes a record whose fields
- * someone else has changed.
+ * Only the fields the edit changes count: a form sends its unchanged fields too, and those are
+ * the server's to keep. A delete counts every field the device saw as "touched": it never removes
+ * a record whose fields someone else has changed.
  */
 export type Resolution =
   { outcome: "applied" } | { outcome: "rebase" } | { outcome: "conflict"; fields: string[] };
@@ -32,7 +33,7 @@ export function resolveChange({
     const fields = Object.keys(base).filter((field) => !same(base[field], server[field]));
     return fields.length ? { outcome: "conflict", fields } : { outcome: "rebase" };
   }
-  const touched = Object.keys(mine);
+  const touched = Object.keys(changedFields(mine, base));
   if (touched.every((field) => same(mine[field], server[field]))) return { outcome: "applied" };
   // A field the device never saw counts as changed on the server: nothing says otherwise.
   const fields = touched.filter(
@@ -40,6 +41,16 @@ export function resolveChange({
       !same(mine[field], server[field]) && (!(field in base) || !same(base[field], server[field])),
   );
   return fields.length ? { outcome: "conflict", fields } : { outcome: "rebase" };
+}
+
+/**
+ * What an edit changes: the fields it sets to something other than what the device saw. Only these
+ * are sent again after a 412, so a field changed elsewhere isn't put back to the device's old value.
+ */
+export function changedFields(mine: Fields, base: Fields): Fields {
+  return Object.fromEntries(
+    Object.entries(mine).filter(([field, value]) => !same(value, base[field])),
+  );
 }
 
 const DECIMAL = /^-?\d+(\.\d+)?$/;

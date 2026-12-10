@@ -26,12 +26,12 @@ export function shortcuts(vehicleId: string | undefined): Shortcut[] {
       href: `/trips/new${forVehicle && `?${forVehicle}`}`,
       offline: true,
     },
-    // Its details save offline; files wait for the connection.
     { label: "Document", icon: FileUp, href: "/documents/new", offline: true },
     {
       label: "Reminder",
       icon: BellPlus,
       href: `/notifications/reminders?new=1${forVehicle && `&${forVehicle}`}`,
+      offline: true,
     },
   ];
 }
