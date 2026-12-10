@@ -141,6 +141,8 @@ answers say "Too many attempts. Wait a minute and try again." (`RATE_LIMITED`). 
   web and API are on different sites, as on Pages + Render). Stored only as a SHA-256 hash.
 - **Sessions:** 30 days, sliding. Without "Keep me signed in" the cookie is a browser-session
   cookie, so it also ends with the browser. Only the user agent is kept, no IP address.
+  `AuthSession.persistent` tells the web app which kind it has: only "Keep me signed in" sessions
+  may open offline ([offline.md](offline.md) §2).
 - **CSRF:** cookie routes check `Origin` against `FRONTEND_URL`; the cookie never goes to other
   API routes (path).
 

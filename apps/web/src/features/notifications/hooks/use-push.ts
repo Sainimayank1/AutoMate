@@ -3,8 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { notificationsService } from "@/features/notifications/services/notifications-service";
-
-const WORKER = "/sw.js";
+import { APP_WORKER, APP_WORKER_TYPE } from "@/lib/offline/app-worker";
 
 export const pushSupported = () =>
   typeof window !== "undefined" &&
@@ -21,7 +20,8 @@ function keyBytes(base64url: string) {
 }
 
 const currentSubscription = async () =>
-  (await navigator.serviceWorker.getRegistration(WORKER))?.pushManager.getSubscription() ?? null;
+  (await navigator.serviceWorker.getRegistration(APP_WORKER))?.pushManager.getSubscription() ??
+  null;
 
 /** On sign-out: the server dropped this device's push row with the session; drop the browser's too. */
 export async function dropBrowserPush() {
@@ -68,7 +68,9 @@ export function usePushDevice() {
       if ((await Notification.requestPermission()) !== "granted") {
         throw new Error("Notifications are blocked for AutoMate in this browser's site settings.");
       }
-      const registration = await navigator.serviceWorker.register(WORKER);
+      const registration = await navigator.serviceWorker.register(APP_WORKER, {
+        type: APP_WORKER_TYPE,
+      });
       await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

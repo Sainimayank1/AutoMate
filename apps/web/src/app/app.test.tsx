@@ -1,7 +1,9 @@
 import { screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { appModules } from "@/app/modules";
+import { env } from "@/lib/env";
+import { forgetAccounts, rememberAccount } from "@/lib/offline/accounts";
 import { useSessionStore } from "@/stores/session-store";
 import { fail, mockApi, ok, testSession, testUser } from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
@@ -26,6 +28,35 @@ describe("session restore on page load", () => {
   it("sends visitors without a valid cookie to sign in", async () => {
     useSessionStore.setState({ status: "unknown", session: null });
     mockApi(fail(401, "UNAUTHORIZED", "Your session has expired."));
+
+    const router = renderApp("/trips");
+    expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+});
+
+describe("opening without a connection (VITE_OFFLINE)", () => {
+  afterEach(async () => {
+    env.VITE_OFFLINE = undefined;
+    await forgetAccounts();
+  });
+
+  it("opens the app for a 'Keep me signed in' account on this device", async () => {
+    env.VITE_OFFLINE = "true";
+    await rememberAccount({ user: testUser, persistent: true });
+    useSessionStore.setState({ status: "unknown", session: null });
+    mockApi("offline");
+
+    const router = renderApp("/trips");
+    expect(await screen.findByRole("heading", { level: 1, name: "Trips" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/trips");
+    expect(useSessionStore.getState().status).toBe("offline");
+  });
+
+  it("sends everyone else to sign in, as before", async () => {
+    env.VITE_OFFLINE = "true";
+    useSessionStore.setState({ status: "unknown", session: null });
+    mockApi("offline");
 
     const router = renderApp("/trips");
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeInTheDocument();

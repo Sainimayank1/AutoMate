@@ -14,7 +14,8 @@ Phase 0 foundation. Covers how the frontend is organised and the conventions eve
 
 ```
 apps/web/src/
-├── main.tsx                    # entry: CSS, env validation, <App/>
+├── main.tsx                    # entry: CSS, env validation, offline support, <App/>
+├── sw.ts                       # service worker → /sw.js (push, app shell; offline.md)
 ├── app/
 │   ├── App.tsx                 # global error boundary → providers → router
 │   ├── modules.ts              # module registry: drives routes AND sidebar
@@ -42,8 +43,10 @@ apps/web/src/
 │   ├── api-error.ts            # ApiError + normalizeApiError + isRetryableError
 │   ├── query-client.ts         # QueryClient defaults + global error toasts
 │   ├── forms.ts                # applyServerErrors (API errors → form errors)
+│   ├── offline/                # account registry, app worker, startOfflineSupport (offline.md)
 │   └── utils.ts                # shadcn CLI alias for `cn`
-├── stores/                     # session-store (in memory), vehicle-store (persisted id)
+├── stores/                     # session-store (in memory), vehicle-store (persisted id),
+│                               #   connectivity-store (offline.md §3)
 ├── styles/index.css            # Tailwind v4 entry + design tokens
 ├── test/setup.ts
 └── utils/format.ts             # Indian formatters
@@ -138,12 +141,12 @@ Email and password only (no Google or OTP). The API side is described in [backen
 | ----------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Access token                  | `stores/session-store.ts` (memory only)                            | 2-hour JWT, sent as `Authorization: Bearer` by the request interceptor                                                                                                                                                                                                                                               |
 | Refresh token                 | httpOnly cookie `automate_rt`, path `/api/v1/auth`                 | JavaScript never sees it; `apiClient` sends it because of `withCredentials: true`                                                                                                                                                                                                                                    |
-| Session restore               | `refreshSession()` in `lib/api-client.ts`, called by `SessionGate` | One `POST /auth/refresh` per page load; success stores the user and token, failure marks the visitor signed out                                                                                                                                                                                                      |
+| Session restore               | `refreshSession()` in `lib/api-client.ts`, called by `SessionGate` | One `POST /auth/refresh` per page load; success stores the user and token, failure marks the visitor signed out (with `VITE_OFFLINE`, no answer carries a "Keep me signed in" session on as `offline`)                                                                                                               |
 | Expired access token          | Response interceptor                                               | On a 401 from a non-auth route: refresh once, then replay the request. Concurrent 401s in a tab share one refresh; other tabs wait their turn on a Web Lock (`automate:auth-refresh`), because the server rotates the cookie and parallel refreshes from several tabs would sign the user out                        |
 | Sign in / register / sign out | `features/auth/hooks/use-auth.ts` → `services/auth-service.ts`     | Sign-in and email verification store the session and clear the query cache; registration only remembers the address (session storage, `pending-verification.ts`) and opens `/verify-email`. Sign-out (`/auth/logout`) and sign-out everywhere (`/auth/logout-all`) clear the session and cache once the API confirms |
 | Forms                         | `features/auth/*-route.tsx`                                        | Shared zod schemas from `@automate/shared` (confirm-password fields are added in `auth-form-schemas.ts`); API errors are mapped onto the form by `applyServerErrors`, and the code and link errors (`CODE_*`, `LINK_*`, `EMAIL_NOT_VERIFIED`) pick their own field or screen                                         |
 
-The session store has a `status` of `unknown`, `authenticated` or `anonymous`. Never treat `unknown` as signed out; wait for the gate.
+The session store has a `status` of `unknown`, `authenticated`, `anonymous` or `offline` (a "Keep me signed in" session opened without a connection, no access token; only with `VITE_OFFLINE`, [offline.md](offline.md) §2). Never treat `unknown` as signed out; wait for the gate. Use `isSignedIn(status)` for "signed in", which counts `offline`.
 
 ## 5. State management
 
