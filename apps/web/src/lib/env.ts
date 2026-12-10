@@ -8,8 +8,11 @@ const envSchema = z.object({
   ]),
   /** Map tiles ({z}/{x}/{y}); OpenStreetMap's own when unset (light use, attribution shown). */
   VITE_MAP_TILE_URL: z.optional(z.string()),
-  /** "true" keeps the app and signed-in data on the device for offline use (docs/architecture/offline.md). */
-  VITE_OFFLINE: z.optional(z.enum(["true", "false"])),
+  /**
+   * "true" keeps the app and signed-in data on the device for offline use (docs/architecture/offline.md).
+   * Blank is off: the self-hosted image's build passes it empty when it isn't set.
+   */
+  VITE_OFFLINE: z.optional(z.enum(["true", "false", ""])),
 });
 
 export type Env = z.infer<typeof envSchema>;

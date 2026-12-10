@@ -5,7 +5,7 @@ import type {
   VehicleDocument,
 } from "@automate/shared";
 import { documentListQuerySchema, filterDocuments, pageOf } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { documentsService } from "@/features/documents/services/documents-service";
@@ -46,12 +46,15 @@ export function useDocuments(params: Partial<DocumentListQuery>, enabled = true)
   });
 }
 
-export function useDocumentSummary(vehicleId: string | undefined, enabled = true) {
-  return useQuery({
+/** `undefined`: every vehicle's, as the vault shows first (and the warm-up keeps). */
+export const documentSummaryQuery = (vehicleId: string | undefined) =>
+  queryOptions({
     queryKey: documentKeys.summary(vehicleId),
     queryFn: () => documentsService.summary(vehicleId),
-    enabled,
   });
+
+export function useDocumentSummary(vehicleId: string | undefined, enabled = true) {
+  return useQuery({ ...documentSummaryQuery(vehicleId), enabled });
 }
 
 export function useDocument(id: string | undefined) {

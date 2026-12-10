@@ -1,5 +1,5 @@
 import { type Operation, outboxFor } from "@/lib/offline/outbox";
-import { same } from "@/lib/offline/resolve-change";
+import { changedFields } from "@/lib/offline/resolve-change";
 import { queueingAs, refreshCounts } from "@/lib/offline/save";
 import { queryClient } from "@/lib/query-client";
 
@@ -72,9 +72,7 @@ export async function keepMine(op: Operation) {
   if (op.kind === "delete") {
     return requeue(op, { base: { updatedAt, fields: pick(server, Object.keys(base)) } });
   }
-  const body = Object.fromEntries(
-    Object.entries(op.body ?? {}).filter(([field, value]) => !same(value, base[field])),
-  );
+  const body = changedFields(op.body ?? {}, base);
   if (!Object.keys(body).length) return discard(op);
   return requeue(op, { body, base: { updatedAt, fields: pick(server, Object.keys(body)) } });
 }

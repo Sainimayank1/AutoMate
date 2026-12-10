@@ -1,6 +1,6 @@
 # Offline support: design
 
-AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built so far: phases 1, 2 and 2b.** Phase 1 (foundation): the app shell opens offline and a "Keep me signed in" session carries on. Phase 2 (offline reads): pages seen online, plus what the warm-up fetches, open offline from data kept on the device, dated (§5). Phase 2b (offline filters): five lists search, filter, sort and page offline from a full copy (§5). Offline writes come in phases 3–5.
+AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built: phases 1–9**, behind `VITE_OFFLINE` (§1). The app shell opens offline and a "Keep me signed in" session carries on (§2–§4); pages open from data kept on the device, and five lists filter offline (§5); changes wait on the device and sync once the API answers (§6–§8), with conflicts reviewed by the person; the header and the Sync centre say where things stand (§8). What's tested is in §10, the limits in §11, and storage, browsers, troubleshooting and deployment in §12–§15. The person's guide: [guides/offline.md](../guides/offline.md).
 
 ## 1. The switch
 
@@ -94,7 +94,8 @@ TanStack Query's `onlineManager` follows it (§5): `online` is online; `offline`
 - expense and trip categories;
 - the notification summary;
 - preferences;
-- for each active vehicle: its fill-ups, fuel summary, maintenance overview and expense summary;
+- the documents summary (every vehicle's, as the vault opens);
+- for each active vehicle: its fill-ups, fuel summary, maintenance overview (as the schedules page asks for it, and for the overview page's first period, `OVERVIEW_PERIOD`), expense summary and monthly trend, and the trips overview for its first period (`TRIP_OVERVIEW_PERIOD`);
 - the full copies for offline filters: expenses, trips and documents (the account's), and fill-ups and service records (each active vehicle's).
 
 Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntriesQuery`, …), so the keys can't drift from the pages. `refreshKept` asks the server even when a copy is kept. The last run is stored in the account's database (`meta-warm-up`).
@@ -142,7 +143,7 @@ The engine that keeps changes on the device and sends them later. The forms that
 
 - **After a 412** (`lib/offline/resolve-change.ts`, pure): if every field the edit sets already has that value on the server, it's done (an earlier answer was lost). If the server changed none of those fields (a side effect such as the odometer), it's sent once more on the server's version. Otherwise it's a conflict naming the fields, with the server's record kept for the person. A delete conflicts when any field it saw changed. Amounts, times in any offset, blanks and sets of ids compare the way the API reads them.
 - **Creates older than 90 days** (the time the server remembers deleted ids) are held as failed until the person confirms them, so a replay can't bring back a record deleted since.
-- **When it runs** (`startSync`, loaded apart from the start-up chunk): at start and whenever a session is restored, when the API answers again (skipping the backoff at most every 30 seconds, so a connection that answers the health check while dropping requests can't loop), when the page comes back into view, every minute while changes wait, and when another tab queues one. A change cut short by a reload is sent again (safe: client ids and `If-Match`). The app is never reloaded for the queue.
+- **When it runs** (`startSync`, loaded apart from the start-up chunk): at start and whenever a session is restored (skipping the backoff: someone just signed in), when the API answers again (skipping the backoff at most every 30 seconds, so a connection that answers the health check while dropping requests can't loop), when the page comes back into view, every minute while changes wait, and when another tab queues one. A change cut short by a reload is sent again (safe: client ids and `If-Match`). The app is never reloaded for the queue.
 - **State for the screens** (`stores/sync-store.ts`): counts waiting, blocked, failed and in conflict; whether it's sending or paused (and why); the last successful sync.
 
 ## 8. Offline writes: the forms (phase 5)
@@ -225,6 +226,34 @@ The D3 scope saves on the device when the API doesn't answer: fill-ups, expenses
 - Browser, conflicts and files: `e2e/offline.spec.ts` adds a receipt added offline (uploaded once back online and listed) and a document saved offline with a file (created, then the file joins it).
 - Offline writes, API side: `apps/api/test/offline-sync.e2e-spec.ts`: creates sent again (vehicle, fill-up, document; another vehicle or account is 409 with nothing of theirs), 410 after a delete and after a vehicle's cascade, `If-Match` (as seen, changed since, absent, malformed, another account's record), a delete sent again, 426 before sign-in, and the 90-day and account-deletion clean-up. `src/config/logger.config.spec.ts`: the logged operation id.
 
+- Phase 9, the regression (`e2e/offline-regression.spec.ts`; the core scenario on desktop and phone, the rest on desktop):
+  - **The brief's 17 steps:** online, the warm-up, then offline: a reload, every module's first page with nothing missing (no "Not available offline", no endless loading), a fill-up, an expense, a service record and a trip added, an expense edited and another deleted; the tab closed and opened again (six waiting, in the header and the Sync centre); back online, everything syncs; on the server each record is there once, as made.
+  - **Failures while syncing:** a 500, an answer lost after the server saved the record (aborted after `route.fetch`) and a 429 in a row: both expenses end up on the server once each.
+  - **A reload, and a closed tab, while a change is being sent** (the server has it, the answer never comes): sent again once, never twice.
+  - **Two devices:** one edits offline, the other online, the same record. Back online the first shows "1 to review" with only the field both changed; **Keep mine** sends that field alone, so the other device's other change stays.
+  - **Switching accounts:** a change waits for Arjun; he signs out everywhere; Priya signs in, is told of it, and nothing of his is sent as her; Arjun signs back in and it syncs, once, into his account only.
+- **Where each failure in the brief is tested:**
+
+  | Failure                                    | Tests                                                                                                                                                             |
+  | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Network lost during a save                 | `sync-engine.test.ts` (queued without an answer); browser: every offline save                                                                                     |
+  | Network lost during sync                   | `sync-engine.test.ts` (stops at no answer); browser: the answer lost after the server saved it                                                                    |
+  | API timeout                                | Requests time out after 15 s (`api-client.ts`) and count as no answer: `outcomeOf` in `sync-engine.test.ts`                                                       |
+  | API 500, 429                               | `sync-engine.test.ts` (`outcomeOf`, backoff); browser: failures while syncing                                                                                     |
+  | Session expired                            | `sync-engine.test.ts` (pauses on 401); `accounts.test.ts` (the 30-day limit); `sync-centre.test.tsx`                                                              |
+  | Server validation error                    | `sync-engine.test.ts` (holds back what needs it); `conflicts-and-files.test.tsx` (fix and send again)                                                             |
+  | Unauthorized (another account's record)    | `offline-sync.e2e-spec.ts` (404 whatever the version; 409 for another account's id)                                                                               |
+  | Conflicting edits from two devices         | `resolve-change.test.ts`, `sync-engine.test.ts` (412); browser: two devices                                                                                       |
+  | A request replayed                         | `offline-sync.e2e-spec.ts` (creates, deletes, reminder done); browser: reload and closed tab                                                                      |
+  | Reload or tab closed during sync           | Browser: reload and closed tab mid-send                                                                                                                           |
+  | Service worker update with changes waiting | `app-worker.test.ts` (never reloads by itself); `sync-engine.test.ts` (426 pauses)                                                                                |
+  | Storage full                               | `storage-limits.test.ts`                                                                                                                                          |
+  | Queue upgrade                              | `outbox.test.ts` (a version 1 queue kept through the upgrade); a queue from a newer build is left as it is and saving goes online only (`storage-limits.test.ts`) |
+  | Upload cut short                           | `conflicts-and-files.test.tsx` (confirm only, once the bytes are in); browser: receipt and document file                                                          |
+  | Account switch with changes waiting        | `sync-engine.test.ts`, `offline-writes.test.tsx` (sign-out dialog), `sync-centre.test.tsx`; browser: switching accounts                                           |
+
+- **Running them.** Unit: `pnpm --filter @automate/web test`. API: `pnpm --filter @automate/api test:e2e` (needs Postgres). Browser: build the web app with `VITE_OFFLINE=true`, start the API and `vite preview`, then `E2E_BASE_URL=… E2E_API_URL=… E2E_MAIL_DIR=… VITE_OFFLINE=true pnpm --filter @automate/web test:e2e`; without the flag and a base URL the offline files skip. CI's browser job does this.
+
 ## 11. Limits
 
 - **Filters on other lists** (schedules, workshops, notifications, stations, plans and the rest) work offline only for the exact views seen online.
@@ -235,6 +264,8 @@ The D3 scope saves on the device when the API doesn't answer: fill-ups, expenses
 - **No badges on the list rows themselves:** a list's changes are in its "Waiting to sync" card, and every change in the Sync centre. A fix covers the fields the server names; anything else is "Try again" or discard, not the full form with both versions. A change deleted on another device can't be kept as a new record.
 - **A record queued offline isn't in its list or totals** until it syncs, and can't be opened: its detail page is the server's. A vehicle added offline can't take fill-ups or other records until it syncs. An edit opened from the record's page goes back to that page, which shows the version from before the edit until it syncs.
 - **Files on the device stop at 100 MB per account**, each still checked for type and the 10 MB limit. A file confirmed while its answer was lost is uploaded again, as a second copy. Removing a file still needs the connection.
+- **Closing the tab or losing the connection mid-refresh signs out.** Coming back online refreshes the session first; if that answer is lost after the server rotated the refresh token, the next refresh presents the old one and reuse detection ends the session ([authentication.md](authentication.md)). Nothing queued is lost: it syncs after signing in again. A short grace period for the previous token would avoid it, at some cost to reuse detection; not done without a decision.
+- **Figures for views the warm-up doesn't cover** (another period, another vehicle's document summary) say "Not available offline", or, on the documents page's four counts, stay loading until back online.
 - **Not offline yet:** workshops, parts, plans, budgets and recurring payments; a template's schedules (added together); "Mark all as read"; a scan's notes; and restoring or deleting a vehicle.
 - **A reminder's done is skipped** when, before it syncs, the reminder's date was changed on another device (or done there): it's for a date the reminder has left. It shows as synced. A snooze or read state queued on the device shows on the inbox only after it syncs.
 - **Another account's changes** are only counted where the browser lists its databases (not Firefox before 126). They're never shown to the account signed in, nor sent for it; they wait for their own account.
@@ -247,3 +278,45 @@ The D3 scope saves on the device when the API doesn't answer: fill-ups, expenses
 - **Start-up chunk:** the offline code adds about 36 kB minified since `main` (864 → 900 kB): 15 kB for offline writes and review, 3 kB for the header indicator, the "as of" line and the install hint (the save helpers, the queue and the new components load with the pages; the engine, 6 kB, and the Sync centre, 4 kB, load apart). That chunk was already over the 700 kB warning (frontend.md §12).
 - iPhone: a session survives a reload only when the API is on the same site as the app (the Pages proxy or one shared domain, `security.md` §4); otherwise Safari drops the refresh cookie and there is no "Keep me signed in" to carry on.
 - The registry keeps the profile's email in plain form. Browser storage isn't encrypted; anyone with the unlocked device and its browser profile can read it, as they could open the signed-in app.
+
+## 12. Storage on the device
+
+Everything is in IndexedDB, through `idb`, one database per account apart from the registry. None of it holds a token, password or other secret, and none of it is encrypted by AutoMate (§11).
+
+| Database                  | Stores                                        | Holds                                                                                                                      | Deleted when                                                                                                 |
+| ------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `automate-offline`        | `accounts`                                    | The account kept on this device: profile and when the server last confirmed it (§2)                                        | Signing out, a refused refresh, another account signing in; a build without `VITE_OFFLINE`                   |
+| `automate-offline:<user>` | `queries`                                     | Kept query answers as JSON, keyed `query-<queryHash>`, plus `meta-warm-up` (§5)                                            | The session ends; copies older than 30 days; a build without `VITE_OFFLINE`                                  |
+| `automate-outbox:<user>`  | `operations` (index `seq`), `files`, `recent` | Changes waiting (request, version seen, dependencies, status, attempts, last error); files' bytes; the last 50 synced (§7) | Only "Sign out and delete them"; never with the session, nor by a build without the flag (they wait, unsent) |
+
+Cache Storage holds only the precached app files (§4). `localStorage` holds the theme, recent searches and the dismissed install hint.
+
+## 13. Browser support
+
+| Browser                                   | Works                                                                                             | Differences                                                                                                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chrome, Edge (desktop), Chrome on Android | Everything; the browser tests run in desktop Chrome and a Pixel 7 profile                         | `persist()` is decided without asking                                                                                                                                  |
+| Firefox                                   | Everything                                                                                        | Before 126, other accounts' changes aren't counted (no `indexedDB.databases()`); `persist()` may ask the person                                                        |
+| Safari (macOS, iPhone, iPad)              | From 15.4 (Web Locks); 14–15.3 work, but two tabs may send the same change (the server keeps one) | May delete site data after 7 days without a visit unless added to the home screen (the install hint says so); "Keep me signed in" needs the API on the same site (§11) |
+| Private windows                           | Online only where IndexedDB is refused                                                            | Nothing is kept after the window closes                                                                                                                                |
+
+Background Sync isn't used (§8): an open window syncs on its own, so every browser behaves the same. Checked by hand so far: desktop Chrome only. Firefox, Safari on iPhone (in the browser and from the home screen) and Chrome on Android are still to check on real devices.
+
+## 14. Troubleshooting
+
+- **A page says "Not available offline".** It wasn't kept: open it once online. For a whole module, check the warm-up ran: the Sync centre's "Offline copies updated".
+- **Changes stay "waiting" while online.** The header says why: "Can't reach AutoMate" (the API is down or waking: it retries, backing off to 5 minutes; "Sync now" tries at once), "Sign in to sync" (the session ended), "Update to sync" (the API wants a newer build: `MIN_WEB_CLIENT`).
+- **A change "couldn't sync".** Its row in the Sync centre has the server's reason and **Review**. The API logs the request with its `op` id (`X-AutoMate-Op`), which is the same on every retry.
+- **Looking inside (developers).** DevTools → Application → IndexedDB: `automate-outbox:<userId>` for the queue, `automate-offline:<userId>` for kept queries. Clearing site data deletes changes that haven't synced.
+- **Offline doesn't start at all.** Check the build had `VITE_OFFLINE=true`, the page is on HTTPS (or localhost), `/sw.js` is served, and the session was signed in with "Keep me signed in".
+
+## 15. Deployment
+
+- **Build the web app with `VITE_OFFLINE=true`.** It's a build-time switch; off by default.
+- **HTTPS.** Service workers need a secure context (localhost is exempt).
+- **Serve `/sw.js` with `Cache-Control: no-cache`** so updates aren't held back: `deploy/Caddyfile` and `apps/web/public/_headers` already do.
+- **API first, then the web app.** The API's changes are additive (client ids, `If-Match`, tombstones, the reminder's done date): older web builds keep working. Run its migrations (`prisma migrate deploy`), including `20261210120000_add_sync_tombstones`.
+- **`MIN_WEB_CLIENT`** (API, optional): a web build older than this gets 426 and stops syncing until reloaded. Set it when a release changes what queued changes mean.
+- **iPhone:** "Keep me signed in" survives only when the API is on the same site as the web app (the Pages proxy, or one domain); see [security.md](security.md) §4.
+- **The CSP** (`vite.config.ts`) allows the API's origin and HTTPS for data, images and frames; a storage host on plain HTTP would be refused.
+- **Rolling back:** build without the flag. Kept copies, the account registry and the precache are deleted at the next start; changes still waiting stay on the device, unsent, until a build with the flag returns. Let them sync first where you can.

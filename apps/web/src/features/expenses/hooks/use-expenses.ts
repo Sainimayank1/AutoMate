@@ -70,12 +70,14 @@ export function useExpenseSummary(vehicleId: string | undefined, { enabled = tru
   return useQuery({ ...expenseSummaryQuery(vehicleId), enabled });
 }
 
-export function useExpenseTrend(vehicleId: string | undefined, { enabled = true } = {}) {
-  return useQuery({
+export const expenseTrendQuery = (vehicleId: string | undefined) =>
+  queryOptions({
     queryKey: expenseKeys.trend(vehicleId),
     queryFn: () => expenseService.trend({ vehicleId }),
-    enabled,
   });
+
+export function useExpenseTrend(vehicleId: string | undefined, { enabled = true } = {}) {
+  return useQuery({ ...expenseTrendQuery(vehicleId), enabled });
 }
 
 export function useExpenseInsights(vehicleId: string | undefined) {

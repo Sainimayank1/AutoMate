@@ -24,6 +24,7 @@ import type {
 import {
   filterServiceRecords,
   pageOf,
+  ReportingPeriod,
   serviceRecordFiltersSchema,
   serviceRecordListQuerySchema,
   summarizeServiceRecords,
@@ -57,6 +58,9 @@ export const maintenanceOverviewQuery = (vehicleId: string, params: OverviewPara
     queryKey: maintenanceKeys.overview(vehicleId, params),
     queryFn: () => maintenanceService.overview(vehicleId, params),
   });
+
+/** The overview page's first period: the warm-up keeps that view for offline (offline.md §5). */
+export const OVERVIEW_PERIOD = ReportingPeriod.LAST_12_MONTHS;
 
 export function useMaintenanceOverview(vehicleId: string | undefined, params: OverviewParams = {}) {
   return useQuery({

@@ -282,6 +282,27 @@ describe("sending the queue (syncNow)", () => {
       expect(await (await queue()).all()).toEqual([]);
     });
 
+    it("sent again, it carries only what this device changed, never the form's other fields", async () => {
+      await queued({
+        ...editExpense,
+        body: { amount: "650", title: "Toll" },
+        base: { ...editExpense.base!, fields: { amount: "640", title: "Toll" } },
+      });
+      let patches = 0;
+      const calls = mockApi((config) => {
+        if (config.method === "get")
+          return ok({
+            amount: "640.00",
+            title: "Toll (Paytm)",
+            updatedAt: "2026-12-10T09:05:00.000Z",
+          });
+        return patches++ ? ok({}) : changed;
+      });
+      await syncNow();
+      expect(JSON.parse(String(calls.at(-1)!.data))).toEqual({ amount: "650" });
+      expect(await (await queue()).all()).toEqual([]);
+    });
+
     it("the same field changed to something else: a conflict, with the server's record", async () => {
       await queued(editExpense);
       const server = { amount: "700.00", updatedAt: "2026-12-10T09:05:00.000Z" };
@@ -317,6 +338,25 @@ describe("when it syncs (startSync)", () => {
     await vi.waitFor(async () => expect(await (await queue()).all()).toEqual([]));
     expect(sent(later)).toEqual([`PATCH /expenses/${expenseId}`]);
     expect(useSyncStore.getState().paused).toBeNull();
+  });
+
+  it("signing back in sends what was waiting out a backoff at once", async () => {
+    startSync();
+    await queued(editExpense);
+    const [op] = await (await queue()).all();
+    await (
+      await queue()
+    ).update(op!.opId, {
+      status: "retry-wait",
+      attempts: 6,
+      nextAttemptAt: Date.now() + 5 * 60_000,
+    });
+    const calls = mockApi(ok({}));
+    const session = useSessionStore.getState().session!;
+    useSessionStore.getState().clearSession();
+    useSessionStore.getState().setSession(session);
+    await vi.waitFor(async () => expect(await (await queue()).all()).toEqual([]));
+    expect(sent(calls)).toEqual([`PATCH /expenses/${expenseId}`]);
   });
 });
 

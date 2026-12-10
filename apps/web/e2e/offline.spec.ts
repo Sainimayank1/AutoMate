@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addVehicle, signUp, visible } from "./helpers";
+import { addVehicle, CONTROLLED, PREPARED, signUp, visible } from "./helpers";
 
 /**
  * Opening AutoMate without a connection (docs/architecture/offline.md). Needs a production build
@@ -64,36 +64,6 @@ test("pages seen online open offline with their data; others say they aren't sav
 
 // Functions, not strings: the app's CSP refuses evaluating strings in the page.
 /** The app's service worker controls the page. */
-const CONTROLLED = () => navigator.serviceWorker.controller !== null;
-
-/** True once the warm-up has finished and kept its full copies (offline.md §5). */
-const PREPARED = async () => {
-  const name = (await indexedDB.databases())
-    .map((db) => db.name)
-    .find((db) => db?.startsWith("automate-offline:"));
-  if (!name) return false;
-  return new Promise<boolean>((resolve) => {
-    const open = indexedDB.open(name);
-    open.onerror = () => resolve(false);
-    open.onsuccess = () => {
-      const db = open.result;
-      if (!db.objectStoreNames.contains("queries")) {
-        db.close();
-        return resolve(false);
-      }
-      const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
-      read.onsuccess = () => {
-        db.close();
-        resolve(!!read.result);
-      };
-      read.onerror = () => {
-        db.close();
-        resolve(false);
-      };
-    };
-  });
-};
-
 test("lists filter offline, with filters never used online", async ({ page, context }) => {
   const account = await signUp(page.request, "Arjun Mehta");
   await addVehicle(account); // one fill-up, so one fuel expense of ₹3,129.60

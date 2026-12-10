@@ -16,6 +16,13 @@ describe("parseEnv", () => {
     );
   });
 
+  it("reads a blank offline switch as off, as the Docker build passes it when unset", () => {
+    const base = { VITE_API_BASE_URL: "/api/v1" };
+    expect(parseEnv({ ...base, VITE_OFFLINE: "" }).VITE_OFFLINE).toBe("");
+    expect(parseEnv({ ...base, VITE_OFFLINE: "true" }).VITE_OFFLINE).toBe("true");
+    expect(() => parseEnv({ ...base, VITE_OFFLINE: "yes" })).toThrow(/VITE_OFFLINE/);
+  });
+
   it("fails with a helpful message when the API URL is missing or invalid", () => {
     expect(() => parseEnv({})).toThrow(/VITE_API_BASE_URL[\s\S]*\.env\.example/);
     expect(() => parseEnv({ VITE_API_BASE_URL: "not-a-url" })).toThrow(/VITE_API_BASE_URL/);

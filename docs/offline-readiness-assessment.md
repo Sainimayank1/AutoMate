@@ -623,6 +623,23 @@ Reminders, schedules, inspections and the inbox's read, snooze and dismiss save 
 - **Notification actions carry no version:** they're the person's own view of an alert, so the latest wins, and one already gone from the server counts as done.
 - **Left online only:** "Mark all as read" (it reads the server's list), a template's schedules added together, and workshops, parts, plans, budgets and recurring payments.
 
+### 10.12 Phase 9 status
+
+The regression, the documentation and the deployment notes are done ([architecture/offline.md](architecture/offline.md) §10, §12–§15; [guides/offline.md](guides/offline.md); [deployment/self-hosting.md](deployment/self-hosting.md)). The regression found five problems, fixed here:
+
+- **An edit sent again after a 412 put back fields it never changed.** Forms send every field; after a change elsewhere to other fields, the engine resent the whole form on the new version, so another device's change to those fields was overwritten without asking. Now only the fields this device changed count, for the comparison and for what's sent ("Keep mine" already did this). The same fault made such fields show as conflicts.
+- **Four first views weren't warmed up:** the maintenance overview (fetched without the page's period), the trips overview, the expenses monthly chart and the documents counts. Each now has its page's own query options and default, shared with the warm-up. The documents counts had stayed loading for good offline.
+- **The self-hosted web image couldn't turn offline support on:** `VITE_OFFLINE` now goes through its build, and a blank value reads as off.
+- **No test for a queue a newer build had upgraded** (after a rollback): it's left as it is, and saving goes online only.
+- **Signing back in waited out the backoff.** Changes that had failed while the account was signed out sent only when their backoff ran out (up to 5 minutes). Signing in now sends them at once, and a forced sync asked for while another is waiting or running is no longer dropped.
+
+Found and not changed, for a decision: **a session refresh cut short signs out.** Coming back online refreshes the session; if the tab closes or the connection drops after the server rotated the refresh token but before the answer arrives, the next refresh presents the old token and reuse detection ends the session. Nothing waiting is lost. A grace period of a few seconds for the previous token would avoid it, but it relaxes a security check, so it's left to you.
+
+Departures from the plan:
+
+- **Browsers:** desktop Chrome and a Pixel 7 profile (Chromium) in Playwright. Firefox, Safari on iPhone (browser and home screen) and Chrome on a real Android phone still need checking by hand; Playwright's WebKit isn't Safari's storage or service worker behaviour.
+- **Desktop only** for the failure, two-device and account tests: they exercise the same engine on any screen. The core scenario runs on both.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |
