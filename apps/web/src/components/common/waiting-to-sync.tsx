@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, CloudUpload, GitCompareArrows, type LucideIcon } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
+import { ReviewChange } from "@/components/common/review-change";
 import { StatusBadge, type StatusTone } from "@/components/common/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Operation, OperationKind } from "@/lib/offline/outbox";
 import { outboxFor } from "@/lib/offline/outbox";
@@ -15,6 +17,7 @@ const KIND: Record<OperationKind, string> = {
   delete: "Deleted",
   // The one action queued so far is a vehicle's archive.
   action: "Archived",
+  upload: "File to upload",
 };
 
 const STATUS: Record<Operation["status"], { tone: StatusTone; icon: LucideIcon; label: string }> = {
@@ -42,13 +45,14 @@ async function queued(account: string | undefined): Promise<Operation[]> {
  */
 export function WaitingToSync({
   entities,
-  vehicleId,
+  recordId,
 }: {
   /** Which records: "fuel-entry", "expense"… (the `entity` of the services' saves). */
   entities: string[];
-  /** Only changes for this vehicle. */
-  vehicleId?: string;
+  /** Only changes to this record or belonging to it (a vehicle's fill-ups, an expense's files). */
+  recordId?: string;
 }) {
+  const [reviewing, setReviewing] = useState<Operation | null>(null);
   const title = useId();
   const account = useSessionStore((state) => state.session?.user.id);
   const { data } = useQuery({
@@ -62,7 +66,7 @@ export function WaitingToSync({
   const changes = (data ?? []).filter(
     (op) =>
       entities.includes(op.entity) &&
-      (!vehicleId || op.entityId === vehicleId || op.refs?.includes(vehicleId)),
+      (!recordId || op.entityId === recordId || op.refs?.includes(recordId)),
   );
   if (!changes.length) return null;
 
@@ -81,16 +85,31 @@ export function WaitingToSync({
             const status = STATUS[op.status];
             return (
               <li key={op.opId} className="flex items-center justify-between gap-3 py-2">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{op.label}</p>
-                  <p className="text-xs text-muted-foreground">{KIND[op.kind]}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {KIND[op.kind]}
+                    {op.status === "blocked" && op.blockedBy && ` · Waits for ${op.blockedBy}`}
+                  </p>
                 </div>
                 <StatusBadge tone={status.tone} icon={status.icon} label={status.label} />
+                {(op.status === "failed" || op.status === "conflict") && (
+                  <Button variant="outline" size="sm" onClick={() => setReviewing(op)}>
+                    Review
+                  </Button>
+                )}
               </li>
             );
           })}
         </ul>
       </CardContent>
+      {reviewing && (
+        <ReviewChange
+          key={reviewing.opId}
+          op={reviewing}
+          onOpenChange={(open) => !open && setReviewing(null)}
+        />
+      )}
     </Card>
   );
 }

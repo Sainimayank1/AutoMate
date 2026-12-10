@@ -1,5 +1,6 @@
 import { type AttachmentOwner, MAX_ATTACHMENTS } from "@automate/shared";
 
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { AttachmentsPanel } from "@/features/attachments/components/attachments-panel";
 import {
   useAttachmentMutations,
@@ -26,18 +27,22 @@ export function RecordAttachments({
   const files = useAttachments(owner, ownerId);
   const { upload, remove } = useAttachmentMutations(owner, ownerId);
   return (
-    <AttachmentsPanel
-      title={title}
-      items={files.data}
-      error={files.isError ? normalizeApiError(files.error).message : null}
-      max={MAX_ATTACHMENTS}
-      readOnly={readOnly}
-      onUpload={(file) => upload.mutateAsync(file)}
-      onOpen={async (item) => (await attachmentsService.link(item.id)).url}
-      onPreview={async (item) =>
-        (await attachmentsService.link(item.id, item.thumbnail ? "thumb" : undefined)).url
-      }
-      onRemove={(item) => remove.mutateAsync(item.id)}
-    />
+    <div className="flex flex-col gap-4">
+      {/* Files kept on this device, until they upload. */}
+      <WaitingToSync entities={["attachment"]} recordId={ownerId} />
+      <AttachmentsPanel
+        title={title}
+        items={files.data}
+        error={files.isError ? normalizeApiError(files.error).message : null}
+        max={MAX_ATTACHMENTS}
+        readOnly={readOnly}
+        onUpload={(file) => upload.mutateAsync(file)}
+        onOpen={async (item) => (await attachmentsService.link(item.id)).url}
+        onPreview={async (item) =>
+          (await attachmentsService.link(item.id, item.thumbnail ? "thumb" : undefined)).url
+        }
+        onRemove={(item) => remove.mutateAsync(item.id)}
+      />
+    </div>
   );
 }

@@ -584,6 +584,17 @@ The D3 forms save on the device when the API doesn't answer ([architecture/offli
 - **No row badges:** the "Waiting to sync" card lists edits and deletes as well as creates; badges on the rows themselves wait for the Stitch designs (phase 7).
 - **To design in Stitch:** "Waiting to Sync — Desktop/Mobile", "Sign Out With Unsynced Changes — Desktop/Mobile" and the quick-add "Needs a connection" state are interim designs from `design-system.md`.
 
+### 10.8 Phase 6 status
+
+Changes that need the person can be reviewed and settled, and files wait on the device ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Fix means the fields the server named**, corrected in the review dialog, rather than the full form pre-filled from the change: every refusal seen in practice (odometer order, a plate already in the garage) names its field, and it works the same for all seven records.
+- **No "Edit" with both versions, and no "keep as new"** for a change deleted on another device: "Keep mine" already sends only this device's fields, and a deleted record's change can be discarded.
+- **Files are kept as `ArrayBuffer`s** in the queue's own database (version 2, store `files`), not `Blob`s: every browser stores those, and test IndexedDB doesn't clone `Blob`s.
+- **A document's files are queued when the document is saved**, not when picked, so they follow its create; a file picked while the API answers uploads at once as before.
+- **The 100 MB cap and the storage warning** move to phase 8 with the rest of the quota work.
+- **To design in Stitch:** "Resolve Change — Desktop/Mobile" (the review dialog), interim from `design-system.md`.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

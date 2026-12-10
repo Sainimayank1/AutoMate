@@ -4,11 +4,18 @@ import { toast } from "sonner";
 import { request } from "@/lib/api-client";
 import { isNoAnswer } from "@/lib/api-error";
 import { offlineEnabled } from "@/lib/env";
-import { type Change, type Operation, type Outbox, outboxFor } from "@/lib/offline/outbox";
+import {
+  type Change,
+  type Operation,
+  type Outbox,
+  outboxFor,
+  type UploadTarget,
+} from "@/lib/offline/outbox";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useSyncStore } from "@/stores/sync-store";
+import { shrinkImage } from "@/utils/image";
 
 /**
  * Saving a change that may wait on this device (docs/architecture/offline.md §7). Kept apart from
@@ -154,10 +161,42 @@ export const answer = <T>(saved: Saved<T>): T | null => (saved.queued ? null : s
 
 export const SAVED_ON_DEVICE = "Saved on this device. It will sync when you're back online.";
 export const DELETED_ON_DEVICE = "Deleted on this device. It will sync when you're back online.";
+export const FILE_ON_DEVICE = "Saved on this device. It will upload when you're back online.";
 
 /** After a save: when it waits on this device (null), says so and returns true. */
 export function keptOnDevice(result: unknown, message = SAVED_ON_DEVICE): result is null {
   if (result !== null) return false;
   toast.success(message);
   return true;
+}
+
+/**
+ * Keeps a file on the device to upload once the API answers (offline.md §8): after its record's
+ * create when that's queued too. Only for an account whose changes can wait (`queueingAs`);
+ * rejects when the browser won't store it.
+ */
+export async function queueUpload(target: UploadTarget, original: File) {
+  const userId = queueingAs();
+  if (!userId) throw new Error("Files can wait on this device only with “Keep me signed in”.");
+  const outbox = await outboxFor(userId);
+  const file = await shrinkImage(original);
+  const announced = { fileName: file.name, contentType: file.type, size: file.size };
+  const document = target.kind === "document";
+  const op = await outbox.add(
+    {
+      entity: document ? "document-file" : "attachment",
+      entityId: crypto.randomUUID(),
+      kind: "upload",
+      method: "POST",
+      url: document ? "/documents/uploads" : "/attachments/uploads",
+      body: document ? announced : { owner: target.owner, ownerId: target.ownerId, ...announced },
+      refs: [document ? target.documentId : target.ownerId],
+      label: file.name,
+      upload: target,
+    },
+    undefined,
+    { name: file.name, type: file.type, size: file.size, bytes: await file.arrayBuffer() },
+  );
+  await refreshCounts(outbox);
+  return op;
 }

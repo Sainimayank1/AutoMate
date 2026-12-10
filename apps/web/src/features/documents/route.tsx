@@ -69,7 +69,7 @@ export function Component() {
         description="Private storage for RC, insurance, PUC, licence and warranty records"
         actions={add}
       />
-      <WaitingToSync entities={["document"]} />
+      <WaitingToSync entities={["document", "document-file"]} />
 
       <section aria-label="Documents by state" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[

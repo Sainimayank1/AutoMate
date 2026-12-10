@@ -1,10 +1,16 @@
-import { OPERATION_HEADER } from "@automate/shared";
+import { OPERATION_HEADER, type UploadSlot } from "@automate/shared";
 import { isAxiosError } from "axios";
 
 import { apiClient, request } from "@/lib/api-client";
-import { type ApiError, isNoAnswer, normalizeApiError } from "@/lib/api-error";
+import { ApiError, isNoAnswer, normalizeApiError } from "@/lib/api-error";
 import { offlineEnabled } from "@/lib/env";
-import { type Operation, type Outbox, outboxFor, watchOutbox } from "@/lib/offline/outbox";
+import {
+  type Operation,
+  type Outbox,
+  outboxFor,
+  type Upload,
+  watchOutbox,
+} from "@/lib/offline/outbox";
 import { resolveChange } from "@/lib/offline/resolve-change";
 import { queueingAs, refreshCounts } from "@/lib/offline/save";
 import { queryClient } from "@/lib/query-client";
@@ -200,6 +206,7 @@ interface Sent {
 async function send(outbox: Outbox, opId: string): Promise<Sent> {
   const op = await outbox.claim(opId);
   if (!op) return { synced: false };
+  if (op.upload) return sendUpload(outbox, op, op.upload);
   const version = op.kind !== "create" && op.base?.updatedAt;
   try {
     await apiClient.request({
@@ -249,6 +256,89 @@ async function settle(
       return keep({ status: "conflict", server: null, lastError: lastError(error) });
     case "check":
       return check(outbox, op, error);
+  }
+}
+
+export const FILE_GONE_MESSAGE = "The file is no longer on this device. Add it again.";
+export const DOCUMENT_GONE_MESSAGE = "The document was deleted, so this file wasn't added.";
+
+/**
+ * A file in steps (assessment §9.7): a slot, the bytes straight to storage, then confirm (safe to
+ * repeat). Once the bytes are in, only confirm is tried again. A document's file then joins it.
+ */
+async function sendUpload(outbox: Outbox, op: Operation, upload: Upload): Promise<Sent> {
+  const file = await outbox.file(op.opId);
+  if (!file) {
+    const error = new ApiError(FILE_GONE_MESSAGE, { status: 410 });
+    return settle(outbox, op, error, { type: "failed" });
+  }
+  const headers = { [OPERATION_HEADER]: op.opId };
+  let step: "store" | "confirm" | "join" = "store";
+  try {
+    let { fileId } = upload;
+    if (!fileId) {
+      const slot = await request<UploadSlot>({
+        method: "POST",
+        url: op.url,
+        data: op.body,
+        headers,
+      });
+      const put = await fetch(slot.url, {
+        method: "PUT",
+        headers: slot.headers,
+        body: new Blob([file.bytes], { type: file.type }),
+      }).catch(() => null);
+      // No answer from storage, or a refusal (a server error, tried 8 times): a new slot next
+      // time, and the old one is swept.
+      if (!put?.ok)
+        throw new ApiError("The upload didn't go through.", { status: put ? 500 : null });
+      fileId = slot.fileId;
+      await outbox.update(op.opId, { upload: { ...upload, fileId } });
+    }
+    step = "confirm";
+    const confirmed = await request<{ id: string }>({
+      method: "POST",
+      url: `${op.url}/${fileId}/confirm`,
+      headers,
+    });
+    step = "join";
+    if (upload.kind === "document") await joinDocument(upload.documentId, confirmed.id);
+    await outbox.synced(op);
+    return { synced: true };
+  } catch (error) {
+    const apiError = normalizeApiError(error);
+    const status = apiError.status;
+    if (step === "confirm" && (status === 400 || status === 404)) {
+      // The bytes never arrived, or the slot was swept: "Try again" starts from a new slot.
+      await outbox.update(op.opId, { upload: { ...upload, fileId: undefined } });
+    }
+    if (step === "join" && (status === 404 || status === 410)) {
+      const gone = new ApiError(DOCUMENT_GONE_MESSAGE, { status });
+      return settle(outbox, op, gone, { type: "failed" });
+    }
+    return settle(outbox, op, apiError, outcomeOf(apiError, op));
+  }
+}
+
+/** Adds a confirmed file to its document's set (`fileIds` replaces it), on the version just read. */
+async function joinDocument(documentId: string, fileId: string, tries = 2): Promise<void> {
+  const url = `/documents/${documentId}`;
+  const document = await request<{ updatedAt: string; files: { id: string }[] }>({ url });
+  const ids = document.files.map((file) => file.id);
+  if (ids.includes(fileId)) return;
+  try {
+    await request({
+      method: "PATCH",
+      url,
+      data: { fileIds: [...ids, fileId] },
+      headers: { "If-Match": `"${document.updatedAt}"` },
+    });
+  } catch (error) {
+    // Changed between the read and the write: read it again.
+    if (normalizeApiError(error).status === 412 && tries > 1) {
+      return joinDocument(documentId, fileId, tries - 1);
+    }
+    throw error;
   }
 }
 

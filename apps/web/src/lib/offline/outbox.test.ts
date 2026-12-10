@@ -49,6 +49,28 @@ const remove: Change = {
 const fresh = () => outboxFor(crypto.randomUUID());
 
 describe("the outbox", () => {
+  it("keeps a queue made before files could wait (version 1), and takes files after", async () => {
+    const userId = crypto.randomUUID();
+    const v1 = await openDB(`automate-outbox:${userId}`, 1, {
+      upgrade(db) {
+        db.createObjectStore("operations", { keyPath: "opId" }).createIndex("seq", "seq");
+        db.createObjectStore("synced", { keyPath: "opId" }).createIndex("syncedAt", "syncedAt");
+      },
+    });
+    await v1.put("operations", { ...createVehicle, opId: "op-1", seq: 1, dependsOn: [] });
+    v1.close();
+
+    const outbox = await outboxFor(userId);
+    expect((await outbox.all()).map((op) => op.opId)).toEqual(["op-1"]);
+    const bytes = new TextEncoder().encode("%PDF-").buffer;
+    const upload = await outbox.add(
+      { ...createFill, kind: "upload", entityId: crypto.randomUUID() },
+      undefined,
+      { name: "rc.pdf", type: "application/pdf", size: 5, bytes },
+    );
+    expect(await outbox.file(upload!.opId)).toMatchObject({ name: "rc.pdf", size: 5 });
+  });
+
   it("keeps changes in order, with what each needs, across a reload", async () => {
     const outbox = await fresh();
     const vehicle = await outbox.add(createVehicle);

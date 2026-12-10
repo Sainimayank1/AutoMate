@@ -80,7 +80,7 @@ export function Component() {
   return (
     <PageContainer>
       {header(vehicle ? `Full-tank mileage tracking · ${vehicleName(vehicle)}` : "Loading…")}
-      {vehicle && <WaitingToSync entities={["fuel-entry"]} vehicleId={vehicle.id} />}
+      {vehicle && <WaitingToSync entities={["fuel-entry"]} recordId={vehicle.id} />}
 
       {summary.isError && !summary.data ? (
         <ErrorState

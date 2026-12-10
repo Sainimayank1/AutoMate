@@ -31,7 +31,7 @@ export function Component() {
     <DiagnosticsLayout tab="history">
       {(vehicle) => (
         <>
-          <WaitingToSync entities={["diagnostic-scan"]} vehicleId={vehicle.id} />
+          <WaitingToSync entities={["diagnostic-scan"]} recordId={vehicle.id} />
           <HistoryContent vehicle={vehicle} />
         </>
       )}

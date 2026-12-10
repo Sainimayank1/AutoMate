@@ -131,3 +131,68 @@ test("a fill-up saved offline waits on this device, then syncs once the connecti
   await expect(waiting).toBeHidden({ timeout: 60_000 });
   await expect(visible(page, "8,760 km")).toBeVisible({ timeout: 30_000 });
 });
+
+const PDF = { mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") };
+
+test("a receipt added offline waits on this device, then uploads once back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account); // its fill-up makes a fuel expense
+  const [expense] = await account.call<{ id: string }[]>("GET", "/expenses");
+  await page.goto(`/expenses/transactions/${expense!.id}`);
+  const upload = page.getByLabel("Upload receipts");
+  await expect(upload).toBeAttached();
+  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+
+  await context.setOffline(true);
+  await upload.setInputFiles({ name: "receipt.pdf", ...PDF });
+  await expect(
+    page.getByText("Saved on this device. It will upload when you're back online."),
+  ).toBeVisible();
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("receipt.pdf")).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Open receipt.pdf" }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("a document saved offline with a file is created, then gets the file, once back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account);
+  await page.goto("/documents");
+  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(PREPARED);
+  await page.goto("/documents/new");
+  await expect(page.getByLabel("Document name")).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByLabel("Document name").fill("PUC certificate");
+  await page.getByLabel("Files", { exact: true }).setInputFiles({ name: "puc.pdf", ...PDF });
+  await expect(page.getByText("Uploads when you're back online")).toBeVisible();
+  await page.getByRole("button", { name: "Save to vault" }).click();
+
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/documents$/);
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("PUC certificate")).toBeVisible();
+  await expect(waiting.getByText("puc.pdf")).toBeVisible();
+
+  // The document first, then its file joins it.
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  const [document] = await account.call<{ name: string; files: { fileName: string }[] }[]>(
+    "GET",
+    "/documents",
+  );
+  expect(document).toMatchObject({ name: "PUC certificate", files: [{ fileName: "puc.pdf" }] });
+});

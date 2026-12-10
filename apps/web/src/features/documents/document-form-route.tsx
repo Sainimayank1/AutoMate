@@ -16,6 +16,7 @@ import { Camera, CloudUpload, FileText, Trash2 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { type Control, type Resolver, useForm, useWatch } from "react-hook-form";
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { DatePicker } from "@/components/common/date-picker";
@@ -48,8 +49,9 @@ import {
 import { vehicleName } from "@/features/garage/constants";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { normalizeApiError } from "@/lib/api-error";
+import { isNoAnswer, normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
+import { FILE_ON_DEVICE, queueingAs, queueUpload } from "@/lib/offline/save";
 import { formatFileSize, formatRegistration } from "@/utils/format";
 
 type DocumentForm = {
@@ -72,7 +74,15 @@ const formSchemaFor = (days: readonly number[]) =>
     return { ...rest, reminderDays: reminders ? [...days] : [] };
   }, createDocumentSchema) as unknown as z.ZodType<Values, DocumentForm>;
 
-type Upload = { key: string; name: string; size: number; file?: DocumentFile; error?: string };
+type Upload = {
+  key: string;
+  name: string;
+  size: number;
+  file?: DocumentFile;
+  error?: string;
+  /** No answer: kept to upload with the document once back online (offline.md §8). */
+  waiting?: File;
+};
 const ACCEPT = DOCUMENT_FILE_TYPES.join(",");
 
 const toForm = (
@@ -172,7 +182,7 @@ function DocumentFormPage({
   const control = form.control as unknown as Control<DocumentForm>;
   const { isDirty, isSubmitting, errors } = form.formState;
   const type = useWatch({ control, name: "type" });
-  const pending = uploads.some((upload) => !upload.file && !upload.error);
+  const pending = uploads.some((upload) => !upload.file && !upload.error && !upload.waiting);
   const filesChanged =
     uploads.map((upload) => upload.file?.id).join() !==
     (document?.files ?? []).map((file) => file.id).join();
@@ -200,7 +210,11 @@ function DocumentFormPage({
         onError: (error) =>
           setUploads((current) =>
             current.map((item) =>
-              item.key === key ? { ...item, error: normalizeApiError(error).message } : item,
+              item.key !== key
+                ? item
+                : isNoAnswer(error) && queueingAs()
+                  ? { ...item, waiting: file }
+                  : { ...item, error: normalizeApiError(error).message },
             ),
           ),
       });
@@ -213,6 +227,18 @@ function DocumentFormPage({
       const saved = document
         ? await update.mutateAsync({ ...values, fileIds })
         : await create.mutateAsync({ ...values, fileIds, id });
+      // After the document, so each waits for it if it's queued too.
+      const waiting = uploads.flatMap((upload) => (upload.waiting ? [upload.waiting] : []));
+      if (waiting.length) {
+        const documentId = document?.id ?? id;
+        await Promise.all(
+          waiting.map((file) => queueUpload({ kind: "document", documentId }, file)),
+        )
+          .then(() => saved && toast.success(FILE_ON_DEVICE))
+          .catch(() =>
+            toast.error("Couldn't keep the files on this device. Add them again later."),
+          );
+      }
       navigate(saved ? `/documents/${saved.id}` : "/documents", {
         replace: true,
         state: { savedChanges: true },
@@ -420,7 +446,7 @@ function DocumentFormPage({
               <ul className="flex flex-col divide-y rounded-lg border" aria-label="Attached files">
                 {uploads.map((upload) => (
                   <li key={upload.key} className="flex items-center gap-3 px-3 py-2">
-                    {upload.file || upload.error ? (
+                    {upload.file || upload.error || upload.waiting ? (
                       <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     ) : (
                       <Spinner className="size-4" />
@@ -434,7 +460,12 @@ function DocumentFormPage({
                             : "text-xs text-muted-foreground"
                         }
                       >
-                        {upload.error ?? (upload.file ? formatFileSize(upload.size) : "Uploading…")}
+                        {upload.error ??
+                          (upload.file
+                            ? formatFileSize(upload.size)
+                            : upload.waiting
+                              ? "Uploads when you're back online"
+                              : "Uploading…")}
                       </p>
                     </div>
                     <Button

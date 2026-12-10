@@ -7,7 +7,8 @@ import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from "idb";
  * opened, so one account's changes are never sent with another's token.
  */
 
-export type OperationKind = "create" | "update" | "delete" | "action";
+/** "upload": a file kept on the device, sent in steps once its record exists (offline.md §8). */
+export type OperationKind = "create" | "update" | "delete" | "action" | "upload";
 export type OperationStatus =
   /** Waiting its turn (also right after a reload cut a send short: sending again is safe). */
   | "pending"
@@ -39,6 +40,25 @@ export interface Change {
   refs?: string[];
   /** Shown to the person: "Fill-up · 10/12/2026". */
   label: string;
+  /** For an upload: what the file joins, and the storage slot once its bytes are there. */
+  upload?: Upload;
+}
+
+/** A file waiting to upload. `url` (the change's) takes the slot; `${url}/<fileId>/confirm` ends it. */
+export type UploadTarget =
+  { kind: "document"; documentId: string } | { kind: "attachment"; owner: string; ownerId: string };
+export type Upload = UploadTarget & {
+  /** Set once the bytes are in storage: a later try only confirms. */
+  fileId?: string;
+};
+
+/** A file's bytes, kept with its upload (as an ArrayBuffer: every browser stores those). */
+export interface StoredFile {
+  opId: string;
+  name: string;
+  type: string;
+  size: number;
+  bytes: ArrayBuffer;
 }
 
 export interface Operation extends Change {
@@ -85,6 +105,7 @@ export interface Synced {
 interface OutboxSchema extends DBSchema {
   operations: { key: string; value: Operation; indexes: { seq: number } };
   synced: { key: string; value: Synced; indexes: { syncedAt: number } };
+  files: { key: string; value: StoredFile };
 }
 
 const DATABASE_PREFIX = "automate-outbox:";
@@ -98,12 +119,13 @@ const open = new Map<string, Promise<IDBPDatabase<OutboxSchema>>>();
 async function connect(userId: string) {
   let opening = open.get(userId);
   if (!opening) {
-    opening = openDB<OutboxSchema>(DATABASE_PREFIX + userId, 1, {
+    opening = openDB<OutboxSchema>(DATABASE_PREFIX + userId, 2, {
       upgrade(db, oldVersion) {
         if (oldVersion < 1) {
           db.createObjectStore("operations", { keyPath: "opId" }).createIndex("seq", "seq");
           db.createObjectStore("synced", { keyPath: "opId" }).createIndex("syncedAt", "syncedAt");
         }
+        if (oldVersion < 2) db.createObjectStore("files", { keyPath: "opId" });
       },
       // Another tab upgrades it: let go of ours.
       blocking() {
@@ -158,6 +180,19 @@ export async function outboxFor(userId: string) {
   /** Every queued change, oldest first. */
   const all = () => db.getAllFromIndex("operations", "seq");
 
+  /** The changes that need this one, and those that need them. */
+  async function dependents(opId: string): Promise<Operation[]> {
+    const gone = new Set([opId]);
+    const found: Operation[] = [];
+    for (const op of await all()) {
+      if (op.dependsOn.some((id) => gone.has(id))) {
+        gone.add(op.opId);
+        found.push(op);
+      }
+    }
+    return found;
+  }
+
   return {
     userId,
     all,
@@ -169,9 +204,14 @@ export async function outboxFor(userId: string) {
      * top of it (as the server would delete them with it). Returns the operation that will be
      * sent, or null when nothing is left to send.
      */
-    async add(change: Change, opId: string = crypto.randomUUID()): Promise<Operation | null> {
-      const tx = db.transaction("operations", "readwrite");
-      const ops = await tx.store.index("seq").getAll();
+    async add(
+      change: Change,
+      opId: string = crypto.randomUUID(),
+      file?: Omit<StoredFile, "opId">,
+    ): Promise<Operation | null> {
+      const tx = db.transaction(["operations", "files"], "readwrite");
+      const store = tx.objectStore("operations");
+      const ops = await store.index("seq").getAll();
       const now = Date.now();
       const queued = ops.filter((op) => op.entityId === change.entityId && unsent(op));
       const latest = queued.at(-1);
@@ -190,14 +230,17 @@ export async function outboxFor(userId: string) {
           label: change.label,
           updatedAt: now,
         };
-        await tx.store.put(result);
+        await store.put(result);
       } else if (change.kind === "delete" && queued.some((op) => op.kind === "create")) {
         const dropped = new Set(queued.map((op) => op.opId));
         // Everything queued on top of a dropped create goes with it.
         for (const op of ops) {
           if (op.dependsOn.some((id) => dropped.has(id))) dropped.add(op.opId);
         }
-        for (const id of dropped) await tx.store.delete(id);
+        for (const id of dropped) {
+          await store.delete(id);
+          await tx.objectStore("files").delete(id);
+        }
         result = null;
       } else if (change.kind === "delete" && latest?.kind === "update") {
         result = {
@@ -210,7 +253,7 @@ export async function outboxFor(userId: string) {
           label: change.label,
           updatedAt: now,
         };
-        await tx.store.put(result);
+        await store.put(result);
       } else {
         const refs = new Set(change.refs ?? []);
         result = {
@@ -229,7 +272,8 @@ export async function outboxFor(userId: string) {
           schemaVersion: 1,
           clientBuild: __BUILD_ID__,
         };
-        await tx.store.add(result);
+        await store.add(result);
+        if (file) await tx.objectStore("files").put({ ...file, opId });
       }
       await tx.done;
       announce(userId);
@@ -269,8 +313,9 @@ export async function outboxFor(userId: string) {
 
     /** The server has it: off the queue, onto the recently synced list (the last 50). */
     async synced(op: Operation) {
-      const tx = db.transaction(["operations", "synced"], "readwrite");
+      const tx = db.transaction(["operations", "synced", "files"], "readwrite");
       await tx.objectStore("operations").delete(op.opId);
+      await tx.objectStore("files").delete(op.opId);
       const recent = tx.objectStore("synced");
       await recent.put({
         opId: op.opId,
@@ -295,6 +340,23 @@ export async function outboxFor(userId: string) {
     /** The last changes the server took, newest first. */
     async recent(): Promise<Synced[]> {
       return (await db.getAllFromIndex("synced", "syncedAt")).reverse();
+    },
+
+    /** An upload's file; undefined when the browser has let it go. */
+    file: (opId: string) => db.get("files", opId),
+
+    dependents,
+
+    /** Drops a change the person gave up, with every change that needs it (and their files). */
+    async discard(opId: string) {
+      const ids = [opId, ...(await dependents(opId)).map((op) => op.opId)];
+      const tx = db.transaction(["operations", "files"], "readwrite");
+      for (const id of ids) {
+        await tx.objectStore("operations").delete(id);
+        await tx.objectStore("files").delete(id);
+      }
+      await tx.done;
+      announce(userId);
     },
 
     /** How many changes wait, and how many need the person. */

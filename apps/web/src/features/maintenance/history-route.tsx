@@ -102,7 +102,7 @@ export function Component() {
         )
       }
     >
-      {vehicle && <WaitingToSync entities={["service-record"]} vehicleId={vehicle.id} />}
+      {vehicle && <WaitingToSync entities={["service-record"]} recordId={vehicle.id} />}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
