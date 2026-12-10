@@ -122,13 +122,22 @@ test("a fill-up saved offline waits on this device, then syncs once the connecti
   const waiting = page.getByRole("region", { name: "Waiting to sync" });
   await expect(waiting.getByText(/^Fill-up · \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
 
-  // A reload doesn't lose it.
+  // A reload doesn't lose it; the header says so and opens the Sync centre, which lists it.
   await page.reload();
   await expect(waiting.getByText(/^Fill-up · /)).toBeVisible();
+  await page.getByRole("link", { name: "Offline · 1 waiting" }).click();
+  await expect(page.getByRole("heading", { name: "Sync centre" })).toBeVisible();
+  await expect(waiting.getByText(/^Fill-up · /)).toBeVisible();
 
-  // Back online it's sent, leaves the waiting list and shows in the history from the server.
+  // Back online it's sent: off the waiting list, onto the recently synced one.
   await context.setOffline(false);
   await expect(waiting).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText("Everything is synced")).toBeVisible();
+  const recent = page.getByRole("region", { name: "Recently synced" });
+  await expect(recent.getByText(/^Fill-up · /)).toBeVisible();
+
+  // And it's in the history, from the server.
+  await page.goto("/fuel");
   await expect(visible(page, "8,760 km")).toBeVisible({ timeout: 30_000 });
 });
 

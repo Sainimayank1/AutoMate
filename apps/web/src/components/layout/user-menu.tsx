@@ -1,4 +1,4 @@
-import { LogOut, Settings } from "lucide-react";
+import { LogOut, RefreshCw, Settings } from "lucide-react";
 import { Link } from "react-router";
 
 import { ThemeMenuItems } from "@/components/layout/theme-toggle";
@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSignOut } from "@/features/auth/hooks/use-sign-out";
+import { offlineEnabled } from "@/lib/env";
 import { useSessionStore } from "@/stores/session-store";
 
 function initials(name: string) {
@@ -64,6 +65,14 @@ export function UserMenu() {
               Settings
             </Link>
           </DropdownMenuItem>
+          {offlineEnabled() && (
+            <DropdownMenuItem asChild>
+              <Link to="/settings/sync">
+                <RefreshCw />
+                Sync centre
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={signOut} disabled={pending}>
             <LogOut />
             Sign out

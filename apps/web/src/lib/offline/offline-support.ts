@@ -1,6 +1,9 @@
+import { toast } from "sonner";
+
 import { refreshSession } from "@/lib/api-client";
 import { forgetAccounts, rememberAccount } from "@/lib/offline/accounts";
 import { registerAppWorker } from "@/lib/offline/app-worker";
+import { waitingElsewhere } from "@/lib/offline/outbox";
 import { configureOfflineQueries, forgetQueries, keepQueriesFor } from "@/lib/offline/query-cache";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore, watchConnectivity } from "@/stores/connectivity-store";
@@ -23,6 +26,7 @@ export function startOfflineSupport() {
     if (status === "authenticated" && session) {
       // Every session the server issues: keep it for offline use or not; forget any other account.
       void rememberAccount(session);
+      if (prev.status === "anonymous") void tellOfOthers(session.user.id);
       if (session.persistent) {
         keepQueriesFor(queryClient, session.user.id);
         registerAppWorker();
@@ -45,6 +49,16 @@ export function startOfflineSupport() {
     const back = state.status === "online" && prev.status !== "online";
     if (back && useSessionStore.getState().status === "offline") void refreshSession();
   });
+}
+
+/** A sign-in on a shared device: another account's changes still wait here for that account. */
+async function tellOfOthers(userId: string) {
+  const others = await waitingElsewhere(userId).catch(() => 0);
+  if (!others) return;
+  toast(
+    `${others === 1 ? "Another account has" : "Other accounts have"} changes waiting on this device. They'll sync when that account signs in here again.`,
+    { duration: 10_000 },
+  );
 }
 
 /** Asks the browser not to evict this site's storage under pressure; a refusal changes nothing. */

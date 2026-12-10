@@ -595,6 +595,16 @@ Changes that need the person can be reviewed and settled, and files wait on the 
 - **The 100 MB cap and the storage warning** move to phase 8 with the rest of the quota work.
 - **To design in Stitch:** "Resolve Change — Desktop/Mobile" (the review dialog), interim from `design-system.md`.
 
+### 10.9 Phase 7 status
+
+The header indicator, the Sync centre, the "as of" line on the dashboard and analytics, the iPhone install hint and the notice about another account's changes are built ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Built before the Stitch screens:** "Sync Centre — Desktop/Mobile", the header indicator, the "as of" line and the install hint are interim designs from `design-system.md`, to design in Stitch and compare.
+- **The Sync centre lives under Settings** (`/settings/sync`, also in the account menu and behind the header indicator), not in the sidebar: it's needed rarely, and the header points to it whenever something's waiting.
+- **No row badges** on the lists: each list's "Waiting to sync" card already names its changes, edits and deletes included.
+- **Another account's changes are counted, not named:** saying whose they are would show one account's details to another.
+- **The install hint shows on iPhone and iPad only**, until dismissed; other browsers don't clear storage after a week.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

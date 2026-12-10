@@ -151,6 +151,32 @@ function announce(userId: string) {
 }
 
 /** Deletes the account's queue for good: signing out and deleting what hadn't synced. */
+/**
+ * How many other accounts left changes on this device (they sync when that account signs in
+ * here again). Only counted, never read. 0 where the browser can't list its databases.
+ */
+export async function waitingElsewhere(userId: string): Promise<number> {
+  if (typeof indexedDB === "undefined" || !indexedDB.databases) return 0;
+  const others = (await indexedDB.databases().catch(() => []))
+    .map(({ name }) => name ?? "")
+    .filter((name) => name.startsWith(DATABASE_PREFIX) && name !== DATABASE_PREFIX + userId);
+  const counts = await Promise.all(
+    others.map(async (name) => {
+      try {
+        const db = await openDB(name);
+        try {
+          return db.objectStoreNames.contains("operations") ? await db.count("operations") : 0;
+        } finally {
+          db.close();
+        }
+      } catch {
+        return 0;
+      }
+    }),
+  );
+  return counts.filter((count) => count > 0).length;
+}
+
 export async function discardOutbox(userId: string) {
   const opening = open.get(userId);
   open.delete(userId);

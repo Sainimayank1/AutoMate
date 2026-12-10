@@ -6,10 +6,11 @@ import { ReviewChange } from "@/components/common/review-change";
 import { StatusBadge, type StatusTone } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Operation, OperationKind } from "@/lib/offline/outbox";
+import type { Operation, OperationKind, Synced } from "@/lib/offline/outbox";
 import { outboxFor } from "@/lib/offline/outbox";
 import { OUTBOX_KEY, queueingAs } from "@/lib/offline/save";
 import { useSessionStore } from "@/stores/session-store";
+import { formatDateTime } from "@/utils/format";
 
 const KIND: Record<OperationKind, string> = {
   create: "New",
@@ -47,8 +48,8 @@ export function WaitingToSync({
   entities,
   recordId,
 }: {
-  /** Which records: "fuel-entry", "expense"… (the `entity` of the services' saves). */
-  entities: string[];
+  /** Which records: "fuel-entry", "expense"… (the `entity` of the services' saves); all if left out. */
+  entities?: string[];
   /** Only changes to this record or belonging to it (a vehicle's fill-ups, an expense's files). */
   recordId?: string;
 }) {
@@ -65,7 +66,7 @@ export function WaitingToSync({
   });
   const changes = (data ?? []).filter(
     (op) =>
-      entities.includes(op.entity) &&
+      (!entities || entities.includes(op.entity)) &&
       (!recordId || op.entityId === recordId || op.refs?.includes(recordId)),
   );
   if (!changes.length) return null;
@@ -76,7 +77,10 @@ export function WaitingToSync({
         <CardTitle id={title}>Waiting to sync</CardTitle>
         <CardDescription>
           Saved on this device. {changes.length === 1 ? "It" : "They"} will sync when you're back
-          online, and the figures here will include {changes.length === 1 ? "it" : "them"} then.
+          online
+          {entities
+            ? `, and the figures here will include ${changes.length === 1 ? "it" : "them"} then.`
+            : "."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -110,6 +114,34 @@ export function WaitingToSync({
           onOpenChange={(open) => !open && setReviewing(null)}
         />
       )}
+    </Card>
+  );
+}
+
+/** The last changes the server took from this device, newest first (Sync centre). */
+export function RecentlySynced({ changes }: { changes: Synced[] }) {
+  const title = useId();
+  if (!changes.length) return null;
+  return (
+    <Card size="sm" role="region" aria-labelledby={title}>
+      <CardHeader>
+        <CardTitle id={title}>Recently synced</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="flex flex-col divide-y">
+          {changes.map((op) => (
+            <li key={op.opId} className="flex items-center justify-between gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm">{op.label}</p>
+                <p className="truncate text-xs text-muted-foreground">{KIND[op.kind]}</p>
+              </div>
+              <p className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                {formatDateTime(new Date(op.syncedAt))}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
     </Card>
   );
 }
