@@ -23,9 +23,11 @@ function contentSecurityPolicy(apiBaseUrl: string | undefined): Plugin {
     transformIndexHtml: {
       order: "post",
       handler(html) {
-        const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-          ([, code]) => ` 'sha256-${createHash("sha256").update(code!).digest("base64")}'`,
-        );
+        // Any case, any attributes, and the end-tag forms browsers accept (CodeQL js/bad-tag-filter);
+        // an empty body is an external script, which 'self' already allows.
+        const inline = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script(?:\s[^>]*)?>/gi)]
+          .filter(([, code]) => code)
+          .map(([, code]) => ` 'sha256-${createHash("sha256").update(code!).digest("base64")}'`);
         const policy = [
           "default-src 'self'",
           `script-src 'self' 'wasm-unsafe-eval'${inline.join("")}`,
