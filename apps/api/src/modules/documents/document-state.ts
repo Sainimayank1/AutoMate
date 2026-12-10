@@ -1,4 +1,4 @@
-import { addDays, DocumentState, EXPIRING_DAYS } from "@automate/shared";
+import { addDays, DocumentState, documentState, EXPIRING_DAYS } from "@automate/shared";
 
 const DAY_MS = 86_400_000;
 
@@ -6,23 +6,8 @@ const DAY_MS = 86_400_000;
 export const daysBetween = (today: string, date: string) =>
   Math.round((Date.parse(date) - Date.parse(today)) / DAY_MS);
 
-/** Expired before today, expiring within EXPIRING_DAYS (today included), else valid. */
-export function documentState(
-  expiryDate: string | null,
-  today: string,
-): { state: DocumentState; daysLeft: number | null } {
-  if (!expiryDate) return { state: DocumentState.NO_EXPIRY, daysLeft: null };
-  const daysLeft = daysBetween(today, expiryDate);
-  return {
-    state:
-      daysLeft < 0
-        ? DocumentState.EXPIRED
-        : daysLeft <= EXPIRING_DAYS
-          ? DocumentState.EXPIRING
-          : DocumentState.VALID,
-    daysLeft,
-  };
-}
+/** Shared with the web, which works states out again for its offline copy. */
+export { documentState };
 
 /** The expiry window a state covers, for filtering in the database. */
 export function stateWindow(

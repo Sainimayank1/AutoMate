@@ -2,12 +2,15 @@ import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { type ApiError, isRetryableError, normalizeApiError } from "@/lib/api-error";
+import type { OfflineAnswer } from "@/lib/offline/local-lists";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 
 declare module "@tanstack/react-query" {
   interface Register {
     // All query/mutation functions go through apiClient, which only rejects with ApiError.
     defaultError: ApiError;
+    /** `offline`: a list view's answer from its full copy (lib/offline/local-lists.ts). */
+    queryMeta: { offline?: OfflineAnswer };
   }
 }
 

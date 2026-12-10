@@ -541,6 +541,26 @@ Offline reads are built behind `VITE_OFFLINE` ([architecture/offline.md](archite
 - **The warm-up covers queries with fixed keys only**, through the hooks' shared `queryOptions`. Filtered and later pages come with local filtering (2b, not built).
 - **The REL-5 fix** (detail pages that read any failure as "not found") covers the 15 Trips and Maintenance detail and edit pages.
 
+### 10.4 Phase 2b status
+
+Offline filters are built for the five lists of D8 ([architecture/offline.md](architecture/offline.md) §5). Departures from the plan:
+
+- **Full copies per account, not per vehicle, for expenses, trips and documents**: their pages list every vehicle's at once. Fill-ups and service records are copied per vehicle, as their endpoints are.
+- **The trip and service record summaries** also work offline from the copies, so a filtered history shows its count and totals.
+- **A view kept exactly as seen wins** over one worked out from the copy; answers from the copy are dated like it and never stored.
+- **Copies are capped at 2,000 rows**; a longer list isn't filtered offline rather than filtered from part of it.
+- **API fix found by the parity test:** service record, trip and document searches treated `%` and `_` as wildcards (Prisma's `contains` doesn't escape them), unlike expenses. All four now search literally through `literal()` (`apps/api/src/common/search.ts`). Global search and the workshop list have the same issue and are left as they are.
+- **Fuel's API now filters with the shared function**, and the document state rule (`documentState`) moved to `@automate/shared`; the API re-exports it.
+
+### 10.5 Phase 3 status
+
+The API side of offline writes is built ([architecture/api-conventions.md](architecture/api-conventions.md) §8, [architecture/offline.md](architecture/offline.md) §6). Departures from the plan:
+
+- **Replayed creates must match the parent too.** The eleven existing checks only matched the id and account; they now also match the vehicle (or trip) the create was sent under, where the record has one. The same id under another vehicle is 409, never the other record.
+- **Tombstones on 13 tables**, not just the D3 seven: every table with a client-id create, so a replayed create of a schedule, part or reminder can't bring one back either. Records removed with their account leave nothing (the trigger skips them, and a trigger on `users` clears the account's earlier ones).
+- **The version gate is a guard, not middleware**, so the 426 goes through the error filter like any other error. It runs before the rate limit and the sign-in check. The build id is the web's build time, so `MIN_WEB_CLIENT` is a time.
+- **`If-Match` covers the seven D3 entities.** Other offline-capable records (schedules, parts, inspections, workshops, plans, reminders, scans) keep last-write-wins on edits until they're queued offline.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

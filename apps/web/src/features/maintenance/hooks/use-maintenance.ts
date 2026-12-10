@@ -21,6 +21,13 @@ import type {
   UpdateServiceRecordValues,
   VehicleComponent,
 } from "@automate/shared";
+import {
+  filterServiceRecords,
+  pageOf,
+  serviceRecordFiltersSchema,
+  serviceRecordListQuerySchema,
+  summarizeServiceRecords,
+} from "@automate/shared";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -40,6 +47,7 @@ import type {
   WorkshopListParams,
 } from "@/features/maintenance/services/maintenance-service";
 import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { seedOffline } from "@/lib/offline/seed";
 
 /** `vehicleId` may be empty while the garage loads. */
@@ -139,10 +147,22 @@ function useSyncRecords() {
     ]);
 }
 
+/** Every service record of the vehicle's, kept for filtering offline (warm-up). */
+export const recordsCopyQuery = (vehicleId: string) =>
+  offlineCopyQuery(["service-records", vehicleId], (page) =>
+    maintenanceService.records(vehicleId, page),
+  );
+
 export function useServiceRecords(vehicleId: string | undefined, params: RecordListParams = {}) {
   return useQuery({
     queryKey: maintenanceKeys.records(vehicleId ?? "", params),
     queryFn: () => maintenanceService.records(vehicleId!, params),
+    meta: {
+      offline: answerFrom(recordsCopyQuery(vehicleId ?? ""), (rows) => {
+        const query = serviceRecordListQuerySchema.parse(params);
+        return pageOf(filterServiceRecords(rows, query), query);
+      }),
+    },
     enabled: !!vehicleId,
     // Paging or filtering keeps the last page on screen, but never another vehicle's.
     placeholderData: (previous, previousQuery) =>
@@ -157,6 +177,13 @@ export function useServiceRecordSummary(
   return useQuery({
     queryKey: maintenanceKeys.recordSummary(vehicleId ?? "", params),
     queryFn: () => maintenanceService.recordSummary(vehicleId!, params),
+    meta: {
+      offline: answerFrom(recordsCopyQuery(vehicleId ?? ""), (rows) =>
+        summarizeServiceRecords(
+          filterServiceRecords(rows, serviceRecordFiltersSchema.parse(params)),
+        ),
+      ),
+    },
     enabled: !!vehicleId,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === vehicleId ? previous : undefined,

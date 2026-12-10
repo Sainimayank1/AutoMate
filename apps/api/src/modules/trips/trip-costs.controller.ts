@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -102,6 +103,7 @@ export class TripCostsController {
   }
 
   @Patch(`${COSTS}/:id`)
+  @Preconditioned()
   @ApiOperation({ summary: "Change a cost (its expense follows)" })
   @ApiEnvelopeResponse(TRIP_COST_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
@@ -110,11 +112,13 @@ export class TripCostsController {
     @Param("tripId", ParseUUIDPipe) tripId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateTripCostDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<TripCost> {
-    return this.costs.update(user.id, tripId, id, body);
+    return this.costs.update(user.id, tripId, id, body, expected);
   }
 
   @Delete(`${COSTS}/:id`)
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a cost and its expense" })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -122,8 +126,9 @@ export class TripCostsController {
     @CurrentUser() user: AuthUser,
     @Param("tripId", ParseUUIDPipe) tripId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.costs.remove(user.id, tripId, id);
+    return this.costs.remove(user.id, tripId, id, expected);
   }
 
   @Get("trips/:tripId/spending")

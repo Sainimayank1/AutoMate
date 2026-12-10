@@ -30,6 +30,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -206,6 +207,7 @@ export class ExpensesController {
   }
 
   @Patch(":id")
+  @Preconditioned()
   @ApiOperation({
     summary: "Update an expense (a shared one as a whole; linked ones are read-only)",
   })
@@ -215,16 +217,22 @@ export class ExpensesController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateExpenseDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<ExpenseDetail> {
-    return this.expenses.update(user.id, id, body);
+    return this.expenses.update(user.id, id, body, expected);
   }
 
   @Delete(":id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete an expense (with its refunds, and its whole shared group)" })
   @ApiErrorResponses(400, 401, 404, 409)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.expenses.remove(user.id, id);
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.expenses.remove(user.id, id, expected);
   }
 
   @Post(":id/refunds")

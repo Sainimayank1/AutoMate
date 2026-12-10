@@ -4,6 +4,7 @@ export * from "./api/response.js";
 export * from "./attachments/attachment.schema.js";
 export * from "./auth/auth.schema.js";
 export * from "./backup/backup.schema.js";
+export * from "./common/list-filters.js";
 export * from "./common/payment-method.js";
 export * from "./common/periods.js";
 export * from "./dashboard/dashboard.schema.js";

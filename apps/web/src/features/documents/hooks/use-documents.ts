@@ -4,11 +4,14 @@ import type {
   UpdateDocumentValues,
   VehicleDocument,
 } from "@automate/shared";
+import { documentListQuerySchema, filterDocuments, pageOf } from "@automate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { documentsService } from "@/features/documents/services/documents-service";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { seedOffline } from "@/lib/offline/seed";
+import { accountToday } from "@/utils/account-time";
 
 export const documentKeys = {
   all: ["documents"] as const,
@@ -17,10 +20,20 @@ export const documentKeys = {
   detail: (id: string) => ["documents", "detail", id] as const,
 };
 
+/** Every document of the account's, kept for filtering offline (warm-up). */
+export const documentsCopyQuery = () =>
+  offlineCopyQuery(["documents"], (page) => documentsService.list(page));
+
 export function useDocuments(params: Partial<DocumentListQuery>, enabled = true) {
   return useQuery({
     queryKey: documentKeys.list(params),
     queryFn: () => documentsService.list(params),
+    meta: {
+      offline: answerFrom(documentsCopyQuery(), (rows) => {
+        const query = documentListQuerySchema.parse(params);
+        return pageOf(filterDocuments(rows, query, accountToday()), query);
+      }),
+    },
     placeholderData: (previous) => previous,
     enabled,
   });

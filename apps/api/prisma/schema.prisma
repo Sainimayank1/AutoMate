@@ -1381,6 +1381,23 @@ model AvatarUpload {
   @@map("avatar_uploads")
 }
 
+/// Deleted records of the tables the web can create offline, kept 90 days so a create replayed
+/// with a deleted record's id answers 410 instead of bringing it back (docs/architecture/offline.md
+/// §6). Written only by the `record_sync_tombstone` delete triggers (migration
+/// 20261210120000_add_sync_tombstones); no relation to users, so rows can be written while a
+/// record's parent is being deleted. A deleted account's rows go with it (trigger on `users`).
+model SyncTombstone {
+  userId    String   @map("user_id") @db.Uuid
+  recordId  String   @map("record_id") @db.Uuid
+  /// The table the record was in.
+  entity    String
+  deletedAt DateTime @default(now()) @map("deleted_at") @db.Timestamptz(3)
+
+  @@id([userId, recordId])
+  @@index([deletedAt])
+  @@map("sync_tombstones")
+}
+
 model StorageOrphan {
   key       String   @id
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

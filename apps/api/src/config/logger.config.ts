@@ -1,3 +1,4 @@
+import { OPERATION_HEADER } from "@automate/shared";
 import type { Params } from "nestjs-pino";
 
 import type { Env } from "./env.validation";
@@ -23,6 +24,14 @@ const REDACT_PATHS = [
 const SECRET_PATH = /(\/(?:calendar|email\/unsubscribe)\/)[^/?#]+/;
 export const maskSecretPath = (url: string) => url.replace(SECRET_PATH, "$1[REDACTED]");
 
+const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+/** The offline queue's operation id (`X-AutoMate-Op`), so retries of one write can be matched up. */
+export const operationOf = (req: { headers: Record<string, string | string[] | undefined> }) => {
+  const op = req.headers[OPERATION_HEADER];
+  return typeof op === "string" && UUID.test(op) ? { op } : {};
+};
+
 export function loggerConfig(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Params {
   return {
     pinoHttp: {
@@ -39,6 +48,7 @@ export function loggerConfig(env: Pick<Env, "NODE_ENV" | "LOG_LEVEL">): Params {
             }
           : undefined,
       // No genReqId: pino-http reuses req.id set by requestIdMiddleware.
+      customProps: operationOf,
       customLogLevel: (_req, res, err) =>
         err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
       redact: { paths: REDACT_PATHS, censor: "[REDACTED]" },

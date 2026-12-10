@@ -24,6 +24,9 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -68,7 +71,7 @@ function recordWhere(
 ): Prisma.ServiceRecordWhereInput {
   const { scheduleId, search, from, to, group, type, providerId } = filters;
   const { minAmount, maxAmount, minKm, maxKm } = filters;
-  const contains = search && { contains: search, mode: "insensitive" as const };
+  const contains = search && { contains: literal(search), mode: "insensitive" as const };
   // Category names live in shared code, so a name search becomes the matching keys.
   const categories =
     search &&
@@ -208,14 +211,14 @@ export class ServiceRecordsService {
     const id = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertActive(vehicle);
-      // A retried save (same client id) returns the record it already made.
-      if (input.id) {
-        const existing = await tx.serviceRecord.findFirst({
-          where: { id: input.id, userId },
+      // A retried save (same client id, same parent) returns the record it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.serviceRecord.findFirst({
+          where: { id: clientId, userId, vehicleId },
           select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+        }),
+      );
+      if (replayed) return replayed;
       const id = input.id ?? randomUUID();
       await this.write(tx, vehicle, id, input, null);
       return id;
@@ -230,9 +233,11 @@ export class ServiceRecordsService {
     vehicleId: string,
     id: string,
     input: UpdateServiceRecordValues,
+    expected?: Date,
   ): Promise<ServiceRecord> {
     await this.prisma.$transaction(async (tx) => {
       const { vehicle, row } = await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged(row, expected);
       const changes = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
       );
@@ -258,9 +263,9 @@ export class ServiceRecordsService {
   }
 
   /** Removes its expense (and that expense's refunds) too. The vehicle keeps its odometer. */
-  async remove(userId: string, vehicleId: string, id: string): Promise<void> {
+  async remove(userId: string, vehicleId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged((await this.locked(tx, userId, vehicleId, id)).row, expected);
       await tx.serviceRecord.delete({ where: { id } });
       await this.linked.remove(tx, "MAINTENANCE", id);
     });

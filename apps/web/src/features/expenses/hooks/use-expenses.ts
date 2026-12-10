@@ -5,6 +5,7 @@ import type {
   UpdateExpenseCategoryValues,
   UpdateExpenseValues,
 } from "@automate/shared";
+import { expenseListQuerySchema, filterExpenses, pageOf } from "@automate/shared";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -15,6 +16,7 @@ import {
 } from "@/features/expenses/services/expense-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 
 export const expenseKeys = {
   all: ["expenses"] as const,
@@ -30,10 +32,20 @@ export const expenseKeys = {
 };
 
 /** One page of expenses for the filters; paging keeps the last page on screen until the next arrives. */
+/** Every expense of the account's, kept for filtering offline (warm-up). */
+export const expensesCopyQuery = () =>
+  offlineCopyQuery(["expenses"], (page) => expenseService.list(page));
+
 export function useExpenses(params: ExpenseListParams, { enabled = true } = {}) {
   return useQuery({
     queryKey: expenseKeys.list(params),
     queryFn: () => expenseService.list(params),
+    meta: {
+      offline: answerFrom(expensesCopyQuery(), (rows) => {
+        const query = expenseListQuerySchema.parse(params);
+        return pageOf(filterExpenses(rows, query), query);
+      }),
+    },
     enabled,
     placeholderData: (previous) => previous,
   });

@@ -24,6 +24,8 @@ import { ConflictException, Injectable, Logger, NotFoundException } from "@nestj
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -107,14 +109,11 @@ export class TripCostsService {
   async create(userId: string, tripId: string, input: CreateTripCostValues): Promise<TripCost> {
     const id = await this.prisma.$transaction(async (tx) => {
       const trip = await this.lockedTrip(tx, userId, tripId);
-      // A retried save (same client id) returns the cost it already made.
-      if (input.id) {
-        const existing = await tx.tripCost.findFirst({
-          where: { id: input.id, userId },
-          select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+      // A retried save (same client id, same parent) returns the cost it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.tripCost.findFirst({ where: { id: clientId, userId, tripId }, select: { id: true } }),
+      );
+      if (replayed) return replayed;
       const row = await tx.tripCost.create({
         data: { ...costColumns(input), id: input.id ?? randomUUID(), userId, tripId },
         include: COST_INCLUDE,
@@ -132,10 +131,12 @@ export class TripCostsService {
     tripId: string,
     id: string,
     input: UpdateTripCostValues,
+    expected?: Date,
   ): Promise<TripCost> {
     await this.prisma.$transaction(async (tx) => {
       const trip = await this.lockedTrip(tx, userId, tripId);
       const current = await this.ownedCost(tx, userId, tripId, id);
+      assertUnchanged(current, expected);
       const changes = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
       );
@@ -152,10 +153,10 @@ export class TripCostsService {
     return this.get(userId, id);
   }
 
-  async remove(userId: string, tripId: string, id: string): Promise<void> {
+  async remove(userId: string, tripId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await this.lockedTrip(tx, userId, tripId);
-      await this.ownedCost(tx, userId, tripId, id);
+      assertUnchanged(await this.ownedCost(tx, userId, tripId, id), expected);
       await tx.tripCost.delete({ where: { id } });
       await this.linked.remove(tx, "TRIP", id);
     });

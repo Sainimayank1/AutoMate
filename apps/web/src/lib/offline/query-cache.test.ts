@@ -2,6 +2,7 @@ import { MutationObserver, onlineManager, type QueryKey } from "@tanstack/react-
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-error";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import {
   configureOfflineQueries,
   forgetQueries,
@@ -157,6 +158,69 @@ describe("kept copies and the server", () => {
       expect(client.getQueryState(detail)).toMatchObject({ status: "error", data: undefined }),
     );
     expect(await afterReloadOffline(detail)).toBeUndefined();
+  });
+});
+
+describe("filtering offline from a list's full copy", () => {
+  type Trip = { id: string; title: string };
+  const trips: Trip[] = [
+    { id: "t1", title: "Jaipur" },
+    { id: "t2", title: "Agra" },
+    { id: "t3", title: "Jaipur again" },
+  ];
+  const copy = (total = trips.length) =>
+    offlineCopyQuery(["trips"], ({ page, pageSize }) =>
+      Promise.resolve({
+        items: trips.slice((page - 1) * pageSize, page * pageSize),
+        meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      }),
+    );
+  const search = (text: string, total?: number) => ({
+    queryKey: ["trips", "list", { search: text }],
+    queryFn: () => Promise.reject(noAnswer()),
+    meta: {
+      offline: answerFrom(copy(total), (rows) => rows.filter((trip) => trip.title.includes(text))),
+    },
+  });
+
+  it("answers a search never made online, dated like the copy", async () => {
+    keepQueriesFor(client, "u1");
+    const fetched = await client.fetchQuery({ ...copy(), staleTime: 0 });
+    await vi.waitFor(async () => expect(await afterReloadOffline(copy().queryKey)).toBeTruthy());
+
+    client.clear();
+    useConnectivityStore.setState({ status: "offline" });
+    const query = search("Jaipur");
+    expect(await client.fetchQuery(query)).toEqual([trips[0], trips[2]]);
+    await vi.waitFor(() =>
+      expect(client.getQueryState(query.queryKey)?.dataUpdatedAt).toBe(fetched.fetchedAt),
+    );
+  });
+
+  it("prefers what was kept for that very view", async () => {
+    keepQueriesFor(client, "u1");
+    await client.fetchQuery(copy());
+    const seen = [{ id: "t9", title: "Jaipur, as the server said" }];
+    await client.fetchQuery({ ...search("Jaipur"), queryFn: () => seen });
+    await vi.waitFor(async () =>
+      expect(await afterReloadOffline(search("Jaipur").queryKey)).toEqual(seen),
+    );
+
+    client.clear();
+    useConnectivityStore.setState({ status: "offline" });
+    expect(await client.fetchQuery(search("Jaipur"))).toEqual(seen);
+  });
+
+  it("says nothing from a copy cut short, or online", async () => {
+    keepQueriesFor(client, "u1");
+    await client.fetchQuery(copy(5000));
+    useConnectivityStore.setState({ status: "offline" });
+    await expect(client.fetchQuery(search("Agra", 5000))).rejects.toThrow("Network Error");
+
+    useConnectivityStore.setState({ status: "online" });
+    const queryFn = vi.fn(() => Promise.resolve([]));
+    await client.fetchQuery({ ...search("Agra"), queryFn, retry: false });
+    expect(queryFn).toHaveBeenCalledTimes(1);
   });
 });
 

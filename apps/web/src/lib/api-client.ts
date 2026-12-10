@@ -1,6 +1,7 @@
 import {
   type ApiSuccessResponse,
   type AuthSession,
+  CLIENT_HEADER,
   type Page,
   PAGE_SIZE_MAX,
   type PageMeta,
@@ -17,6 +18,9 @@ import { offlineAccount } from "@/lib/offline/accounts";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 
+/** Set by Vite (vite.config.ts `define`). */
+declare const __BUILD_ID__: string;
+
 /**
  * The single HTTP client. Feature services use `request` (or this client for
  * envelope `meta` and file downloads); components never call it directly.
@@ -25,7 +29,7 @@ import { useSessionStore } from "@/stores/session-store";
 export const apiClient = axios.create({
   baseURL: env.VITE_API_BASE_URL,
   timeout: 15_000,
-  headers: { Accept: "application/json" },
+  headers: { Accept: "application/json", [CLIENT_HEADER]: __BUILD_ID__ },
   // Sends the httpOnly refresh cookie, which is cross-origin in development (:5173 → :3000).
   withCredentials: true,
 });
