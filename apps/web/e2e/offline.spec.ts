@@ -21,7 +21,7 @@ test("a 'Keep me signed in' session opens the app offline and picks up again onl
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 1, name: "Your garage" })).toBeVisible();
   // The service worker controls the page only once it has installed, so the app shell is cached.
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
 
   await context.setOffline(true);
   await page.reload();
@@ -46,7 +46,7 @@ test("pages seen online open offline with their data; others say they aren't sav
   await addVehicle(account);
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
 
   await context.setOffline(true);
   await page.reload();
@@ -62,31 +62,44 @@ test("pages seen online open offline with their data; others say they aren't sav
   await expect(page.getByText("Couldn't load workshops")).toBeHidden();
 });
 
+// Functions, not strings: the app's CSP refuses evaluating strings in the page.
+/** The app's service worker controls the page. */
+const CONTROLLED = () => navigator.serviceWorker.controller !== null;
+
 /** True once the warm-up has finished and kept its full copies (offline.md §5). */
-const PREPARED = `(async () => {
+const PREPARED = async () => {
   const name = (await indexedDB.databases())
     .map((db) => db.name)
-    .find((db) => db && db.startsWith("automate-offline:"));
+    .find((db) => db?.startsWith("automate-offline:"));
   if (!name) return false;
-  return new Promise((resolve) => {
+  return new Promise<boolean>((resolve) => {
     const open = indexedDB.open(name);
     open.onerror = () => resolve(false);
     open.onsuccess = () => {
       const db = open.result;
-      if (!db.objectStoreNames.contains("queries")) return db.close(), resolve(false);
+      if (!db.objectStoreNames.contains("queries")) {
+        db.close();
+        return resolve(false);
+      }
       const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
-      read.onsuccess = () => (db.close(), resolve(!!read.result));
-      read.onerror = () => (db.close(), resolve(false));
+      read.onsuccess = () => {
+        db.close();
+        resolve(!!read.result);
+      };
+      read.onerror = () => {
+        db.close();
+        resolve(false);
+      };
     };
   });
-})()`;
+};
 
 test("lists filter offline, with filters never used online", async ({ page, context }) => {
   const account = await signUp(page.request, "Arjun Mehta");
   await addVehicle(account); // one fill-up, so one fuel expense of ₹3,129.60
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
   await page.waitForFunction(PREPARED);
 
   await context.setOffline(true);
@@ -105,7 +118,7 @@ test("a fill-up saved offline waits on this device, then syncs once the connecti
   await addVehicle(account); // last reading 8,300 km
   await page.goto("/fuel");
   await expect(page.getByText(/Full-tank mileage tracking/)).toBeVisible();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
   await page.waitForFunction(PREPARED);
 
   await context.setOffline(true);
@@ -153,7 +166,7 @@ test("a receipt added offline waits on this device, then uploads once back onlin
   await page.goto(`/expenses/transactions/${expense!.id}`);
   const upload = page.getByLabel("Upload receipts");
   await expect(upload).toBeAttached();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
 
   await context.setOffline(true);
   await upload.setInputFiles({ name: "receipt.pdf", ...PDF });
@@ -177,7 +190,7 @@ test("a document saved offline with a file is created, then gets the file, once 
   const account = await signUp(page.request, "Arjun Mehta");
   await addVehicle(account);
   await page.goto("/documents");
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
   await page.waitForFunction(PREPARED);
   await page.goto("/documents/new");
   await expect(page.getByLabel("Document name")).toBeVisible();

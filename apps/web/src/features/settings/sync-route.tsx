@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outboxFor, waitingElsewhere } from "@/lib/offline/outbox";
 import { lastWarmUp } from "@/lib/offline/query-cache";
-import { OUTBOX_KEY, queueingAs } from "@/lib/offline/save";
+import { LOW_STORAGE, OUTBOX_KEY, queueingAs } from "@/lib/offline/save";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 import { syncHeadline, useSyncStore } from "@/stores/sync-store";
@@ -32,7 +32,8 @@ async function onThisDevice(account: string | undefined) {
     navigator.storage?.persisted?.().catch(() => false) ?? false,
     account ? waitingElsewhere(account) : 0,
   ]);
-  return { kept, recent, warmedUp, used: storage?.usage, persisted, elsewhere };
+  const low = !!storage?.quota && (storage.usage ?? 0) / storage.quota >= LOW_STORAGE;
+  return { kept, recent, warmedUp, used: storage?.usage, low, persisted, elsewhere };
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -152,11 +153,17 @@ export function Component() {
               {device.data?.used !== undefined && (
                 <Row label="Storage">
                   <span className="tabular-nums">{formatFileSize(device.data.used)} used</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {device.data.persisted
-                      ? "Kept: the browser won't clear it to free space."
-                      : "The browser may clear it when the device runs low on space."}
-                  </span>
+                  {device.data.low ? (
+                    <span className="block text-xs text-warning">
+                      Nearly full: sync soon, or free some space on this device.
+                    </span>
+                  ) : (
+                    <span className="block text-xs text-muted-foreground">
+                      {device.data.persisted
+                        ? "Kept: the browser won't clear it to free space."
+                        : "The browser may clear it when the device runs low on space."}
+                    </span>
+                  )}
                 </Row>
               )}
             </dl>

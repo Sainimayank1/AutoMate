@@ -605,6 +605,15 @@ The header indicator, the Sync centre, the "as of" line on the dashboard and ana
 - **Another account's changes are counted, not named:** saying whose they are would show one account's details to another.
 - **The install hint shows on iPhone and iPad only**, until dismissed; other browsers don't clear storage after a week.
 
+### 10.10 Phase 8 status
+
+Storage limits, the CSP and the performance checks are done ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Split in two:** the second write wave (reminders, schedules, inspections, notification actions) is phase 8b. It needs `If-Match` on those records in the API first (§10.6), so it's a change of its own.
+- **The CSP is a meta tag** in the built `index.html`, not a header per host: Caddy, Pages and the test preview all serve it, and the inline theme script's hash is worked out at build time. It applies to every build, not only with `VITE_OFFLINE`. `connect-src`, `img-src` and `frame-src` allow HTTPS, because the storage host is a deployment setting; scripts are limited to the site.
+- **No Background Sync hint** (D9): an open window already syncs when the connection comes back, and with none open the worker can't sync without a token.
+- **No new chunk budget check:** the start-up chunk was over Vite's 700 kB warning before offline support; the offline share (35 kB) is recorded in offline.md §11.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

@@ -49,7 +49,7 @@ import {
 import { vehicleName } from "@/features/garage/constants";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
-import { isNoAnswer, normalizeApiError } from "@/lib/api-error";
+import { ApiError, isNoAnswer, normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import { FILE_ON_DEVICE, queueingAs, queueUpload } from "@/lib/offline/save";
 import { formatFileSize, formatRegistration } from "@/utils/format";
@@ -235,8 +235,13 @@ function DocumentFormPage({
           waiting.map((file) => queueUpload({ kind: "document", documentId }, file)),
         )
           .then(() => saved && toast.success(FILE_ON_DEVICE))
-          .catch(() =>
-            toast.error("Couldn't keep the files on this device. Add them again later."),
+          .catch((error: unknown) =>
+            toast.error(
+              // Out of space, or over the files' limit: say which.
+              error instanceof ApiError
+                ? error.message
+                : "Couldn't keep the files on this device. Add them again later.",
+            ),
           );
       }
       navigate(saved ? `/documents/${saved.id}` : "/documents", {

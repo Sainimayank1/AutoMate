@@ -2,7 +2,7 @@ import { OPERATION_HEADER } from "@automate/shared";
 import { toast } from "sonner";
 
 import { request } from "@/lib/api-client";
-import { isNoAnswer } from "@/lib/api-error";
+import { ApiError, isNoAnswer } from "@/lib/api-error";
 import { offlineEnabled } from "@/lib/env";
 import {
   type Change,
@@ -21,6 +21,37 @@ import { shrinkImage } from "@/utils/image";
  * Saving a change that may wait on this device (docs/architecture/offline.md §7). Kept apart from
  * the sync engine, which loads on its own: pages need only this.
  */
+
+/** Files waiting on this device, per account (offline-readiness-assessment.md §9.7). */
+export const FILES_CAP_BYTES = 100 * 1024 * 1024;
+/** Above this share of what the browser lets the site keep, the person is told. */
+export const LOW_STORAGE = 0.8;
+
+/**
+ * The device couldn't keep a change (full, or storage refused): the form stays open with its
+ * values. A 507, not "no answer", so nothing takes it for the server being away.
+ */
+function notKept(error: unknown): ApiError {
+  const full = error instanceof DOMException && error.name === "QuotaExceededError";
+  return new ApiError(
+    full
+      ? "This device is out of space, so this wasn't saved. Free some space, or try again once you're online."
+      : "This device couldn't keep this, so it wasn't saved. Try again once you're online.",
+    { status: 507, cause: error },
+  );
+}
+
+let warned = false;
+
+/** Once per page, after something's kept: the site is close to what the browser lets it keep. */
+async function warnIfLow() {
+  const estimate = await navigator.storage?.estimate?.().catch(() => null);
+  if (warned || !estimate?.quota || (estimate.usage ?? 0) / estimate.quota < LOW_STORAGE) return;
+  warned = true;
+  toast.warning("This device is nearly out of space for AutoMate. Sync soon, or free some space.", {
+    duration: 10_000,
+  });
+}
 
 /** Query key of the queue as the "Waiting to sync" lists read it. */
 export const OUTBOX_KEY = ["outbox"] as const;
@@ -66,9 +97,12 @@ export async function requestOrQueue<T>(change: Change): Promise<Saved<T>> {
       if (!isNoAnswer(error)) throw error;
     }
   }
-  const op = await outbox.add(change, opId);
+  const op = await outbox.add(change, opId).catch((error: unknown) => {
+    throw notKept(error);
+  });
   // Not sent now: the connection coming back, or the minute's check, sends it.
   await refreshCounts(outbox);
+  void warnIfLow();
   return { queued: true, op };
 }
 
@@ -180,23 +214,37 @@ export async function queueUpload(target: UploadTarget, original: File) {
   if (!userId) throw new Error("Files can wait on this device only with “Keep me signed in”.");
   const outbox = await outboxFor(userId);
   const file = await shrinkImage(original);
+  const waiting = (await outbox.all())
+    .filter((op) => op.kind === "upload")
+    .reduce((total, op) => total + Number((op.body as { size?: number }).size ?? 0), 0);
+  if (waiting + file.size > FILES_CAP_BYTES) {
+    throw new ApiError(
+      "Files waiting on this device already take up to 100 MB. Add this one once they've uploaded.",
+      { status: 507 },
+    );
+  }
   const announced = { fileName: file.name, contentType: file.type, size: file.size };
   const document = target.kind === "document";
-  const op = await outbox.add(
-    {
-      entity: document ? "document-file" : "attachment",
-      entityId: crypto.randomUUID(),
-      kind: "upload",
-      method: "POST",
-      url: document ? "/documents/uploads" : "/attachments/uploads",
-      body: document ? announced : { owner: target.owner, ownerId: target.ownerId, ...announced },
-      refs: [document ? target.documentId : target.ownerId],
-      label: file.name,
-      upload: target,
-    },
-    undefined,
-    { name: file.name, type: file.type, size: file.size, bytes: await file.arrayBuffer() },
-  );
+  const op = await outbox
+    .add(
+      {
+        entity: document ? "document-file" : "attachment",
+        entityId: crypto.randomUUID(),
+        kind: "upload",
+        method: "POST",
+        url: document ? "/documents/uploads" : "/attachments/uploads",
+        body: document ? announced : { owner: target.owner, ownerId: target.ownerId, ...announced },
+        refs: [document ? target.documentId : target.ownerId],
+        label: file.name,
+        upload: target,
+      },
+      undefined,
+      { name: file.name, type: file.type, size: file.size, bytes: await file.arrayBuffer() },
+    )
+    .catch((error: unknown) => {
+      throw notKept(error);
+    });
   await refreshCounts(outbox);
+  void warnIfLow();
   return op;
 }
