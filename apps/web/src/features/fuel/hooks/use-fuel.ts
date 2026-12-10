@@ -6,7 +6,13 @@ import type {
   StationSort,
   UpdateFuelEntryValues,
 } from "@automate/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -18,6 +24,7 @@ import {
 } from "@/features/fuel/services/fuel-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
 export const fuelKeys = {
@@ -133,22 +140,29 @@ export function useFuelLocations(params: FuelLocationParams, enabled = true) {
  * while the garage loads. Paging or filtering keeps the last page on screen until the next one
  * arrives, but never shows another vehicle's.
  */
+export const fuelEntriesQuery = (vehicleId: string, params: FuelListParams = {}) =>
+  queryOptions({
+    queryKey: fuelKeys.list(vehicleId, params),
+    queryFn: () => fuelService.list(vehicleId, params),
+  });
+
 export function useFuelEntries(vehicleId: string | undefined, params: FuelListParams = {}) {
   return useQuery({
-    queryKey: fuelKeys.list(vehicleId ?? "", params),
-    queryFn: () => fuelService.list(vehicleId!, params),
+    ...fuelEntriesQuery(vehicleId ?? "", params),
     enabled: !!vehicleId,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === vehicleId ? previous : undefined,
   });
 }
 
-export function useFuelSummary(vehicleId: string | undefined) {
-  return useQuery({
-    queryKey: fuelKeys.summary(vehicleId ?? ""),
-    queryFn: () => fuelService.summary(vehicleId!),
-    enabled: !!vehicleId,
+export const fuelSummaryQuery = (vehicleId: string) =>
+  queryOptions({
+    queryKey: fuelKeys.summary(vehicleId),
+    queryFn: () => fuelService.summary(vehicleId),
   });
+
+export function useFuelSummary(vehicleId: string | undefined) {
+  return useQuery({ ...fuelSummaryQuery(vehicleId ?? ""), enabled: !!vehicleId });
 }
 
 export function useFuelEntry(vehicleId: string, id: string) {
@@ -156,6 +170,7 @@ export function useFuelEntry(vehicleId: string, id: string) {
   return useQuery({
     queryKey: fuelKeys.detail(vehicleId, id),
     queryFn: () => fuelService.get(vehicleId, id),
+    ...seedOffline<FuelEntry>(queryClient, fuelKeys.lists(vehicleId), id),
     // Instant when coming from the history list.
     placeholderData: () =>
       queryClient

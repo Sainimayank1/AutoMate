@@ -11,7 +11,7 @@ import axios, {
   isAxiosError,
 } from "axios";
 
-import { isRetryableError, normalizeApiError } from "@/lib/api-error";
+import { isNoAnswer, isRetryableError, normalizeApiError } from "@/lib/api-error";
 import { env, offlineEnabled } from "@/lib/env";
 import { offlineAccount } from "@/lib/offline/accounts";
 import { useConnectivityStore } from "@/stores/connectivity-store";
@@ -46,9 +46,6 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-/** No response at all, or the host's gateway answering for an API that's down or waking up. */
-const NO_ANSWER = new Set([null, 502, 503, 504]);
-
 apiClient.interceptors.response.use(
   (response) => {
     if (offlineEnabled()) useConnectivityStore.getState().answered();
@@ -59,7 +56,7 @@ apiClient.interceptors.response.use(
     const config = isAxiosError(error) ? (error.config as RetryableConfig | undefined) : undefined;
     if (offlineEnabled()) {
       const connectivity = useConnectivityStore.getState();
-      if (NO_ANSWER.has(apiError.status)) connectivity.noAnswer();
+      if (isNoAnswer(apiError)) connectivity.noAnswer();
       else connectivity.answered();
     }
 

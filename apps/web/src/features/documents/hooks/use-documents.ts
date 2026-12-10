@@ -2,11 +2,13 @@ import type {
   CreateDocumentValues,
   DocumentListQuery,
   UpdateDocumentValues,
+  VehicleDocument,
 } from "@automate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { documentsService } from "@/features/documents/services/documents-service";
+import { seedOffline } from "@/lib/offline/seed";
 
 export const documentKeys = {
   all: ["documents"] as const,
@@ -33,10 +35,12 @@ export function useDocumentSummary(vehicleId: string | undefined, enabled = true
 }
 
 export function useDocument(id: string | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: documentKeys.detail(id!),
     queryFn: () => documentsService.get(id!),
     enabled: !!id,
+    ...seedOffline<VehicleDocument>(queryClient, ["documents", "list"], id ?? ""),
   });
 }
 

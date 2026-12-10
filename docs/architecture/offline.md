@@ -1,6 +1,6 @@
 # Offline support: design
 
-AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built so far: phase 1 (foundation)**: the app shell opens offline and a "Keep me signed in" session carries on. Pages still need the API for their data; offline reads come in phase 2, offline writes in phases 3–5.
+AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built so far: phases 1 and 2.** Phase 1 (foundation): the app shell opens offline and a "Keep me signed in" session carries on. Phase 2 (offline reads): pages seen online, plus what the warm-up fetches, open offline from data kept on the device, dated (§5). Offline writes come in phases 3–5.
 
 ## 1. The switch
 
@@ -11,6 +11,8 @@ AutoMate opening and working without a connection. Plan, decisions (D1–D10) an
 | A refresh with no answer signs out, as before                                                                          | A refresh with no answer carries a "Keep me signed in" session on offline (§2)                    |
 | `/sw.js` precaches nothing and deletes the precache an earlier build left; it's registered only when push is turned on | `/sw.js` precaches the app shell (§4) and is registered at start for "Keep me signed in" sessions |
 | The account registry is deleted at start (`dropRegistry`)                                                              | The account registry keeps the signed-in account (§2)                                             |
+| Kept queries are deleted at start (`forgetQueries`)                                                                    | Queries are kept per account and restored offline (§5)                                            |
+| Query defaults as in `lib/query-client.ts`                                                                             | Offline-aware query defaults (§5)                                                                 |
 
 Turning it off is the rollback: rebuild without the flag. Push keeps working either way.
 
@@ -21,7 +23,7 @@ Turning it off is the rollback: rebuild without the flag. Push keeps working eit
 - **One account per device.** Every session the server issues replaces the record (`rememberAccount`), so another account signing in forgets the previous one; a session without "Keep me signed in" leaves none. Signing out, a refresh the server refuses (401), a password reset and a deleted account all end in `anonymous`, which clears the registry (`forgetAccounts`).
 - **Opening without an answer** (`refreshSession` in `lib/api-client.ts`): no response, a timeout or a 502/503/504 (the host answering for an API that's down or waking up) is "no answer". With an account in the registry confirmed within the last 30 days (the refresh cookie's sliding lifetime, `OFFLINE_GRACE_MS`), the session store goes to **`offline`** with that profile and no access token. Otherwise, and on any answer from the API (401 included), it signs out as before.
 - **`offline` status** (`stores/session-store.ts`, `isSignedIn`): `RequireAuth` lets it in, `RequireGuest` treats it as signed in. Requests go out without a token; with the API still unreachable they fail like any request offline ("Try again"), and an answering API gets the usual refresh-then-replay on its 401.
-- **Back online:** when the connectivity store (§3) sees the API answer while the session is `offline`, `refreshSession` runs. Success makes it `authenticated` and refetches every query; a 401 signs out and clears the registry.
+- **Back online:** when the connectivity store (§3) sees the API answer while the session is `offline`, `refreshSession` runs. Success makes it `authenticated`, and `onlineManager` refetches what's on screen (§5); a 401 signs out and clears the registry.
 - **Sign-out needs the network**, as before: only the server's answer clears the httpOnly refresh cookie, so offline it shows "Couldn't sign you out" and nothing changes.
 
 ## 3. Connectivity
@@ -32,7 +34,7 @@ Turning it off is the rollback: rebuild without the flag. Push keeps working eit
 - the browser's `offline` event is trusted; its `online` event only starts a probe;
 - while `unreachable`, a probe asks `GET /health/live` (`cache: no-store`, 30 s timeout) after 5, 15, 30, then every 60 seconds; returning to the tab probes at once.
 
-It isn't wired to TanStack Query's `onlineManager` yet: pausing queries that have nothing cached would show endless skeletons. That comes with the persisted cache in phase 2.
+TanStack Query's `onlineManager` follows it (§5): `online` is online; `offline` and `unreachable` are not.
 
 ## 4. Service worker and app shell
 
@@ -44,18 +46,83 @@ It isn't wired to TanStack Query's `onlineManager` yet: pausing queries that hav
 - **Headers:** `/sw.js` is served `Cache-Control: no-cache` (`apps/web/public/_headers` for Cloudflare Pages; `deploy/Caddyfile` for self-hosting) so updates aren't held back.
 - **Persistent storage:** after a "Keep me signed in" sign-in the app asks `navigator.storage.persist()` once (Chromium decides without a prompt; Firefox may ask), so the browser doesn't evict the cache under storage pressure.
 
-## 5. Install icons
+## 5. Offline reads
+
+**What's kept.** `lib/offline/query-cache.ts`. Each query a page fetches goes into the signed-in account's own IndexedDB database, `automate-offline:<userId>`, store `queries`. It goes through TanStack's per-query persister (`experimental_createQueryPersister` from `@tanstack/query-persist-client-core`). The package is pinned to the exact `@tanstack/react-query` version, so there's one query core; upgrade the two together. Values are JSON strings. `CACHE_VERSION` (the buster) is bumped only when kept data would break a new build. Copies older than 30 days (`OFFLINE_GRACE_MS`) are dropped. There's one database per account, so nothing has to be filtered by user, and deleting it removes everything.
+
+**The allowlist** (`keptOffline`), by query-key prefix:
+
+- **Kept:** `vehicles`, `dashboard`, `fuel`, `fuel-stations`, `expenses`, `expense-categories`, `maintenance`, `documents`, `trips`, `diagnostics`, `notifications`, `reminders`, `attachments` (the lists, not files) and `settings/preferences`.
+- **Never kept:**
+  - signed file links (`documents/link`, `attachment-link`: they expire within the hour);
+  - the fault code library (it's in the app's files);
+  - searches and geocoding;
+  - fuel locations and station candidates;
+  - devices (`settings/sessions`);
+  - push state;
+  - vehicle transfers.
+
+  The calendar feed token is never in the query cache. A new query key stays online-only until it's listed here.
+
+**Who it's kept for.** Only "Keep me signed in" sessions (`keepQueriesFor` on `authenticated` with `persistent`, and on `offline`). It's one account per device, so signing in as someone else deletes the previous account's database. Any session that isn't kept, and `anonymous` (signing out, a refused refresh, a deleted account), calls `forgetQueries`. That deletes every `automate-offline:*` database and turns off writing, so an answer that arrives late can't bring it back. When the flag is off, the start-up deletes them as well (rollback).
+
+**Query defaults** (`configureOfflineQueries`, only with the flag):
+
+- `networkMode: "offlineFirst"`: the query function runs even offline, because that's where a kept copy is restored.
+- `retry` happens only online (`shouldRetryQuery`). Offline, a query with nothing kept fails at once and the page shows its `ErrorState` instead of a skeleton.
+- `onlineManager` follows the connectivity store (§3), not `navigator.onLine`. Reconnecting refetches what's on screen.
+- Mutations get `networkMode: "always"`, so writes stay online-only and fail at once, as before, until phase 4.
+- The background-refetch toast fires only online. Offline, the freshness line says it.
+
+**How a page gets its data:**
+
+- **Restore:** lazy. A page that asks for a query that isn't in memory gets the kept copy, and the server is asked right after, however fresh the copy looks, as a reload always did.
+- **Offline refresh:** a refresh of data already on screen waits for the connection instead of failing, so pages keep showing it.
+- **Manual updates:** a write's answer put straight into the cache (`setQueryData`) is kept too.
+- **Gone on the server:** a 404 (or 400) for a query that has data drops it from the screen and from the device. The pages then say "not found", as for a vehicle transferred to another account.
+
+**Pages:**
+
+- **The convention:** pages show `ErrorState` only when there's no data (`isError && !data`), so kept data stays on screen through a failed refresh.
+- **"Not available offline":** `ErrorState` says this when the error is a no-answer error and the API isn't reachable, and the page loads by itself when it is. Detail and edit pages in Trips and Maintenance say "not found" only on a 404 or 400 (`isNotFound`). Before, any failure read as "not found".
+- **Freshness line:** `OfflineNotice` in the app shell reads "Offline · updated <time>" or "Can't reach AutoMate · updated <time>". The time is the oldest update among the queries on screen.
+- **Details from lists:** detail hooks seed from a cached list row while not online (`seedOffline`, with the list's date), so a record seen in a list opens offline. That covers vehicles, fill-ups, maintenance schedules, service records, workshops, trips, trip plans and documents. Expense details are left out, because their shape differs from the list rows. Online, the hooks work as before.
+
+**Warm-up** (`PrepareOffline` in the app shell, loaded lazily). After a "Keep me signed in" sign-in, and at most once a day while online, it fetches what the core screens and forms need:
+
+- vehicles (active and archived);
+- expense and trip categories;
+- the notification summary;
+- preferences;
+- for each active vehicle: its fill-ups, fuel summary, maintenance overview and expense summary.
+
+Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntriesQuery`, …), so the keys can't drift from the pages. `refreshKept` asks the server even when a copy is kept. The last run is stored in the account's database (`meta-warm-up`).
+
+**Not encrypted.** IndexedDB isn't encrypted by the app. Anyone with the unlocked device and its browser profile can read the kept data, as they could open the signed-in app. No token, password or file link is kept.
+
+## 6. Install icons
 
 `apps/web/public`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (full bleed for Android's masks) and `apple-touch-icon.png` (180 px, linked from `index.html`; iOS ignores the manifest's icons). Notifications use `icon-192.png`.
 
-## 6. Tests
+## 7. Tests
 
 - Unit (Vitest; `fake-indexeddb` gives jsdom an IndexedDB, loaded in `src/test/setup.ts`): `lib/offline/accounts.test.ts` (who is kept, account switches, the 30-day limit, rollback), `lib/api-client.test.ts` ("offline support"), `stores/connectivity-store.test.ts` (states and probe), `lib/offline/app-worker.test.ts` (update prompt), `lib/offline/offline-support.test.ts` (session rules), `app/app.test.tsx` (opening offline).
-- Browser (`e2e/offline.spec.ts`): signs up, goes offline, reloads: the shell opens on the same page, still signed in; back online, the data loads. It needs a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
+- Unit, offline reads:
+  - `lib/offline/query-cache.test.ts`: the allowlist, restoring after a reload, account switches and the end of a session, refreshing after a restore, offline refreshes waiting, dropping a copy on 404, and the query defaults;
+  - `lib/offline/offline-reads.test.tsx`: a page seen before opens offline with its date; one never opened says "Not available offline"; a trip offline isn't "not found"; the warm-up;
+  - `lib/offline/seed.test.ts`: details from lists.
+- Browser (`e2e/offline.spec.ts`), two tests:
+  - Signs up, goes offline and reloads: the shell opens on the same page, still signed in and dated. Back online, the session is confirmed and the page is live.
+  - A garage seen online shows its vehicle offline after a reload. A page never opened says "Not available offline" and loads once back online. It needs a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
 
-## 7. Limits (phase 1)
+## 8. Limits
 
-- Pages show "Try again" offline: no data is kept on the device yet (phase 2).
-- No offline writes (phases 3–5) and no connection indicator in the header (phase 7).
+- **Search and filters offline** are served only for the exact combinations seen online. Local filtering is phase 2b.
+- **Not kept until seen or warmed up:** a page needs a visit online first, apart from what the warm-up fetches. The warm-up covers only queries with fixed keys: first pages of lists and the default views.
+- **Older copies:** a kept query that a write invalidated while it wasn't on screen keeps its older copy until it's next seen online. Its "updated" time says how old it is.
+- **No offline writes** (phases 3–5).
+- **Still to design in Stitch:** the header indicator and the Sync centre (phase 7). The freshness line and the "Not available offline" state are interim designs that follow `design-system.md`.
+- **The persister is experimental** in TanStack Query 5, which is why its version is pinned. The fallback is the whole-cache persister (assessment §9.5).
+- **Start-up chunk:** the offline code adds about 15 kB minified (about 5 kB gzipped) since `main` (864 → 879 kB). That chunk was already over the 700 kB warning (frontend.md §12).
 - iPhone: a session survives a reload only when the API is on the same site as the app (the Pages proxy or one shared domain, `security.md` §4); otherwise Safari drops the refresh cookie and there is no "Keep me signed in" to carry on.
 - The registry keeps the profile's email in plain form. Browser storage isn't encrypted; anyone with the unlocked device and its browser profile can read it, as they could open the signed-in app.

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { tripsKeys } from "@/features/trips/hooks/trips-keys";
 import { handledByForm, useSyncTrips } from "@/features/trips/hooks/use-trips";
 import { type TripPlanListParams, tripsService } from "@/features/trips/services/trips-service";
+import { seedOffline } from "@/lib/offline/seed";
 
 export function useTripPlans(params: TripPlanListParams) {
   return useQuery({
@@ -26,6 +27,7 @@ export function useTripPlan(id: string) {
     queryKey: tripsKeys.plan(id),
     queryFn: () => tripsService.plan(id),
     enabled: !!id,
+    ...seedOffline<TripPlan>(queryClient, [...tripsKeys.plans, "list"], id),
     placeholderData: () =>
       queryClient
         .getQueriesData<Page<TripPlan>>({ queryKey: tripsKeys.plans })

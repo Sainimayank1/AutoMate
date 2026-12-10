@@ -9,7 +9,7 @@ import type {
   UpdateTripCostValues,
   UpdateTripValues,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -26,6 +26,7 @@ import type {
   TripOverviewParams,
 } from "@/features/trips/services/trips-service";
 import { tripsService } from "@/features/trips/services/trips-service";
+import { seedOffline } from "@/lib/offline/seed";
 
 export function useTripOverview(params: TripOverviewParams, enabled = true) {
   return useQuery({
@@ -110,6 +111,7 @@ export function useTrip(id: string) {
     queryKey: tripsKeys.detail(id),
     queryFn: () => tripsService.get(id),
     enabled: !!id,
+    ...seedOffline<Trip>(queryClient, tripsKeys.lists, id),
     // Instant when opened from a list.
     placeholderData: () =>
       queryClient
@@ -119,8 +121,11 @@ export function useTrip(id: string) {
   });
 }
 
+export const tripCategoriesQuery = () =>
+  queryOptions({ queryKey: tripsKeys.categories, queryFn: tripsService.categories });
+
 export function useTripCategories() {
-  return useQuery({ queryKey: tripsKeys.categories, queryFn: tripsService.categories });
+  return useQuery(tripCategoriesQuery());
 }
 
 /**

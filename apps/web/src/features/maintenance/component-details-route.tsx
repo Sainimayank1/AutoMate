@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -48,6 +49,7 @@ import {
 import { useComponent, useDeleteComponent } from "@/features/maintenance/hooks/use-maintenance";
 import { kindGroup, lifeText, warrantyText } from "@/features/maintenance/utils/component-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { isNotFound } from "@/lib/api-error";
 import {
   distanceLabel,
   distanceValue,
@@ -74,7 +76,7 @@ export function Component() {
   const { componentId = "" } = useParams();
   const navigate = useNavigate();
   const vehicle = useActiveVehicle().activeVehicle;
-  const { data: part, isPending } = useComponent(vehicle?.id ?? "", componentId);
+  const { data: part, isPending, error, refetch } = useComponent(vehicle?.id ?? "", componentId);
   const remove = useDeleteComponent();
   const [dialog, setDialog] = useState<"inspect" | "remove" | "delete" | null>(null);
 
@@ -88,6 +90,19 @@ export function Component() {
             <Skeleton className="h-72 rounded-xl lg:col-span-4" />
           </div>
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!part && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this component"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

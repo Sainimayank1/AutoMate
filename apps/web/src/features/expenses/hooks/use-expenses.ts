@@ -5,7 +5,7 @@ import type {
   UpdateExpenseCategoryValues,
   UpdateExpenseValues,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -45,12 +45,14 @@ export function useExportExpenses() {
 }
 
 /** The Overview figures; under `expenseKeys.all`, so every expense or fuel write refreshes them. */
-export function useExpenseSummary(vehicleId: string | undefined, { enabled = true } = {}) {
-  return useQuery({
+export const expenseSummaryQuery = (vehicleId: string | undefined) =>
+  queryOptions({
     queryKey: expenseKeys.summary(vehicleId),
     queryFn: () => expenseService.summary({ vehicleId }),
-    enabled,
   });
+
+export function useExpenseSummary(vehicleId: string | undefined, { enabled = true } = {}) {
+  return useQuery({ ...expenseSummaryQuery(vehicleId), enabled });
 }
 
 export function useExpenseTrend(vehicleId: string | undefined, { enabled = true } = {}) {
@@ -122,12 +124,15 @@ export function useExpense(id: string | undefined) {
 }
 
 /** The whole category tree, disabled ones included (pickers hide them). */
-export function useExpenseCategories() {
-  return useQuery({
+export const expenseCategoriesQuery = () =>
+  queryOptions({
     queryKey: expenseKeys.categories,
     queryFn: expenseService.categories,
     staleTime: 5 * 60 * 1000,
   });
+
+export function useExpenseCategories() {
+  return useQuery(expenseCategoriesQuery());
 }
 
 /**

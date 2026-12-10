@@ -529,6 +529,18 @@ Built as planned, behind `VITE_OFFLINE`; [architecture/offline.md](architecture/
 - **Rollback:** a build without the flag deletes the registry at start and the precache on activate.
 - `vite-plugin-pwa` 2.0 supports Vite 8, so D7 uses it (`injectManifest`). The worker moved from `public/sw.js` to `src/sw.ts`.
 
+### 10.3 Phase 2 status
+
+Offline reads are built behind `VITE_OFFLINE` ([architecture/offline.md](architecture/offline.md) §5), with the per-query persister (D1) pinned to the query core's exact version. There are no API or database changes. Departures from the plan above:
+
+- **Restoring a kept copy asks the server too**, however fresh the copy looks, as a reload did. Without that, a record deleted or transferred elsewhere stayed on screen until it went stale; the browser test for vehicle transfers caught it. A 404 drops the copy from the screen and the device.
+- **Offline, a refresh of data on screen waits for the connection** instead of failing, so pages built on `isError && !data` keep their data. Queries with nothing kept fail at once into the shared `ErrorState`, which now says "Not available offline".
+- **Expense details aren't seeded from lists:** their shape differs from the list rows. Seeded: vehicles, fill-ups, maintenance schedules, service records, workshops, trips, trip plans and documents.
+- **Fuel station history is kept** (`fuel-stations`): it's the user's own data. Station candidates and fuel locations are not.
+- **Invalidating doesn't delete stored copies:** a query invalidated while off screen keeps its older copy, dated, until it's next seen online.
+- **The warm-up covers queries with fixed keys only**, through the hooks' shared `queryOptions`. Filtered and later pages come with local filtering (2b, not built).
+- **The REL-5 fix** (detail pages that read any failure as "not found") covers the 15 Trips and Maintenance detail and edit pages.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

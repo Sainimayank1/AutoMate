@@ -3,7 +3,13 @@ import type {
   NotificationCategory,
   UpdateReminderValues,
 } from "@automate/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
@@ -40,13 +46,15 @@ export function useNotifications(params: NotificationListParams) {
 }
 
 /** The bell: kept fresh while the app is open. */
-export function useNotificationSummary() {
-  return useQuery({
+export const notificationSummaryQuery = () =>
+  queryOptions({
     queryKey: notificationKeys.summary,
     queryFn: notificationsService.summary,
-    refetchInterval: 60_000,
     staleTime: 30_000,
   });
+
+export function useNotificationSummary() {
+  return useQuery({ ...notificationSummaryQuery(), refetchInterval: 60_000 });
 }
 
 export function useSetRead() {
