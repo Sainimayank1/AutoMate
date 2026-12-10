@@ -32,7 +32,10 @@ const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
   403: ErrorCode.FORBIDDEN,
   404: ErrorCode.NOT_FOUND,
   409: ErrorCode.CONFLICT,
+  410: ErrorCode.RECORD_DELETED,
+  412: ErrorCode.RECORD_CHANGED,
   413: ErrorCode.PAYLOAD_TOO_LARGE,
+  426: ErrorCode.CLIENT_OUTDATED,
   429: ErrorCode.RATE_LIMITED,
   503: ErrorCode.SERVICE_UNAVAILABLE,
 };

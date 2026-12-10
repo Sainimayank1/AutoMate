@@ -9,6 +9,8 @@ import {
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type {
   Attachment as AttachmentRow,
@@ -54,6 +56,11 @@ export class VehiclesService {
   }
 
   async create(userId: string, input: CreateVehicleValues): Promise<Vehicle> {
+    // A retried save (same client id) returns the vehicle it already made, before the plate check.
+    const replayed = await alreadyCreated(this.prisma, userId, input.id, (clientId) =>
+      this.prisma.vehicle.findFirst({ where: { id: clientId, userId }, select: { id: true } }),
+    );
+    if (replayed) return this.withPhoto(await this.findOwned(userId, replayed));
     await this.assertRegistrationFree(userId, input.registrationNumber);
     const row = await this.prisma.vehicle.create({
       data: { ...(toVehicleData(input) as Prisma.VehicleUncheckedCreateInput), userId },
@@ -61,12 +68,21 @@ export class VehiclesService {
     return toVehicle(row); // a new vehicle has no photo yet
   }
 
-  async update(userId: string, id: string, input: UpdateVehicleValues): Promise<Vehicle> {
-    const current = await this.findOwned(userId, id);
-    if (input.registrationNumber && input.registrationNumber !== current.registrationNumber) {
-      await this.assertRegistrationFree(userId, input.registrationNumber, id);
-    }
-    const row = await this.prisma.vehicle.update({ where: { id }, data: toVehicleData(input) });
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateVehicleValues,
+    expected?: Date,
+  ): Promise<Vehicle> {
+    // Locked like the other writes to a vehicle, so If-Match can't miss a change made meanwhile.
+    const row = await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockOwned(userId, id, tx);
+      assertUnchanged(current, expected);
+      if (input.registrationNumber && input.registrationNumber !== current.registrationNumber) {
+        await this.assertRegistrationFree(userId, input.registrationNumber, id);
+      }
+      return tx.vehicle.update({ where: { id }, data: toVehicleData(input) });
+    });
     return this.withPhoto(row);
   }
 
@@ -87,9 +103,15 @@ export class VehiclesService {
   }
 
   /** Permanent. Records that reference the vehicle (fuel, expenses…) are removed with it by cascade. */
-  async remove(userId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.vehicle.deleteMany({ where: { id, userId } });
-    if (count === 0) throw new NotFoundException(NOT_FOUND);
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
+    const { count } = await this.prisma.vehicle.deleteMany({
+      where: { id, userId, ...(expected && { updatedAt: expected }) },
+    });
+    if (count === 0) {
+      const current = await this.prisma.vehicle.findFirst({ where: { id, userId } });
+      assertUnchanged(current, expected);
+      throw new NotFoundException(NOT_FOUND);
+    }
   }
 
   private async withPhoto(row: VehicleRow): Promise<Vehicle> {

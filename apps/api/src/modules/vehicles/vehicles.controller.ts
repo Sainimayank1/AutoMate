@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -62,6 +63,7 @@ export class VehiclesController {
   }
 
   @Patch(":id")
+  @Preconditioned()
   @ApiOperation({ summary: "Update a vehicle (send only the fields that change; null clears one)" })
   @ApiEnvelopeResponse(VEHICLE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
@@ -69,8 +71,9 @@ export class VehiclesController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateVehicleDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<Vehicle> {
-    return this.vehicles.update(user.id, id, body);
+    return this.vehicles.update(user.id, id, body, expected);
   }
 
   @Post(":id/archive")
@@ -92,10 +95,15 @@ export class VehiclesController {
   }
 
   @Delete(":id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete permanently, with everything recorded for it" })
   @ApiErrorResponses(400, 401, 404)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.vehicles.remove(user.id, id);
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.vehicles.remove(user.id, id, expected);
   }
 }

@@ -22,6 +22,7 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -111,14 +112,14 @@ export class InspectionsService {
     const id = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertActive(vehicle);
-      // A retried save (same client id) returns the inspection it already made.
-      if (input.id) {
-        const existing = await tx.inspection.findFirst({
-          where: { id: input.id, userId },
+      // A retried save (same client id, same parent) returns the inspection it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.inspection.findFirst({
+          where: { id: clientId, userId, vehicleId },
           select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+        }),
+      );
+      if (replayed) return replayed;
       const id = input.id ?? randomUUID();
       await this.assertComponents(tx, vehicle, input);
       await tx.inspection.create({

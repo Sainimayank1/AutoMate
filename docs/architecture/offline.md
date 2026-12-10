@@ -107,11 +107,23 @@ Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntr
 
 **Not encrypted.** IndexedDB isn't encrypted by the app. Anyone with the unlocked device and its browser profile can read the kept data, as they could open the signed-in app. No token, password or file link is kept.
 
-## 6. Install icons
+## 6. Offline writes: the API side (phase 3)
+
+The API takes writes replayed from a device that was offline. The web doesn't queue writes yet (phases 4–5). Rules and headers: [api-conventions.md §8](api-conventions.md#8-offline-capable-writes).
+
+- **Sent twice, saved once.** A create carries a client id; sent again, it returns the record it made, only under the same account and the same vehicle or trip. Documents now take one too.
+- **Deleted stays deleted.** Delete triggers on the 13 tables the web can create in keep each deleted record's id in `sync_tombstones`, cascades included (a vehicle's records go with it). A create replayed with one of those ids gets 410 instead of bringing the record back. The ids are forgotten after 90 days (the storage sweep) and with the account.
+- **No silent overwrite.** An edit or delete sent with `If-Match` (the `updatedAt` the device saw) gets 412 when the record changed since, and nothing is written. The device then shows both versions (phase 6).
+- **Old builds stop writing.** The web sends its build time (`X-AutoMate-Client`). `MIN_WEB_CLIENT` makes the API answer older builds with 426.
+- **Traceable.** A queued write's id (`X-AutoMate-Op`) is logged with the request.
+
+Ownership checks are unchanged: every write still finds its record by id and account, and an id from another account is 404 or 409 without its data.
+
+## 7. Install icons
 
 `apps/web/public`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (full bleed for Android's masks) and `apple-touch-icon.png` (180 px, linked from `index.html`; iOS ignores the manifest's icons). Notifications use `icon-192.png`.
 
-## 7. Tests
+## 8. Tests
 
 - Unit (Vitest; `fake-indexeddb` gives jsdom an IndexedDB, loaded in `src/test/setup.ts`): `lib/offline/accounts.test.ts` (who is kept, account switches, the 30-day limit, rollback), `lib/api-client.test.ts` ("offline support"), `stores/connectivity-store.test.ts` (states and probe), `lib/offline/app-worker.test.ts` (update prompt), `lib/offline/offline-support.test.ts` (session rules), `app/app.test.tsx` (opening offline).
 - Unit, offline reads:
@@ -129,14 +141,19 @@ Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntr
 
   They need a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
 
-## 8. Limits
+- Offline writes, API side: `apps/api/test/offline-sync.e2e-spec.ts`: creates sent again (vehicle, fill-up, document; another vehicle or account is 409 with nothing of theirs), 410 after a delete and after a vehicle's cascade, `If-Match` (as seen, changed since, absent, malformed, another account's record), a delete sent again, 426 before sign-in, and the 90-day and account-deletion clean-up. `src/config/logger.config.spec.ts`: the logged operation id.
+
+## 9. Limits
 
 - **Filters on other lists** (schedules, workshops, notifications, stations, plans and the rest) work offline only for the exact views seen online.
 - **Full copies are as old as the last warm-up** (at most a day while online; one restored offline is refreshed once back online). A change made since then shows in a filtered view only after the next warm-up; the "updated" time says how old it is. Lists longer than 2,000 rows don't filter offline.
 - **Sorting text** (document names) follows the database's collation on the server and code-point order on the device. They agreed in the parity test against the development database (names differing only in case included); a database with another collation could order such names differently.
 - **Not kept until seen or warmed up:** a page needs a visit online first, apart from what the warm-up fetches. The warm-up covers only queries with fixed keys: first pages of lists and the default views.
 - **Older copies:** a kept query that a write invalidated while it wasn't on screen keeps its older copy until it's next seen online. Its "updated" time says how old it is.
-- **No offline writes** (phases 3–5).
+- **No offline writes yet** (phases 4–5). The API is ready for them (§6).
+- **Deleted ids are kept 90 days.** A device that replays a create after longer would make the record again, so the queue must ask the user before replaying a create older than that (phase 4, assessment §5.3). The clean-up runs at start-up and after uploads, not on a timer.
+- **A vehicle's version moves on its own** when a fill-up, trip or service raises its odometer, so a vehicle edit queued with an older `If-Match` gets 412. The queue must re-read the vehicle after its own writes, or phase 6 shows it as a conflict.
+- **Replays under another vehicle** are 409, not the existing record: the device keeps the operation as failed (phase 6).
 - **Still to design in Stitch:** the header indicator and the Sync centre (phase 7). The freshness line and the "Not available offline" state are interim designs that follow `design-system.md`.
 - **The persister is experimental** in TanStack Query 5, which is why its version is pinned. The fallback is the whole-cache persister (assessment §9.5).
 - **Start-up chunk:** the offline code adds about 15 kB minified (about 5 kB gzipped) since `main` (864 → 880 kB). That chunk was already over the 700 kB warning (frontend.md §12).

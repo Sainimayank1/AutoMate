@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { loggerConfig, maskSecretPath } from "./logger.config";
+import { loggerConfig, maskSecretPath, operationOf } from "./logger.config";
 
 describe("maskSecretPath", () => {
   it("masks the token of a calendar feed or unsubscribe link", () => {
@@ -29,5 +29,19 @@ describe("request logging", () => {
     expect(ignored("/api/v1/health/live")).toBe(true);
     expect(ignored("/api/v1/vehicles")).toBe(false);
     expect(ignored("/api/v1/health/livestock")).toBe(false);
+  });
+});
+
+describe("operationOf", () => {
+  const op = "0193a4b2-7c1d-7e00-8a00-123456789abc";
+
+  it("logs a queued write's operation id", () => {
+    expect(operationOf({ headers: { "x-automate-op": op } })).toEqual({ op });
+  });
+
+  it("ignores anything that isn't one UUID", () => {
+    expect(operationOf({ headers: {} })).toEqual({});
+    expect(operationOf({ headers: { "x-automate-op": 'x\n{"admin":true}' } })).toEqual({});
+    expect(operationOf({ headers: { "x-automate-op": [op, op] } })).toEqual({});
   });
 });

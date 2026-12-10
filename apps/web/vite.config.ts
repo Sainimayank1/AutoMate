@@ -7,6 +7,8 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ mode }) => ({
+  // The build's time, sent with every API request (X-AutoMate-Client): MIN_WEB_CLIENT refuses older.
+  define: { __BUILD_ID__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),

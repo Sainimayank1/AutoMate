@@ -25,6 +25,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -114,6 +115,7 @@ export class DocumentsController {
   }
 
   @Patch(":id")
+  @Preconditioned()
   @ApiOperation({ summary: "Update a document (fileIds replaces its files)" })
   @ApiEnvelopeResponse(DOCUMENT_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
@@ -121,16 +123,22 @@ export class DocumentsController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateDocumentDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<VehicleDocument> {
-    return this.documents.update(user.id, id, body);
+    return this.documents.update(user.id, id, body, expected);
   }
 
   @Delete(":id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a document and its files" })
   @ApiErrorResponses(400, 401, 404)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.documents.remove(user.id, id);
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.documents.remove(user.id, id, expected);
   }
 
   @Get(":id/files/:fileId/link")

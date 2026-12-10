@@ -27,7 +27,20 @@ export const ErrorCode = {
   LINK_INVALID: "LINK_INVALID",
   /** 400: a reset link past its 30 minutes. */
   LINK_EXPIRED: "LINK_EXPIRED",
+  /** 412: the record changed since the version sent in `If-Match`; fetch it again and decide. */
+  RECORD_CHANGED: "RECORD_CHANGED",
+  /** 410: a create sent again (same client id) for a record deleted since; it isn't brought back. */
+  RECORD_DELETED: "RECORD_DELETED",
+  /** 426: this build of the web app is older than the API accepts; reload it to update. */
+  CLIENT_OUTDATED: "CLIENT_OUTDATED",
 } as const;
+
+/**
+ * Headers of offline-capable writes (docs/architecture/api-conventions.md §8). `If-Match` carries
+ * the record's `updatedAt` as the client last saw it, in quotes.
+ */
+export const CLIENT_HEADER = "x-automate-client";
+export const OPERATION_HEADER = "x-automate-op";
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 

@@ -24,6 +24,8 @@ import {
 
 import type { TextFormat } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle as VehicleRow } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -153,6 +155,14 @@ export class FuelService {
     const text = await this.regional.text(userId);
     return this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
+      // A retried save (same client id, same vehicle) returns the fill-up it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.fuelEntry.findFirst({
+          where: { id: clientId, userId, vehicleId },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return replayed;
       assertWritable(vehicle, input.fuelType);
       const filledAt = new Date(input.filledAt);
       await assertOdometerInOrder(tx, vehicleId, filledAt, input.odometerKm, text);
@@ -178,12 +188,14 @@ export class FuelService {
     vehicleId: string,
     id: string,
     input: UpdateFuelEntryValues,
+    expected?: Date,
   ): Promise<FuelEntry> {
     const text = await this.regional.text(userId);
     await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       const current = await tx.fuelEntry.findFirst({ where: { id, userId, vehicleId } });
       if (!current) throw new NotFoundException(NOT_FOUND);
+      assertUnchanged(current, expected);
       // Only a changed fuel is checked: the vehicle's fuel type may have been edited since.
       assertWritable(
         vehicle,
@@ -267,11 +279,13 @@ export class FuelService {
    * its odometer: deleting a
    * record (often a duplicate) doesn't mean the car didn't drive; a wrong reading is fixed by editing.
    */
-  async remove(userId: string, vehicleId: string, id: string): Promise<void> {
+  async remove(userId: string, vehicleId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       // Same rules as the other writes: owned, not archived, one write at a time per vehicle.
       assertWritable(await this.vehicles.lockOwned(userId, vehicleId, tx), null);
-      const { count } = await tx.fuelEntry.deleteMany({ where: { id, userId, vehicleId } });
+      const where = { id, userId, vehicleId };
+      if (expected) assertUnchanged(await tx.fuelEntry.findFirst({ where }), expected);
+      const { count } = await tx.fuelEntry.deleteMany({ where });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
       await this.expenses.remove(tx, "FUEL", id);
     });

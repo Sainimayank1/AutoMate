@@ -10,6 +10,7 @@ import {
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type ServiceProvider } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -67,13 +68,13 @@ export class ProvidersService {
 
   async create(userId: string, input: CreateProviderValues): Promise<ProviderProfile> {
     // A retried save (same client id) returns the workshop it already made.
-    if (input.id) {
-      const existing = await this.prisma.serviceProvider.findFirst({
-        where: { id: input.id, userId },
+    const replayed = await alreadyCreated(this.prisma, userId, input.id, (clientId) =>
+      this.prisma.serviceProvider.findFirst({
+        where: { id: clientId, userId },
         select: { id: true },
-      });
-      if (existing) return this.get(userId, existing.id);
-    }
+      }),
+    );
+    if (replayed) return this.get(userId, replayed);
     await this.assertNameFree(userId, input.name);
     const row = await this.prisma.serviceProvider.create({
       data: { ...columns(input), ...(input.id && { id: input.id }), userId, name: input.name },

@@ -11,6 +11,7 @@ import {
 import { Injectable, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Reminder as ReminderRow } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -88,11 +89,13 @@ export class RemindersService {
   }
 
   async create(userId: string, { id, ...values }: CreateReminderValues): Promise<Reminder> {
-    if (id) {
-      // A retried save (same client id) gets the reminder it already created.
-      const existing = await this.prisma.reminder.findFirst({ where: { id, userId } });
-      if (existing) return toReminder(existing, await this.regional.today(userId));
-    }
+    // A retried save (same client id, same vehicle) gets the reminder it already created.
+    const replayed = await alreadyCreated(this.prisma, userId, id, (clientId) =>
+      this.prisma.reminder.findFirst({
+        where: { id: clientId, userId, vehicleId: values.vehicleId ?? null },
+      }),
+    );
+    if (replayed) return this.get(userId, replayed);
     if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
     const row = await this.prisma.reminder.create({
       data: { ...values, ...(id && { id }), userId, dueDate: toDbDate(values.dueDate) },

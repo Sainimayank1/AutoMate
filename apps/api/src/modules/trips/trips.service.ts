@@ -39,6 +39,8 @@ import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { literal } from "@/common/search";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -182,14 +184,14 @@ export class TripsService {
     const id = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, input.vehicleId, tx);
       assertActive(vehicle);
-      // A retried save (same client id) returns the trip it already made.
-      if (input.id) {
-        const existing = await tx.trip.findFirst({
-          where: { id: input.id, userId },
+      // A retried save (same client id, same parent) returns the trip it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.trip.findFirst({
+          where: { id: clientId, userId, vehicleId: input.vehicleId },
           select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+        }),
+      );
+      if (replayed) return replayed;
       const id = input.id ?? randomUUID();
       await this.assertCategory(tx, userId, input.categoryId);
       await this.assertReadings(tx, vehicle, id, input);
@@ -208,12 +210,18 @@ export class TripsService {
    * Merges and re-checks the whole trip; a lowered reading corrects the vehicle down. A route
    * trip whose places change gets a fresh route from the provider (before the transaction).
    */
-  async update(userId: string, id: string, input: UpdateTripValues): Promise<Trip> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateTripValues,
+    expected?: Date,
+  ): Promise<Trip> {
     const before = await this.prisma.trip.findFirst({
       where: { id, userId, status: "COMPLETED" },
       include: TRIP_INCLUDE,
     });
     if (!before) throw new NotFoundException(NOT_FOUND);
+    assertUnchanged(before, expected);
     const values = merged(before, input);
     const route =
       values.method !== "ROUTE"
@@ -247,9 +255,10 @@ export class TripsService {
   }
 
   /** The vehicle's odometer stays at the highest reading left in its history. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const { vehicle, row } = await this.locked(tx, userId, id);
+      assertUnchanged(row, expected);
       await this.removeCostExpenses(tx, [id]);
       await tx.trip.delete({ where: { id } });
       if (row.endKm != null) await this.vehicles.correctOdometer(vehicle.id, row.endKm, 0, tx);
