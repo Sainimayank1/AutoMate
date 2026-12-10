@@ -14,7 +14,7 @@ The navigation is driven by `apps/web/src/app/modules.ts`, the single registry f
 | **Intelligence** | Analytics (`ChartNoAxesCombined`)                                                                                                       |
 | **Personal**     | Notifications (`Bell`, with unread count), Settings (`Settings`), Backup & Export (`DatabaseBackup`)                                    |
 
-The order is fixed. Keep it compact: no nested sub-menus in the sidebar. Sub-views are tabs inside the module.
+The order is fixed. Keep it compact: no nested sub-menus in the sidebar. Sub-views are tabs inside the module. The exception is Settings: its ten categories don't fit in tabs, so `/settings` is an overview of category rows and each category page has the category list beside it from `lg` (Stitch "Settings — Overview" and "Settings — Category"). The sidebar still shows only Settings.
 
 ## Desktop shell (md+)
 
@@ -104,6 +104,7 @@ The order is fixed. Keep it compact: no nested sub-menus in the sidebar. Sub-vie
 - **Results** are grouped by category, at most 5 per group with "Show all n" leading to the module list prefiltered with `?q=`. Each row has the module icon, a title, meta (date · amount or odometer · vehicle plate) and highlighted match text.
 - **States:** searching (skeleton rows, debounce 250 ms), no results ("No matches for 'xyz'" plus suggestions), error (inline retry).
 - Full keyboard navigation: arrow keys, `Enter` to open, `Esc` to close. Focus returns to the trigger on close.
+- **Settings:** from 2 characters, up to 5 matching settings under "Settings" (the Settings catalogue, searched on the device), each opening its page scrolled to it. Settings has its own search on `/settings` too.
 
 ## Notifications entry point
 
