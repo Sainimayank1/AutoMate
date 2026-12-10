@@ -13,6 +13,9 @@ import { useSessionStore } from "@/stores/session-store";
 export function startOfflineSupport() {
   watchConnectivity();
   configureOfflineQueries(queryClient);
+  // Queued changes are never deleted with the session: they sync when the account is back.
+  // Loaded apart: the start-up chunk doesn't need it to draw the first page.
+  void import("@/lib/offline/sync-engine").then(({ startSync }) => startSync());
 
   useSessionStore.subscribe((state, prev) => {
     if (state.session === prev.session && state.status === prev.status) return;

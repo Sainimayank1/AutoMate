@@ -119,11 +119,37 @@ The API takes writes replayed from a device that was offline. The web doesn't qu
 
 Ownership checks are unchanged: every write still finds its record by id and account, and an id from another account is 404 or 409 without its data.
 
-## 7. Install icons
+## 7. Offline writes: the queue and the sync engine (phase 4)
+
+The engine that keeps changes on the device and sends them later. No form uses it yet (phase 5), and it has no screens yet (phases 6–7).
+
+- **Saving** (`requestOrQueue` in `lib/offline/sync-engine.ts`). Online first (D2): the change is sent at once, and the server's own errors (field errors, a duplicate plate) come straight back to the form as before. It is kept on the device only when the API doesn't answer (no response, timeout, 502–504), the device is offline, or an earlier change it follows is still queued. Storing it can fail (quota, blocked storage); then the call rejects and the form must not say "saved". Without "Keep me signed in", or with offline support off, it's a plain request.
+- **The queue** (`lib/offline/outbox.ts`): its own IndexedDB database per account, `automate-outbox:<userId>`, apart from the kept queries. Ending a session deletes those, never this. Only the signed-in account's queue is opened, so one account's changes are never sent with another's token. Each change records its request, the record's version as last seen (`If-Match`), the queued creates it needs, its status, attempts and last error. The last 50 sent are listed.
+- **Merging** keeps the queue short, only with changes never sent (once sent, the server may already have one): an edit joins the create or edit before it (keeping the first edit's base), a delete replaces an edit, and deleting a create never sent drops it with everything queued on it.
+- **Sending** (`syncNow`): oldest first, one tab at a time (Web Lock `automate:sync:<userId>`; other tabs hear of changes over a `BroadcastChannel`). Requests go through `apiClient` with `X-AutoMate-Op` and `If-Match`. A change that fails or conflicts holds back only the changes that need it ("blocked") and later changes to the same record; the rest carry on. No answer stops the run. After changes go through, every query is refreshed so the server's figures replace the queued ones.
+- **Answers:**
+
+  | Answer                              | Then                                                                  |
+  | ----------------------------------- | --------------------------------------------------------------------- |
+  | 2xx, or 404 to a delete             | Done: off the queue                                                   |
+  | No answer, 502–504                  | Retried after 2 s × 2ⁿ (at most 5 min, random within that), no limit  |
+  | 429                                 | Retried after `Retry-After`, or the same backoff                      |
+  | Other 5xx                           | Retried the same way, 8 times, then failed                            |
+  | 401 (after the token refresh), 426  | Everything paused until signed in again, or until a newer build loads |
+  | 400, 403, 409, 413, 404 to a create | Failed, with the server's field errors                                |
+  | 404 to an edit, 410                 | Conflict: deleted on the server                                       |
+  | 412                                 | The record is read and compared field by field (below)                |
+
+- **After a 412** (`lib/offline/resolve-change.ts`, pure): if every field the edit sets already has that value on the server, it's done (an earlier answer was lost). If the server changed none of those fields (a side effect such as the odometer), it's sent once more on the server's version. Otherwise it's a conflict naming the fields, with the server's record kept for the person. A delete conflicts when any field it saw changed. Amounts, times in any offset, blanks and sets of ids compare the way the API reads them.
+- **Creates older than 90 days** (the time the server remembers deleted ids) are held as failed until the person confirms them, so a replay can't bring back a record deleted since.
+- **When it runs** (`startSync`, loaded apart from the start-up chunk): at start and whenever a session is restored, when the API answers again (skipping the backoff at most every 30 seconds, so a connection that answers the health check while dropping requests can't loop), when the page comes back into view, every minute while changes wait, and when another tab queues one. A change cut short by a reload is sent again (safe: client ids and `If-Match`). The app is never reloaded for the queue.
+- **State for the screens** (`stores/sync-store.ts`): counts waiting, blocked, failed and in conflict; whether it's sending or paused (and why); the last successful sync.
+
+## 8. Install icons
 
 `apps/web/public`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (full bleed for Android's masks) and `apple-touch-icon.png` (180 px, linked from `index.html`; iOS ignores the manifest's icons). Notifications use `icon-192.png`.
 
-## 8. Tests
+## 9. Tests
 
 - Unit (Vitest; `fake-indexeddb` gives jsdom an IndexedDB, loaded in `src/test/setup.ts`): `lib/offline/accounts.test.ts` (who is kept, account switches, the 30-day limit, rollback), `lib/api-client.test.ts` ("offline support"), `stores/connectivity-store.test.ts` (states and probe), `lib/offline/app-worker.test.ts` (update prompt), `lib/offline/offline-support.test.ts` (session rules), `app/app.test.tsx` (opening offline).
 - Unit, offline reads:
@@ -141,17 +167,20 @@ Ownership checks are unchanged: every write still finds its record by id and acc
 
   They need a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
 
+- Offline writes, the queue and engine (unit): `lib/offline/outbox.test.ts` (order and dependencies, kept across a reload, every merge rule, never merging into a sent change, the recent list); `lib/offline/sync-engine.test.ts` (online first, queued without an answer and sent later with the same operation id, queued behind an earlier change, kept when the session ends, order and `If-Match`, blocking only what depends on a refused change, backoff and its reset, pauses, a stale create, deletes and tombstones, the three 412 outcomes, every answer class, reconnect and sign-in triggers); `lib/offline/resolve-change.test.ts`.
 - Offline writes, API side: `apps/api/test/offline-sync.e2e-spec.ts`: creates sent again (vehicle, fill-up, document; another vehicle or account is 409 with nothing of theirs), 410 after a delete and after a vehicle's cascade, `If-Match` (as seen, changed since, absent, malformed, another account's record), a delete sent again, 426 before sign-in, and the 90-day and account-deletion clean-up. `src/config/logger.config.spec.ts`: the logged operation id.
 
-## 9. Limits
+## 10. Limits
 
 - **Filters on other lists** (schedules, workshops, notifications, stations, plans and the rest) work offline only for the exact views seen online.
 - **Full copies are as old as the last warm-up** (at most a day while online; one restored offline is refreshed once back online). A change made since then shows in a filtered view only after the next warm-up; the "updated" time says how old it is. Lists longer than 2,000 rows don't filter offline.
 - **Sorting text** (document names) follows the database's collation on the server and code-point order on the device. They agreed in the parity test against the development database (names differing only in case included); a database with another collation could order such names differently.
 - **Not kept until seen or warmed up:** a page needs a visit online first, apart from what the warm-up fetches. The warm-up covers only queries with fixed keys: first pages of lists and the default views.
 - **Older copies:** a kept query that a write invalidated while it wasn't on screen keeps its older copy until it's next seen online. Its "updated" time says how old it is.
-- **No offline writes yet** (phases 4–5). The API is ready for them (§6).
-- **Deleted ids are kept 90 days.** A device that replays a create after longer would make the record again, so the queue must ask the user before replaying a create older than that (phase 4, assessment §5.3). The clean-up runs at start-up and after uploads, not on a timer.
+- **No offline writes yet** (phase 5). The API (§6) and the queue (§7) are ready; no form uses them, and there are no screens for queued changes yet (phases 6–7).
+- **Signing out keeps the account's queued changes** (they sync when it signs in again) and doesn't ask first. The dialog that offers to sync or delete them, and the notice another account sees, are phase 7 screens; phase 5 shouldn't ship without the dialog.
+- **Without Web Locks** (Safari before 15.4) two tabs may send the same change at once; the server keeps one.
+- **Deleted ids are kept 90 days.** The queue holds a create older than that until the person confirms it (§7). The clean-up runs at start-up and after uploads, not on a timer.
 - **A vehicle's version moves on its own** when a fill-up, trip or service raises its odometer, so a vehicle edit queued with an older `If-Match` gets 412. The queue must re-read the vehicle after its own writes, or phase 6 shows it as a conflict.
 - **Replays under another vehicle** are 409, not the existing record: the device keeps the operation as failed (phase 6).
 - **Still to design in Stitch:** the header indicator and the Sync centre (phase 7). The freshness line and the "Not available offline" state are interim designs that follow `design-system.md`.

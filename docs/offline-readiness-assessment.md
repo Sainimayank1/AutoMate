@@ -561,6 +561,18 @@ The API side of offline writes is built ([architecture/api-conventions.md](archi
 - **The version gate is a guard, not middleware**, so the 426 goes through the error filter like any other error. It runs before the rate limit and the sign-in check. The build id is the web's build time, so `MIN_WEB_CLIENT` is a time.
 - **`If-Match` covers the seven D3 entities.** Other offline-capable records (schedules, parts, inspections, workshops, plans, reminders, scans) keep last-write-wins on edits until they're queued offline.
 
+### 10.6 Phase 4 status
+
+The queue and the sync engine are built, with no form using them yet and no screens ([architecture/offline.md](architecture/offline.md) §7). Departures from the plan:
+
+- **The queue has its own database per account** (`automate-outbox:<userId>`), not a store in the kept-queries database. Ending a session deletes that one; queued changes must survive it (§8).
+- **Merging happens only with changes never sent.** A create or edit sent without an answer may already be on the server, where a merged edit would be lost when the replay returns the existing record.
+- **Deleting a create never sent drops what's queued on it** (its fill-ups, say) rather than holding them as blocked, as the server's own delete would remove them with it. A create that fails or is discarded still blocks what depends on it.
+- **The field comparison is in `apps/web/src/lib/offline/resolve-change.ts`**, not `packages/shared`: only the web uses it, and the shared package has no test runner.
+- **When it runs:** queueing a change doesn't start a sync (it was queued because nothing answers); the connection coming back does. That trigger stands in for "after any successful API response". It skips the backoff at most every 30 seconds, because a connection that answers the health check while dropping every request made the engine loop in testing.
+- **Creates older than 90 days are held** until the person confirms them, in the engine rather than in a later screen, so phase 5 can't send one by accident.
+- **Files** (pending uploads) are phase 6, with the store they need.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |
