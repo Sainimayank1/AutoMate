@@ -85,7 +85,7 @@ export function QuickAddCard() {
   const selected = list.some((vehicle) => vehicle.id === vehicleId) ? vehicleId : ACTIVE;
 
   return (
-    <Card>
+    <Card id="quick-add">
       <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-1.5">
           <CardTitle role="heading" aria-level={2}>

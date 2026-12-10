@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -73,6 +74,7 @@ export class InspectionsController {
   }
 
   @Patch(":id")
+  @Preconditioned()
   @ApiOperation({
     summary: "Change an inspection (items replace the checklist, keeping their ids)",
   })
@@ -83,11 +85,13 @@ export class InspectionsController {
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateInspectionDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<Inspection> {
-    return this.inspections.update(user.id, vehicleId, id, body);
+    return this.inspections.update(user.id, vehicleId, id, body, expected);
   }
 
   @Delete(":id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete an inspection (schedules created from it are kept)" })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -95,7 +99,8 @@ export class InspectionsController {
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.inspections.remove(user.id, vehicleId, id);
+    return this.inspections.remove(user.id, vehicleId, id, expected);
   }
 }

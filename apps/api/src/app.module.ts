@@ -9,6 +9,7 @@ import { DEFAULT_RATE_LIMIT } from "./common/constants/http.constants";
 import { ROUTING_THROTTLER } from "./common/decorators/uses-routing.decorator";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor";
+import { ClientVersionGuard } from "./common/sync/client-version.guard";
 import { type Env, validateEnv } from "./config/env.validation";
 import { loggerConfig } from "./config/logger.config";
 import { DatabaseModule } from "./database/database.module";
@@ -81,7 +82,9 @@ import { StorageModule } from "./storage/storage.module";
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    // Order matters: rate-limit first, so unauthenticated floods are rejected cheaply.
+    // Order matters: an outdated web build is told to reload before anything else answers it;
+    // then rate-limit, so unauthenticated floods are rejected cheaply.
+    { provide: APP_GUARD, useClass: ClientVersionGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],

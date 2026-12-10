@@ -2,6 +2,7 @@ import { SearchX } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { Button } from "@/components/ui/button";
 import { InspectionForm } from "@/features/maintenance/components/inspection-form";
@@ -12,6 +13,7 @@ import {
   useUpdateInspection,
 } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { isNotFound } from "@/lib/api-error";
 
 /** `/maintenance/inspections/:inspectionId/edit`: an inspection of the active vehicle. */
 export function Component() {
@@ -24,6 +26,17 @@ export function Component() {
 
   if (garage.isPending || (vehicle && inspection.isPending))
     return <LoadingState fullScreen label="Loading…" />;
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!inspection.data && inspection.error && !isNotFound(inspection.error)) {
+    return (
+      <ErrorState
+        className="min-h-svh"
+        title="Couldn't load this inspection"
+        error={inspection.error}
+        onRetry={() => void inspection.refetch()}
+      />
+    );
+  }
   if (!vehicle || !inspection.data) {
     return (
       <EmptyState

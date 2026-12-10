@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,6 +30,7 @@ import { CostsCard, FuelCard, SpendingCard } from "@/features/trips/components/t
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { useDeleteTrip, useTrip, useTripCosts } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
+import { isNotFound } from "@/lib/api-error";
 import {
   distanceLabel,
   distanceValue,
@@ -47,7 +49,7 @@ import {
 export function Component() {
   const { tripId = "" } = useParams();
   const navigate = useNavigate();
-  const { data: trip, isPending } = useTrip(tripId);
+  const { data: trip, isPending, error, refetch } = useTrip(tripId);
   const vehicles = [...(useVehicles().data ?? []), ...(useVehicles({ archived: true }).data ?? [])];
   const remove = useDeleteTrip();
   const { data: costs } = useTripCosts(tripId);
@@ -61,6 +63,19 @@ export function Component() {
           <Skeleton className="h-24 rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!trip && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this trip"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

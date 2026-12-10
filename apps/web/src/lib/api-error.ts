@@ -73,6 +73,18 @@ export function normalizeApiError(error: unknown): ApiError {
   return new ApiError(message, { status, code, fieldErrors, requestId, cause: error });
 }
 
+/** The record isn't there for this user: 404, or 400 for an id that can't be one. */
+export function isNotFound(error: unknown): boolean {
+  const { status } = normalizeApiError(error);
+  return status === 404 || status === 400;
+}
+
+/** No response at all, or the host's gateway answering for an API that's down or waking up. */
+export function isNoAnswer(error: unknown): boolean {
+  const { status } = normalizeApiError(error);
+  return status === null || status === 502 || status === 503 || status === 504;
+}
+
 /** Retry only failures that might succeed on a second try: no response, rate limits, 5xx. */
 export function isRetryableError(error: unknown): boolean {
   const { status } = normalizeApiError(error);

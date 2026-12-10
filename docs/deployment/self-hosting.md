@@ -110,6 +110,16 @@ docker compose -f docker-compose.prod.yml up -d --build
 The migrate job applies any new migrations before the new API starts. Read the release notes (or
 the commit history) for anything that needs attention before you update.
 
+## Offline support (optional)
+
+Set `VITE_OFFLINE=true` in `.env` and rebuild (`docker compose -f docker-compose.prod.yml up -d --build`)
+to let people keep using AutoMate without a connection ([user guide](../guides/offline.md)). It's
+built into the web app, so changing it always needs a rebuild. The bundled Caddy already serves
+`/sw.js` uncached and the API on the same site, which iPhones need to stay signed in. To make older
+web builds stop syncing after a release that changes what queued changes mean, set `MIN_WEB_CLIENT`
+on the API. Turning it off again keeps changes still waiting on people's devices, unsent, until it's
+back on. Details: [offline.md](../architecture/offline.md) §15.
+
 ## Rolling back
 
 Code rolls back by checking out the previous version and rebuilding:

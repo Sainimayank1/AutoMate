@@ -134,6 +134,7 @@ describe("Auth (e2e)", () => {
       expect(session.user.email).toBe(email);
       expect(session.user).not.toHaveProperty("passwordHash");
       expect(session.expiresIn).toBe(2 * 60 * 60);
+      expect(session.persistent).toBe(true);
 
       const cookie = setCookieOf(res);
       expect(cookie).toMatch(/HttpOnly/i);
@@ -304,6 +305,7 @@ describe("Auth (e2e)", () => {
         .send({ email, password: PASSWORD, rememberMe: false })
         .expect(200);
       expect(sessionOf(res).user.email).toBe(email);
+      expect(sessionOf(res).persistent).toBe(false);
       expect(setCookieOf(res)).not.toMatch(/Max-Age|Expires/i);
     });
 
@@ -338,6 +340,8 @@ describe("Auth (e2e)", () => {
       const second = cookieOf(rotated);
       expect(second).not.toBe(first);
       await me(sessionOf(rotated).accessToken).expect(200);
+      // "Keep me signed in" carries over, so the web app knows it may keep data for offline use.
+      expect(sessionOf(rotated).persistent).toBe(true);
 
       // The first token again: someone holds a copy, so the whole session ends.
       const reused = await http().post(`${AUTH}/refresh`).set("Cookie", first).expect(401);

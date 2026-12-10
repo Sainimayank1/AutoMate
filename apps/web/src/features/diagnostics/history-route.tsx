@@ -11,6 +11,7 @@ import { Link } from "react-router";
 
 import { Pager } from "@/components/common/pager";
 import { StatusBadge } from "@/components/common/status-badge";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +29,12 @@ import { useCodeDescription } from "./hooks/use-dtc-library";
 export function Component() {
   return (
     <DiagnosticsLayout tab="history">
-      {(vehicle) => <HistoryContent vehicle={vehicle} />}
+      {(vehicle) => (
+        <>
+          <WaitingToSync entities={["diagnostic-scan"]} recordId={vehicle.id} />
+          <HistoryContent vehicle={vehicle} />
+        </>
+      )}
     </DiagnosticsLayout>
   );
 }

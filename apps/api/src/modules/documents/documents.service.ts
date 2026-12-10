@@ -23,6 +23,9 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -183,7 +186,17 @@ export class DocumentsService {
   async create(userId: string, values: CreateDocumentValues): Promise<VehicleDocument> {
     const id = await this.prisma.$transaction(async (tx) => {
       if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
-      const created = await tx.document.create({ data: { userId, ...this.data(values) } });
+      // A retried save (same client id, same vehicle) returns the document it already made.
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.document.findFirst({
+          where: { id: clientId, userId, vehicleId: values.vehicleId ?? null },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return replayed;
+      const created = await tx.document.create({
+        data: { ...(values.id && { id: values.id }), userId, ...this.data(values) },
+      });
       await this.attach(tx, userId, created.id, values.fileIds);
       return created.id;
     });
@@ -192,9 +205,15 @@ export class DocumentsService {
   }
 
   /** Merged onto the stored document and checked whole; `fileIds` replaces the attached files. */
-  async update(userId: string, id: string, input: UpdateDocumentValues): Promise<VehicleDocument> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateDocumentValues,
+    expected?: Date,
+  ): Promise<VehicleDocument> {
     const removed = await this.prisma.$transaction(async (tx) => {
-      const current = await this.owned(userId, id, tx);
+      const current = await this.locked(tx, userId, id);
+      assertUnchanged(current, expected);
       const parsed = createDocumentSchema.safeParse({
         ...toDocumentInput(current),
         ...Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)),
@@ -215,12 +234,14 @@ export class DocumentsService {
     return this.get(userId, id);
   }
 
-  async remove(userId: string, id: string): Promise<void> {
-    const current = await this.owned(userId, id);
-    await this.prisma.$transaction([
-      this.prisma.documentFile.deleteMany({ where: { documentId: id } }),
-      this.prisma.document.delete({ where: { id } }),
-    ]);
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
+    const current = await this.prisma.$transaction(async (tx) => {
+      const row = await this.locked(tx, userId, id);
+      assertUnchanged(row, expected);
+      await tx.documentFile.deleteMany({ where: { documentId: id } });
+      await tx.document.delete({ where: { id } });
+      return row;
+    });
     await this.forget(current.files.flatMap((file) => [file.key, file.thumbKey]));
     this.logger.log(`Document ${id} deleted`);
   }
@@ -330,9 +351,9 @@ export class DocumentsService {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { number: { contains: search, mode: "insensitive" } },
-              { issuer: { contains: search, mode: "insensitive" } },
+              { name: { contains: literal(search), mode: "insensitive" } },
+              { number: { contains: literal(search), mode: "insensitive" } },
+              { issuer: { contains: literal(search), mode: "insensitive" } },
             ],
           }
         : {}),
@@ -374,6 +395,12 @@ export class DocumentsService {
     if (count !== new Set(fileIds).size) {
       throw new BadRequestException(fieldError("fileIds", "A file isn't ready. Upload it again."));
     }
+  }
+
+  /** The document, locked until the transaction ends, so If-Match can't miss a change meanwhile. */
+  private async locked(tx: Prisma.TransactionClient, userId: string, id: string) {
+    await tx.$queryRaw`SELECT 1 FROM documents WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
+    return this.owned(userId, id, tx);
   }
 
   private async owned(userId: string, id: string, db: Db = this.prisma): Promise<DocumentRow> {

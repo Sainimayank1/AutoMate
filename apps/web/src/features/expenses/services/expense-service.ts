@@ -21,8 +21,26 @@ import type {
   UpdateExpenseCategoryValues,
   UpdateExpenseValues,
 } from "@automate/shared";
+import { type ExpenseAllocation, updateExpenseSchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
+import { editable, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
+
+/** How a queued expense is listed in "Waiting to sync": by title, under its vehicles. */
+const expense = (title: string | undefined, vehicleIds: string[]) => ({
+  entity: "expense",
+  url: "/expenses",
+  label: title ?? "Expense",
+  refs: vehicleIds,
+});
+const vehiclesOf = (allocation: ExpenseAllocation | undefined, seen?: Expense) =>
+  !allocation
+    ? seen
+      ? [seen.vehicleId]
+      : []
+    : allocation.mode === "single"
+      ? [allocation.vehicleId]
+      : allocation.vehicles.map((share) => share.vehicleId);
 
 /** List filters; the API defaults the rest (page 1, newest first, every vehicle). */
 export type ExpenseListParams = Partial<ExpenseListQuery>;
@@ -55,11 +73,26 @@ export const expenseService = {
   ownership: (params: OwnershipQuery) =>
     request<OwnershipCost>({ url: "/expenses/ownership", params }),
   get: (id: string) => request<ExpenseDetail>({ url: `/expenses/${id}` }),
+  /** These three wait on the device when the API doesn't answer (offline.md §7). */
   create: (values: CreateExpenseValues) =>
-    request<ExpenseDetail>({ method: "POST", url: "/expenses", data: values }),
-  update: (id: string, values: UpdateExpenseValues) =>
-    request<ExpenseDetail>({ method: "PATCH", url: `/expenses/${id}`, data: values }),
-  remove: (id: string) => request<void>({ method: "DELETE", url: `/expenses/${id}` }),
+    saveCreate<ExpenseDetail>(expense(values.title, vehiclesOf(values.allocation)), values),
+  /** `seen`: the expense as the page loaded it. */
+  update: (id: string, values: UpdateExpenseValues, seen?: Expense) =>
+    saveEdit<ExpenseDetail>(
+      {
+        ...expense(values.title ?? seen?.title, vehiclesOf(values.allocation, seen)),
+        id,
+        url: `/expenses/${id}`,
+      },
+      values,
+      seen,
+    ),
+  remove: (id: string, seen?: Expense) =>
+    saveDelete(
+      { ...expense(seen?.title, seen ? [seen.vehicleId] : []), id, url: `/expenses/${id}` },
+      seen,
+      editable(updateExpenseSchema),
+    ),
   refund: (id: string, values: CreateRefundValues) =>
     request<ExpenseDetail>({ method: "POST", url: `/expenses/${id}/refunds`, data: values }),
   bulkDelete: (ids: string[]) =>

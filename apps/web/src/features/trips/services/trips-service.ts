@@ -37,8 +37,11 @@ import type {
   UpdateTripValues,
   UploadSlot,
 } from "@automate/shared";
+import { updateTripCostSchema, updateTripSchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
+import { editable, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
+import { formatCurrency, formatDate } from "@/utils/format";
 import { shrinkImage } from "@/utils/image";
 
 export type TripListParams = Partial<TripListQuery>;
@@ -52,6 +55,27 @@ export type TripAnalyticsParams = Partial<TripAnalyticsQuery>;
 
 const CATEGORIES = "/trip-categories";
 const PLANS = "/trip-plans";
+
+type TripNames = { title?: string | null; origin?: string | null; destination?: string | null };
+/** How a queued trip is listed in "Waiting to sync": as tripLabel names it, else by date. */
+const trip = (names: TripNames, date: string | undefined, vehicleId: string | undefined) => ({
+  entity: "trip",
+  url: "/trips",
+  label:
+    names.title ||
+    (names.origin && names.destination
+      ? `${names.origin} → ${names.destination}`
+      : names.destination || names.origin || (date ? `Trip · ${formatDate(date)}` : "Trip")),
+  refs: vehicleId ? [vehicleId] : [],
+});
+/** A queued cost waits for its trip; a 412 reads it back at /trip-costs/:id. */
+const tripCost = (tripId: string, amount: string | undefined, id?: string) => ({
+  entity: "trip-cost",
+  url: `/trips/${tripId}/costs${id ? `/${id}` : ""}`,
+  label: amount ? `Trip cost · ${formatCurrency(amount)}` : "Trip cost",
+  refs: [tripId],
+  ...(id ? { readUrl: `/trip-costs/${id}` } : {}),
+});
 
 /** Trips endpoints; every call is scoped to the signed-in user. */
 export const tripsService = {
@@ -72,11 +96,26 @@ export const tripsService = {
   bulk: (values: TripBulkValues) =>
     request<{ count: number }>({ method: "POST", url: "/trips/bulk", data: values }),
   get: (id: string) => request<Trip>({ url: `/trips/${id}` }),
+  /** These three wait on the device when the API doesn't answer (offline.md §7). */
   create: (values: CreateTripValues) =>
-    request<Trip>({ method: "POST", url: "/trips", data: values }),
-  update: (id: string, values: UpdateTripValues) =>
-    request<Trip>({ method: "PATCH", url: `/trips/${id}`, data: values }),
-  remove: (id: string) => request<void>({ method: "DELETE", url: `/trips/${id}` }),
+    saveCreate<Trip>(trip(values, values.date, values.vehicleId), values),
+  /** `seen`: the trip as the page loaded it. */
+  update: (id: string, values: UpdateTripValues, seen?: Trip) =>
+    saveEdit<Trip>(
+      {
+        ...trip({ ...seen, ...values }, values.date ?? seen?.date, seen?.vehicleId),
+        id,
+        url: `/trips/${id}`,
+      },
+      values,
+      seen,
+    ),
+  remove: (seen: Trip) =>
+    saveDelete(
+      { ...trip(seen, seen.date, seen.vehicleId), id: seen.id, url: `/trips/${seen.id}` },
+      seen,
+      editable(updateTripSchema),
+    ),
   /** Planned trips: upcoming (soonest first) or cancelled. */
   plans: (params: TripPlanListParams = {}) => requestPage<TripPlan>({ url: PLANS, params }),
   plan: (id: string) => request<TripPlan>({ url: `${PLANS}/${id}` }),
@@ -102,11 +141,19 @@ export const tripsService = {
   costs: (tripId: string) => requestAllPages<TripCost>({ url: `/trips/${tripId}/costs` }),
   cost: (id: string) => request<TripCost>({ url: `/trip-costs/${id}` }),
   createCost: (tripId: string, values: CreateTripCostValues) =>
-    request<TripCost>({ method: "POST", url: `/trips/${tripId}/costs`, data: values }),
-  updateCost: (tripId: string, id: string, values: UpdateTripCostValues) =>
-    request<TripCost>({ method: "PATCH", url: `/trips/${tripId}/costs/${id}`, data: values }),
-  removeCost: (tripId: string, id: string) =>
-    request<void>({ method: "DELETE", url: `/trips/${tripId}/costs/${id}` }),
+    saveCreate<TripCost>(tripCost(tripId, values.amount), values),
+  updateCost: (tripId: string, id: string, values: UpdateTripCostValues, seen?: TripCost) =>
+    saveEdit<TripCost>(
+      { ...tripCost(tripId, values.amount ?? seen?.amount, id), id },
+      values,
+      seen,
+    ),
+  removeCost: (tripId: string, seen: TripCost) =>
+    saveDelete(
+      { ...tripCost(tripId, seen.amount, seen.id), id: seen.id },
+      seen,
+      editable(updateTripCostSchema),
+    ),
   spending: (tripId: string) => request<TripSpending>({ url: `/trips/${tripId}/spending` }),
   fuelEntries: (tripId: string) =>
     requestAllPages<TripFuelEntry>({ url: `/trips/${tripId}/fuel-entries` }),

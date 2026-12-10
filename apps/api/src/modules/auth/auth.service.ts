@@ -212,7 +212,7 @@ export class AuthService {
     if (count === 0) throw new UnauthorizedException(SESSION_EXPIRED_MESSAGE);
 
     return {
-      session: await this.authSession(session.user, session.id),
+      session: await this.authSession(session.user, session.id, session.persistent),
       refreshToken,
       persistent: session.persistent,
     };
@@ -306,16 +306,25 @@ export class AuthService {
         },
       }),
     ]);
-    return { session: await this.authSession(user, session.id), refreshToken, persistent };
+    return {
+      session: await this.authSession(user, session.id, persistent),
+      refreshToken,
+      persistent,
+    };
   }
 
   /** The access token names its session, so deleting the session revokes the token at once. */
-  private async authSession(user: User, sessionId: string): Promise<AuthSession> {
+  private async authSession(
+    user: User,
+    sessionId: string,
+    persistent: boolean,
+  ): Promise<AuthSession> {
     const payload: AccessTokenPayload = { sub: user.id, sid: sessionId };
     return {
       user: await this.users.profile(user),
       accessToken: this.jwt.sign(payload),
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      persistent,
     };
   }
 }

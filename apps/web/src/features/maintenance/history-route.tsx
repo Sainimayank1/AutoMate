@@ -5,6 +5,7 @@ import { Link } from "react-router";
 
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +102,7 @@ export function Component() {
         )
       }
     >
+      {vehicle && <WaitingToSync entities={["service-record"]} recordId={vehicle.id} />}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

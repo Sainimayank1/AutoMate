@@ -20,6 +20,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -98,6 +99,7 @@ export class FuelController {
   }
 
   @Patch("fuel-entries/:id")
+  @Preconditioned()
   @ApiOperation({ summary: "Update a fill-up (send only the fields that change)" })
   @ApiEnvelopeResponse(FUEL_ENTRY_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
@@ -106,8 +108,9 @@ export class FuelController {
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateFuelEntryDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<FuelEntry> {
-    return this.fuel.update(user.id, vehicleId, id, body);
+    return this.fuel.update(user.id, vehicleId, id, body, expected);
   }
 
   /** POST: it may call the provider (rate-limited), and the fill-up's position stays server-side. */
@@ -158,6 +161,7 @@ export class FuelController {
   }
 
   @Delete("fuel-entries/:id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a fill-up" })
   @ApiErrorResponses(400, 401, 404)
@@ -165,7 +169,8 @@ export class FuelController {
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.fuel.remove(user.id, vehicleId, id);
+    return this.fuel.remove(user.id, vehicleId, id, expected);
   }
 }

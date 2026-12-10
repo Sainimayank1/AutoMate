@@ -24,6 +24,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -141,6 +142,7 @@ export class MaintenanceController {
   }
 
   @Patch("maintenance-schedules/:id")
+  @Preconditioned()
   @ApiOperation({ summary: "Change a schedule (null clears a field)" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
@@ -149,8 +151,9 @@ export class MaintenanceController {
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateScheduleDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<MaintenanceSchedule> {
-    return this.maintenance.update(user.id, vehicleId, id, body);
+    return this.maintenance.update(user.id, vehicleId, id, body, expected);
   }
 
   @Post("maintenance-schedules/:id/pause")
@@ -180,6 +183,7 @@ export class MaintenanceController {
   }
 
   @Delete("maintenance-schedules/:id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a schedule" })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -187,7 +191,8 @@ export class MaintenanceController {
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.maintenance.remove(user.id, vehicleId, id);
+    return this.maintenance.remove(user.id, vehicleId, id, expected);
   }
 }

@@ -1,9 +1,17 @@
 import type {
   CreateReminderValues,
   NotificationCategory,
+  NotificationItem,
+  Reminder,
   UpdateReminderValues,
 } from "@automate/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
@@ -11,6 +19,7 @@ import {
   notificationsService,
   type ReminderListParams,
 } from "@/features/notifications/services/notifications-service";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { formatDate } from "@/utils/format";
 
 export const notificationKeys = {
@@ -40,30 +49,34 @@ export function useNotifications(params: NotificationListParams) {
 }
 
 /** The bell: kept fresh while the app is open. */
-export function useNotificationSummary() {
-  return useQuery({
+export const notificationSummaryQuery = () =>
+  queryOptions({
     queryKey: notificationKeys.summary,
     queryFn: notificationsService.summary,
-    refetchInterval: 60_000,
     staleTime: 30_000,
   });
+
+export function useNotificationSummary() {
+  return useQuery({ ...notificationSummaryQuery(), refetchInterval: 60_000 });
 }
 
 export function useSetRead() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, read }: { id: string; read: boolean }) =>
-      notificationsService.setRead(id, read),
-    onSuccess: refresh,
+    mutationFn: async ({ item, read }: { item: NotificationItem; read: boolean }) =>
+      answer(await notificationsService.setRead(item, read)),
+    // Kept on the device: quietly, as reading is.
+    onSuccess: (saved) => (saved === null ? undefined : refresh()),
   });
 }
 
 export function useSnooze() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, until }: { id: string; until: string }) =>
-      notificationsService.snooze(id, until),
-    onSuccess: async () => {
+    mutationFn: async ({ item, until }: { item: NotificationItem; until: string }) =>
+      answer(await notificationsService.snooze(item, until)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await refresh();
       toast.success("Snoozed.");
     },
@@ -73,8 +86,11 @@ export function useSnooze() {
 export function useDismiss() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (id: string) => notificationsService.dismiss(id),
-    onSuccess: refresh,
+    mutationFn: async (item: NotificationItem) => answer(await notificationsService.dismiss(item)),
+    onSuccess: (result) =>
+      keptOnDevice(result, "Dismissed on this device. It will sync when you're back online.")
+        ? undefined
+        : refresh(),
   });
 }
 
@@ -98,19 +114,23 @@ export function useReminders(params: ReminderListParams) {
 export function useSaveReminder() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({
-      id,
+    mutationFn: async ({
+      editing,
       values,
     }: {
-      id?: string;
+      /** The reminder being changed, as the page loaded it. */
+      editing?: Reminder;
       values: CreateReminderValues | UpdateReminderValues;
     }) =>
-      id
-        ? notificationsService.updateReminder(id, values)
-        : notificationsService.createReminder(values as CreateReminderValues),
-    onSuccess: async (_saved, { id }) => {
+      answer(
+        editing
+          ? await notificationsService.updateReminder(editing, values)
+          : await notificationsService.createReminder(values as CreateReminderValues),
+      ),
+    onSuccess: async (saved, { editing }) => {
+      if (keptOnDevice(saved)) return;
       await refresh();
-      toast.success(id ? "Reminder saved." : "Reminder added.");
+      toast.success(editing ? "Reminder saved." : "Reminder added.");
     },
     onError: () => {},
   });
@@ -119,9 +139,10 @@ export function useSaveReminder() {
 export function useReminderDone() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
-      notificationsService.setReminderDone(id, done),
+    mutationFn: async ({ reminder, done }: { reminder: Reminder; done: boolean }) =>
+      answer(await notificationsService.setReminderDone(reminder, done)),
     onSuccess: async (saved, { done }) => {
+      if (keptOnDevice(saved)) return;
       await refresh();
       toast.success(
         done && saved.repeat !== "NONE"
@@ -137,8 +158,10 @@ export function useReminderDone() {
 export function useDeleteReminder() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (id: string) => notificationsService.removeReminder(id),
-    onSuccess: async () => {
+    mutationFn: async (reminder: Reminder) =>
+      answer(await notificationsService.removeReminder(reminder)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       await refresh();
       toast.success("Reminder deleted.");
     },

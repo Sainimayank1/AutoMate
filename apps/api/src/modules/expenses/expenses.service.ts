@@ -35,6 +35,9 @@ import { ZodValidationException } from "nestjs-zod";
 
 import type { TextFormat } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { type Expense as ExpenseRow, Prisma } from "@/generated/prisma/client";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
@@ -277,10 +280,15 @@ export class ExpensesService {
   }
 
   async create(userId: string, input: CreateExpenseValues): Promise<ExpenseDetail> {
-    // A retried save (same client id) gets the expense it already created, not a second one.
-    if (input.id && (await this.prisma.expense.count({ where: { id: input.id, userId } }))) {
-      return this.get(userId, input.id);
-    }
+    // A retried save (same client id, same vehicle) gets the expense it already created.
+    const vehicleId = input.allocation.mode === "single" ? input.allocation.vehicleId : undefined;
+    const replayed = await alreadyCreated(this.prisma, userId, input.id, (clientId) =>
+      this.prisma.expense.findFirst({
+        where: { id: clientId, userId, vehicleId },
+        select: { id: true },
+      }),
+    );
+    if (replayed) return this.get(userId, replayed);
     const id = await this.prisma.$transaction((tx) =>
       this.write(tx, userId, input, [], { newId: input.id, categoryChanged: true }),
     );
@@ -319,9 +327,15 @@ export class ExpensesService {
   }
 
   /** The edit is merged onto the stored record (and its shared group) and re-checked whole. */
-  async update(userId: string, id: string, input: UpdateExpenseValues): Promise<ExpenseDetail> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateExpenseValues,
+    expected?: Date,
+  ): Promise<ExpenseDetail> {
     const resultId = await this.prisma.$transaction(async (tx) => {
       const { current, group } = await this.lockedGroup(tx, userId, id);
+      assertUnchanged(current, expected);
       assertEditable(current);
       if (current.kind === ExpenseKind.REFUND) {
         throw new ConflictException("A refund can't be edited. Delete it and record it again.");
@@ -353,9 +367,10 @@ export class ExpensesService {
   }
 
   /** A shared expense is deleted with its whole group; refunds go with what they refund. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const { current, group } = await this.lockedGroup(tx, userId, id);
+      assertUnchanged(current, expected);
       assertEditable(current);
       await tx.expense.deleteMany({ where: { id: { in: group.map((row) => row.id) }, userId } });
     });
@@ -885,9 +900,7 @@ function listWhere(userId: string, query: ExpenseListQuery): Prisma.ExpenseWhere
     and.push({ OR: [{ categoryId: query.categoryId }, { subcategoryId: query.categoryId }] });
   }
   if (query.search) {
-    // `%` and `_` are searched for literally, not as LIKE wildcards.
-    const text = query.search.replace(/[\\%_]/g, "\\$&");
-    const contains = { contains: text, mode: "insensitive" as const };
+    const contains = { contains: literal(query.search), mode: "insensitive" as const };
     and.push({
       OR: [
         { title: contains },

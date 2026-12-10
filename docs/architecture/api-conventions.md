@@ -33,6 +33,8 @@ Every JSON 2xx response is wrapped by `ResponseEnvelopeInterceptor`. Controllers
 - Query: `?page=1&pageSize=20`. `page` starts at 1; `pageSize` defaults to 20 and is capped at 100 (`PAGE_SIZE_MAX`). Out-of-range values are a 400 `VALIDATION_ERROR`. A page past the end is an empty `data` with the real `meta`, not an error.
 - Response: `data` is the page (an array) and `meta` is `{ page, pageSize, total, totalPages }` (`PageMeta`).
 - Filters, search and sort order are query params the API applies **before** paging (e.g. `GET /vehicles/:id/fuel-entries?tank=partial&search=shell`). The client never filters a page.
+- Text search uses Prisma `contains` with `mode: "insensitive"` on `literal(search)` (`common/search.ts`), so `%` and `_` are matched as typed, not as wildcards.
+- The filters and order of fuel entries, expenses, service records, trips and documents also live in `@automate/shared` (`common/list-filters.ts`), which the web uses offline ([offline.md](offline.md) §5). Change both together; `test/list-filters.e2e-spec.ts` fails when they differ.
 - Order must be stable (add `id` as the last sort key) so items don't move between pages.
 - API: extend `paginationQuerySchema` (`@automate/shared`) for the route's query DTO; return `Paginated` from `@/common/pagination/paginated`, either `Paginated.of(all, query)` for a list computed in memory or `pageArgs(query)` plus a `count` in one `$transaction`. `ResponseEnvelopeInterceptor` turns it into `data` + `meta`. Document it with `@ApiEnvelopeResponse(ItemSchema, { paginated: true })`.
 - Web: `requestPage<T>()` returns `{ items, meta }`; `requestAllPages<T>()` walks every page for small sets the UI needs whole (the vehicle switcher). Show `<Pager>`; give `DataTable` one page with `paginate={false}`.
@@ -81,6 +83,14 @@ Auth adds specific codes, set by passing `code` in the exception body ([authenti
 | 400  | `LINK_INVALID`           | A reset link that was used or never issued                              |
 | 400  | `LINK_EXPIRED`           | A reset link past its 30 minutes                                        |
 
+Offline-capable writes add three ([§8](#8-offline-capable-writes)):
+
+| HTTP | `error.code`      | When                                                                                    |
+| ---- | ----------------- | --------------------------------------------------------------------------------------- |
+| 412  | `RECORD_CHANGED`  | `If-Match` names a version the record has moved on from. Nothing was changed            |
+| 410  | `RECORD_DELETED`  | A create sent again with the client id of a record deleted since. It isn't brought back |
+| 426  | `CLIENT_OUTDATED` | The web build in `X-AutoMate-Client` is older than `MIN_WEB_CLIENT`; reload to update   |
+
 Rules:
 
 - Clients branch on `error.code`, never on `message`.
@@ -125,3 +135,16 @@ Details: [backend.md §6](backend.md#6-authentication).
 - Per controller: `@ApiTags("<module>")`, plus `@ApiBearerAuth()` unless it's public.
 - Per route: `@ApiOperation({ summary })`, `@ApiEnvelopeResponse(Dto | schema, { status, description })` for the success shape, and `@ApiErrorResponses(401, 404, ...)` for route-specific errors. 429 and 500 are documented globally.
 - `createZodDto` classes produce their OpenAPI schema automatically (via `cleanupOpenApiDoc`), so don't hand-write `@ApiProperty` for Zod DTOs.
+
+## 8. Offline-capable writes
+
+What lets the web replay writes it queued offline (plan: `docs/offline-readiness-assessment.md` §5; web side: [offline.md](offline.md) §6). Helpers in `apps/api/src/common/sync/`.
+
+- **Creates take a client id.** Vehicles, fill-ups, expenses, service records, schedules, parts, inspections, workshops, trips, trip plans, trip costs, scans, reminders and documents accept an optional `id` (UUID). The same request sent again (same id, same user, same vehicle or trip) answers 201 with the record it already made; nothing is created twice. The same id anywhere else (another vehicle, another account) is 409 `CONFLICT` with no record in the answer. A record deleted since answers 410 `RECORD_DELETED`, for 90 days. Use `alreadyCreated(tx, userId, input.id, (id) => tx.<model>.findFirst({ where: { id, userId, <parent> } }))` first thing inside the create's transaction.
+- **`If-Match` on edits and deletes** of vehicles, fill-ups, expenses, service records, schedules, inspections, trips, trip costs, reminders and documents: the record's `updatedAt` as the client last saw it, in quotes (`If-Match: "2026-12-10T09:30:00.123Z"`). A record changed since answers 412 `RECORD_CHANGED` and nothing is written; fetch it and decide. Without the header nothing is checked, as before. A header in any other form is 400. In code: `@IfMatch() expected: Date | undefined` and `@Preconditioned()` (Swagger) on the route, `assertUnchanged(row, expected)` after the locked read inside the transaction.
+- **A delete sent again is 404.** The client counts that as done.
+- **Actions sent twice change nothing more.** Pausing or resuming a schedule, snoozing a notification and reopening a reminder are idempotent. A reminder's done names its date (`POST /reminders/:id/done` with `{ "dueDate": "2026-12-15" }`): a repeating one that has already moved past that date is returned as it is, so a replay never skips a date. Without a body it's marked done for whatever date it's on, as before.
+- **`X-AutoMate-Client`**: the web's build time, on every request. With `MIN_WEB_CLIENT` set, an older build gets 426 `CLIENT_OUTDATED` before the rate limit and the sign-in check. Requests without the header are never refused.
+- **`X-AutoMate-Op`**: the id of a queued write, the same on every retry. Logged as `op` next to the request id when it is a UUID.
+- **A new table the web can create offline** needs the delete trigger too (`record_sync_tombstone`, migration `20261210120000_add_sync_tombstones`).
+- CORS reflects the request's headers, so these need no CORS change.

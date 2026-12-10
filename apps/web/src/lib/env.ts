@@ -8,6 +8,11 @@ const envSchema = z.object({
   ]),
   /** Map tiles ({z}/{x}/{y}); OpenStreetMap's own when unset (light use, attribution shown). */
   VITE_MAP_TILE_URL: z.optional(z.string()),
+  /**
+   * "true" keeps the app and signed-in data on the device for offline use (docs/architecture/offline.md).
+   * Blank is off: the self-hosted image's build passes it empty when it isn't set.
+   */
+  VITE_OFFLINE: z.optional(z.enum(["true", "false", ""])),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -25,3 +30,6 @@ export function parseEnv(source: Record<string, unknown>): Env {
 
 /** Validated at import time, so a missing variable fails on startup, not on first API call. */
 export const env = parseEnv(import.meta.env);
+
+/** Read on each call, so tests can turn it on. */
+export const offlineEnabled = () => env.VITE_OFFLINE === "true";
