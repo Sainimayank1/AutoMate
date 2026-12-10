@@ -274,7 +274,7 @@ export function Component() {
         cancelLabel="Keep it"
         destructive
         onConfirm={async () => {
-          await remove.mutateAsync(data.id);
+          await remove.mutateAsync(data);
           navigate("/documents", { replace: true });
         }}
       />

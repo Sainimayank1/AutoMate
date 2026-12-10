@@ -147,6 +147,8 @@ function DocumentFormPage({
   const pickRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const create = useCreateDocument();
+  // Made here so a save retried (or queued offline) can't add the document twice.
+  const [id] = useState(() => crypto.randomUUID());
   const update = useUpdateDocument(document?.id ?? "");
   const uploader = useUploadFile();
   const [uploads, setUploads] = useState<Upload[]>(
@@ -210,8 +212,11 @@ function DocumentFormPage({
     try {
       const saved = document
         ? await update.mutateAsync({ ...values, fileIds })
-        : await create.mutateAsync({ ...values, fileIds });
-      navigate(`/documents/${saved.id}`, { replace: true, state: { savedChanges: true } });
+        : await create.mutateAsync({ ...values, fileIds, id });
+      navigate(saved ? `/documents/${saved.id}` : "/documents", {
+        replace: true,
+        state: { savedChanges: true },
+      });
     } catch (error) {
       applyServerErrors(form.setError, error);
     }

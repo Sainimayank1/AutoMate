@@ -34,12 +34,21 @@ import type {
   VehicleComponent,
   VehicleComponentDetail,
 } from "@automate/shared";
+import { updateServiceRecordSchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
+import { editable, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
 
 const schedules = (vehicleId: string) => `/vehicles/${vehicleId}/maintenance-schedules`;
 
 const records = (vehicleId: string) => `/vehicles/${vehicleId}/service-records`;
+/** How a queued service record is listed in "Waiting to sync". */
+const serviceRecord = (vehicleId: string, title: string | undefined) => ({
+  entity: "service-record",
+  url: records(vehicleId),
+  label: title ?? "Service record",
+  refs: [vehicleId],
+});
 const components = (vehicleId: string) => `/vehicles/${vehicleId}/components`;
 const inspections = (vehicleId: string) => `/vehicles/${vehicleId}/inspections`;
 const PROVIDERS = "/maintenance-providers";
@@ -96,12 +105,27 @@ export const maintenanceService = {
     request<ServiceRecordSummary>({ url: `${records(vehicleId)}/summary`, params }),
   record: (vehicleId: string, id: string) =>
     request<ServiceRecord>({ url: `${records(vehicleId)}/${id}` }),
+  /** These three wait on the device when the API doesn't answer (offline.md §7). */
   createRecord: (vehicleId: string, values: CreateServiceRecordValues) =>
-    request<ServiceRecord>({ method: "POST", url: records(vehicleId), data: values }),
-  updateRecord: (vehicleId: string, id: string, values: UpdateServiceRecordValues) =>
-    request<ServiceRecord>({ method: "PATCH", url: `${records(vehicleId)}/${id}`, data: values }),
-  removeRecord: (vehicleId: string, id: string) =>
-    request<void>({ method: "DELETE", url: `${records(vehicleId)}/${id}` }),
+    saveCreate<ServiceRecord>(serviceRecord(vehicleId, values.title), values),
+  /** `seen`: the record as the page loaded it. */
+  updateRecord: (
+    vehicleId: string,
+    id: string,
+    values: UpdateServiceRecordValues,
+    seen?: ServiceRecord,
+  ) => {
+    const target = serviceRecord(vehicleId, values.title ?? seen?.title);
+    return saveEdit<ServiceRecord>({ ...target, id, url: `${target.url}/${id}` }, values, seen);
+  },
+  removeRecord: (record: ServiceRecord) => {
+    const target = serviceRecord(record.vehicleId, record.title);
+    return saveDelete(
+      { ...target, id: record.id, url: `${target.url}/${record.id}` },
+      record,
+      editable(updateServiceRecordSchema),
+    );
+  },
   components: (vehicleId: string, params: ComponentListParams = {}) =>
     requestPage<VehicleComponent>({ url: components(vehicleId), params }),
   component: (vehicleId: string, id: string) =>

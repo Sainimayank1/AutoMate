@@ -12,9 +12,21 @@ import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { env } from "@/lib/env";
+import { outboxFor } from "@/lib/offline/outbox";
+import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
-import { fail, mockApi, type MockReply, ok, okPage, testUser, testVehicle } from "@/test/mock-api";
+import {
+  fail,
+  mockApi,
+  type MockReply,
+  ok,
+  okPage,
+  testSession,
+  testUser,
+  testVehicle,
+} from "@/test/mock-api";
 import { renderApp } from "@/test/render-app";
 
 // Leaflet doesn't render in jsdom; the map's inputs are what matter here.
@@ -358,6 +370,61 @@ describe("add fuel", () => {
     expect(body).not.toHaveProperty("vehicleId");
     expect(Date.parse(String(body.filledAt))).not.toBeNaN();
     expect(useActiveVehicleStore.getState().activeVehicleId).toBe(victoris.id);
+  });
+
+  it("with no answer from the API, keeps the fill-up on this device and lists it as waiting", async () => {
+    // A "Keep me signed in" account (its own queue) with offline support on.
+    env.VITE_OFFLINE = "true";
+    const userId = crypto.randomUUID();
+    useSessionStore.getState().setSession({ ...testSession(), user: { ...testUser, id: userId } });
+    useConnectivityStore.setState({ status: "online" });
+    // The connectivity probe uses fetch: it must never reach a real server from a test.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    try {
+      const calls = api({
+        "GET /vehicles": () => okPage([victoris]),
+        [`GET ${ENTRIES}`]: () => okPage(history),
+        [`GET ${SUMMARY}`]: () => ok(summary()),
+        [`POST ${ENTRIES}`]: () => "offline",
+      });
+      const router = renderApp("/fuel/new");
+      const user = userEvent.setup();
+
+      await user.type(await screen.findByLabelText("Odometer reading"), "8960");
+      await user.type(screen.getByLabelText("Quantity (L)"), "32.4");
+      await user.click(screen.getByRole("button", { name: "Save fuel log" }));
+
+      expect(
+        await screen.findByText("Saved on this device. It will sync when you're back online."),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(router.state.location.pathname).toBe("/fuel"));
+
+      // Sent once with the id made by the form, then kept with that id to send again.
+      const sent = calls.filter((call) => call.method === "post" && call.url === ENTRIES);
+      expect(sent).toHaveLength(1);
+      const [op] = await (await outboxFor(userId)).all();
+      expect(op).toMatchObject({
+        entity: "fuel-entry",
+        entityId: bodyOf(sent[0]).id,
+        kind: "create",
+        url: ENTRIES,
+        refs: [victoris.id],
+        status: "pending",
+      });
+      expect(op!.label).toMatch(/^Fill-up · \d{2}\/\d{2}\/\d{4}$/);
+
+      // Its own layer above the server's figures, not merged into them.
+      const waiting = await screen.findByRole("region", { name: "Waiting to sync" });
+      expect(within(waiting).getByText(op!.label)).toBeInTheDocument();
+      expect(within(waiting).getByText("New")).toBeInTheDocument();
+      expect(within(waiting).getByText("Waiting")).toBeInTheDocument();
+    } finally {
+      env.VITE_OFFLINE = undefined;
+      vi.unstubAllGlobals();
+    }
   });
 
   it("warns (without blocking) when a new reading is below the vehicle's odometer", async () => {

@@ -23,3 +23,7 @@ export const useSyncStore = create<SyncState>()(() => ({
   paused: null,
   lastSyncedAt: null,
 }));
+
+/** Changes on this device the server hasn't taken: waiting, or needing the person. */
+export const unsynced = ({ waiting, blocked, failed, conflict }: SyncState) =>
+  waiting + blocked + failed + conflict;

@@ -26,6 +26,7 @@ import {
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
@@ -222,12 +223,18 @@ const handledByForm = () => {};
 export function useCreateFuelEntry() {
   const sync = useSyncFuel();
   return useMutation({
-    mutationFn: ({ vehicleId, values }: { vehicleId: string; values: CreateFuelEntryValues }) =>
-      fuelService.create(vehicleId, values),
-    onSuccess: async (entry) => {
+    mutationFn: async ({
+      vehicleId,
+      values,
+    }: {
+      vehicleId: string;
+      values: CreateFuelEntryValues;
+    }) => answer(await fuelService.create(vehicleId, values)),
+    onSuccess: async (entry, { vehicleId }) => {
       // The fuel page shows the active vehicle: make it the one just logged.
-      useActiveVehicleStore.getState().setActiveVehicleId(entry.vehicleId);
-      await sync(entry.vehicleId);
+      useActiveVehicleStore.getState().setActiveVehicleId(vehicleId);
+      if (keptOnDevice(entry)) return;
+      await sync(vehicleId);
       toast.success("Fill-up saved.");
     },
     onError: handledByForm,
@@ -236,9 +243,19 @@ export function useCreateFuelEntry() {
 
 export function useUpdateFuelEntry(vehicleId: string, id: string) {
   const sync = useSyncFuel();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateFuelEntryValues) => fuelService.update(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateFuelEntryValues) =>
+      answer(
+        await fuelService.update(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<FuelEntry>(fuelKeys.detail(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (entry) => {
+      if (keptOnDevice(entry)) return;
       await sync(vehicleId);
       toast.success("Fill-up updated.");
     },
@@ -278,8 +295,9 @@ export function useDeleteFuelEntry() {
   const queryClient = useQueryClient();
   const sync = useSyncFuel();
   return useMutation({
-    mutationFn: (entry: FuelEntry) => fuelService.remove(entry.vehicleId, entry.id),
-    onSuccess: async (_, entry) => {
+    mutationFn: async (entry: FuelEntry) => answer(await fuelService.remove(entry)),
+    onSuccess: async (result, entry) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: fuelKeys.detail(entry.vehicleId, entry.id) });
       await sync(entry.vehicleId);
       toast.success("Fill-up deleted.");

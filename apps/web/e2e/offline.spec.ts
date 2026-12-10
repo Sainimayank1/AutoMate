@@ -96,3 +96,38 @@ test("lists filter offline, with filters never used online", async ({ page, cont
   await page.goto("/expenses/transactions?vehicle=all&source=MANUAL");
   await expect(page.getByText("No expenses match these filters")).toBeVisible();
 });
+
+test("a fill-up saved offline waits on this device, then syncs once the connection is back", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account); // last reading 8,300 km
+  await page.goto("/fuel");
+  await expect(page.getByText(/Full-tank mileage tracking/)).toBeVisible();
+  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(PREPARED);
+
+  await context.setOffline(true);
+  await page.goto("/fuel/new");
+  await page.getByLabel("Odometer reading").fill("8760");
+  await page.getByLabel("Quantity (L)").fill("32.4");
+  await page.getByRole("button", { name: "Save fuel log" }).click();
+
+  // Kept on the device, said so, and shown apart from the server's figures.
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/fuel$/);
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText(/^Fill-up · \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+
+  // A reload doesn't lose it.
+  await page.reload();
+  await expect(waiting.getByText(/^Fill-up · /)).toBeVisible();
+
+  // Back online it's sent, leaves the waiting list and shows in the history from the server.
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  await expect(visible(page, "8,760 km")).toBeVisible({ timeout: 30_000 });
+});

@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api-error";
 import { env } from "@/lib/env";
 import { type Change, outboxFor } from "@/lib/offline/outbox";
 import { forgetQueries } from "@/lib/offline/query-cache";
+import { requestOrQueue } from "@/lib/offline/save";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -15,7 +16,6 @@ import {
   backoff,
   MAX_SERVER_ERRORS,
   outcomeOf,
-  requestOrQueue,
   STALE_CREATE_MESSAGE,
   STALE_CREATE_MS,
   startSync,

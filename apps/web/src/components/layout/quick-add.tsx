@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { Link } from "react-router";
 
-import { shortcuts } from "@/components/layout/quick-add-shortcuts";
+import { NEEDS_CONNECTION, useShortcuts } from "@/components/layout/quick-add-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,6 +34,7 @@ export function QuickAddSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const { activeVehicle } = useActiveVehicle();
+  const items = useShortcuts(activeVehicle?.id);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -49,18 +50,31 @@ export function QuickAddSheet({
           </SheetDescription>
         </SheetHeader>
         <ul className="grid grid-cols-2 gap-3 px-4">
-          {shortcuts(activeVehicle?.id).map(({ label, icon: Icon, href }) => (
+          {items.map(({ label, icon: Icon, href, needsConnection }) => (
             <li key={label}>
-              <Link
-                to={href}
-                onClick={() => onOpenChange(false)}
-                className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border bg-card p-3 text-sm font-medium outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="flex size-10 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <Icon className="size-5" aria-hidden />
-                </span>
-                {label}
-              </Link>
+              {needsConnection ? (
+                <div
+                  aria-disabled="true"
+                  className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border bg-card p-3 text-sm font-medium text-muted-foreground"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-md bg-muted">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  {label}
+                  <span className="text-xs font-normal">{NEEDS_CONNECTION}</span>
+                </div>
+              ) : (
+                <Link
+                  to={href}
+                  onClick={() => onOpenChange(false)}
+                  className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border bg-card p-3 text-sm font-medium outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  {label}
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -77,6 +91,7 @@ export function QuickAddSheet({
 /** Desktop: the same list as the header's "+" menu. */
 export function QuickAddMenu() {
   const { activeVehicle } = useActiveVehicle();
+  const items = useShortcuts(activeVehicle?.id);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -93,14 +108,22 @@ export function QuickAddMenu() {
         <DropdownMenuLabel className="truncate text-xs text-muted-foreground">
           {activeVehicle ? `Add for ${vehicleName(activeVehicle)}` : "Add"}
         </DropdownMenuLabel>
-        {shortcuts(activeVehicle?.id).map(({ label, icon: Icon, href }) => (
-          <DropdownMenuItem key={label} asChild>
-            <Link to={href}>
+        {items.map(({ label, icon: Icon, href, needsConnection }) =>
+          needsConnection ? (
+            <DropdownMenuItem key={label} disabled>
               <Icon />
               {label}
-            </Link>
-          </DropdownMenuItem>
-        ))}
+              <span className="ml-auto text-xs text-muted-foreground">{NEEDS_CONNECTION}</span>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem key={label} asChild>
+              <Link to={href}>
+                <Icon />
+                {label}
+              </Link>
+            </DropdownMenuItem>
+          ),
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

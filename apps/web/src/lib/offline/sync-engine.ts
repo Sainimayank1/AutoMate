@@ -4,14 +4,9 @@ import { isAxiosError } from "axios";
 import { apiClient, request } from "@/lib/api-client";
 import { type ApiError, isNoAnswer, normalizeApiError } from "@/lib/api-error";
 import { offlineEnabled } from "@/lib/env";
-import {
-  type Change,
-  type Operation,
-  type Outbox,
-  outboxFor,
-  watchOutbox,
-} from "@/lib/offline/outbox";
+import { type Operation, type Outbox, outboxFor, watchOutbox } from "@/lib/offline/outbox";
 import { resolveChange } from "@/lib/offline/resolve-change";
+import { queueingAs, refreshCounts } from "@/lib/offline/save";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -102,53 +97,6 @@ function sendingAs(): string | null {
   return offlineEnabled() && status === "authenticated" && session?.persistent
     ? session.user.id
     : null;
-}
-
-/** The account whose changes may be queued: as above, or carrying on offline. */
-function queueingAs(): string | null {
-  const { status, session } = useSessionStore.getState();
-  if (!offlineEnabled() || !session?.persistent) return null;
-  return status === "authenticated" || status === "offline" ? session.user.id : null;
-}
-
-export type Saved<T> = { queued: false; data: T } | { queued: true; op: Operation | null };
-
-/**
- * Online first (D2): sends the change now, and queues it only when the API doesn't answer, the
- * device is known to be offline, or an earlier change it follows is still queued. Errors the
- * server gives (field errors, duplicates) come straight back, as without offline support. A
- * change that can't be stored on the device (quota, blocked storage) rejects: never "saved".
- */
-export async function requestOrQueue<T>(change: Change): Promise<Saved<T>> {
-  const opId = crypto.randomUUID();
-  const send = () =>
-    request<T>({
-      method: change.method,
-      url: change.url,
-      data: change.body,
-      headers: { [OPERATION_HEADER]: opId },
-    });
-  const userId = queueingAs();
-  const outbox = userId ? await outboxFor(userId).catch(() => null) : null;
-  // Offline support off, not kept on this device, or no storage: online only, as before.
-  if (!outbox) return { queued: false, data: await send() };
-
-  const online =
-    useConnectivityStore.getState().status === "online" &&
-    useSessionStore.getState().status === "authenticated";
-  const refs = new Set([change.entityId, ...(change.refs ?? [])]);
-  const behind = (await outbox.all()).some((op) => refs.has(op.entityId));
-  if (online && !behind) {
-    try {
-      return { queued: false, data: await send() };
-    } catch (error) {
-      if (!isNoAnswer(error)) throw error;
-    }
-  }
-  const op = await outbox.add(change, opId);
-  // Not sent now: the connection coming back, or the minute's check, sends it.
-  await refreshCounts(outbox);
-  return { queued: true, op };
 }
 
 let running: Promise<void> | null = null;
@@ -348,17 +296,6 @@ async function check(outbox: Outbox, op: Operation, precondition: ApiError): Pro
   };
   await outbox.update(op.opId, changes);
   return { synced: false, op: { ...op, ...changes } };
-}
-
-/** Puts the account's queue counts in the sync store. */
-export async function refreshCounts(outbox?: Outbox | null) {
-  const userId = queueingAs();
-  const box = outbox ?? (userId ? await outboxFor(userId).catch(() => null) : null);
-  if (!box) {
-    useSyncStore.setState({ waiting: 0, blocked: 0, failed: 0, conflict: 0 });
-    return;
-  }
-  useSyncStore.setState(await box.counts().catch(() => ({})));
 }
 
 let soon: ReturnType<typeof setTimeout> | null = null;

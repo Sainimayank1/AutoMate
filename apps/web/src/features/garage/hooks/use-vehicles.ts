@@ -1,4 +1,4 @@
-import type { UpdateVehicleValues, Vehicle } from "@automate/shared";
+import type { CreateVehicleValues, UpdateVehicleValues, Vehicle } from "@automate/shared";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -7,6 +7,7 @@ import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { vehicleName } from "@/features/garage/constants";
 import { vehicleService } from "@/features/garage/services/vehicle-service";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { answer, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
@@ -61,8 +62,9 @@ const handledByForm = () => {};
 export function useCreateVehicle() {
   const sync = useSyncVehicle();
   return useMutation({
-    mutationFn: vehicleService.create,
+    mutationFn: async (values: CreateVehicleValues) => answer(await vehicleService.create(values)),
     onSuccess: async (vehicle) => {
+      if (keptOnDevice(vehicle)) return;
       // Skill rule: a newly added vehicle becomes the active one.
       useActiveVehicleStore.getState().setActiveVehicleId(vehicle.id);
       await sync(vehicle);
@@ -74,9 +76,18 @@ export function useCreateVehicle() {
 
 export function useUpdateVehicle(id: string) {
   const sync = useSyncVehicle();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateVehicleValues) => vehicleService.update(id, values),
+    mutationFn: async (values: UpdateVehicleValues) =>
+      answer(
+        await vehicleService.update(
+          id,
+          values,
+          queryClient.getQueryData<Vehicle>(vehicleKeys.detail(id)),
+        ),
+      ),
     onSuccess: async (vehicle) => {
+      if (keptOnDevice(vehicle)) return;
       await sync(vehicle);
       toast.success("Vehicle updated.");
     },
@@ -87,8 +98,9 @@ export function useUpdateVehicle(id: string) {
 export function useArchiveVehicle() {
   const sync = useSyncVehicle();
   return useMutation({
-    mutationFn: vehicleService.archive,
+    mutationFn: async (vehicle: Vehicle) => answer(await vehicleService.archive(vehicle)),
     onSuccess: async (vehicle) => {
+      if (keptOnDevice(vehicle)) return;
       await sync(vehicle);
       toast.success(`${vehicleName(vehicle)} archived. Its records are kept.`);
     },

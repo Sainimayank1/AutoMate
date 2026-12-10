@@ -573,6 +573,17 @@ The queue and the sync engine are built, with no form using them yet and no scre
 - **Creates older than 90 days are held** until the person confirms them, in the engine rather than in a later screen, so phase 5 can't send one by accident.
 - **Files** (pending uploads) are phase 6, with the store they need.
 
+### 10.7 Phase 5 status
+
+The D3 forms save on the device when the API doesn't answer ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **The services route through the queue, not the forms.** `fuelService.create` and the rest build the change (`lib/offline/save.ts`), so every caller of an in-scope call gets the same behaviour; the hooks only tell "saved" from "saved on this device".
+- **The document form makes its id too** (documents took an id in phase 3), besides the fill-up form and the vehicle wizard.
+- **Out of D3, kept online:** restoring and deleting a vehicle, a scan's notes (no `If-Match` on the API), and backup restore.
+- **The sign-out dialog is built here**, not in phase 7, as phase 4's limits asked. The notice another account sees stays in phase 7.
+- **No row badges:** the "Waiting to sync" card lists edits and deletes as well as creates; badges on the rows themselves wait for the Stitch designs (phase 7).
+- **To design in Stitch:** "Waiting to Sync — Desktop/Mobile", "Sign Out With Unsynced Changes — Desktop/Mobile" and the quick-add "Needs a connection" state are interim designs from `design-system.md`.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

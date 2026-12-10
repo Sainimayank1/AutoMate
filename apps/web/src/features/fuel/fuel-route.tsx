@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { PageContainer } from "@/components/common/page-container";
 import { SectionHeader } from "@/components/common/section-header";
 import { StatCard } from "@/components/common/stat-card";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -79,6 +80,7 @@ export function Component() {
   return (
     <PageContainer>
       {header(vehicle ? `Full-tank mileage tracking · ${vehicleName(vehicle)}` : "Loading…")}
+      {vehicle && <WaitingToSync entities={["fuel-entry"]} vehicleId={vehicle.id} />}
 
       {summary.isError && !summary.data ? (
         <ErrorState

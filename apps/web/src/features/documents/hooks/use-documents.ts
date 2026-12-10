@@ -10,6 +10,13 @@ import { toast } from "sonner";
 
 import { documentsService } from "@/features/documents/services/documents-service";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import {
+  answer,
+  DELETED_ON_DEVICE,
+  keptOnDevice,
+  type Saved,
+  SAVED_ON_DEVICE,
+} from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 import { accountToday } from "@/utils/account-time";
 
@@ -59,14 +66,16 @@ export function useDocument(id: string | undefined) {
 
 /** Documents feed the dashboard (expiries, status), so a write refreshes it too. */
 function useDocumentWrite<TArgs, TResult>(
-  run: (args: TArgs) => Promise<TResult>,
+  run: (args: TArgs) => Promise<Saved<TResult>>,
   done: string,
   form = false,
+  queued = SAVED_ON_DEVICE,
 ) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: run,
-    onSuccess: async () => {
+    mutationFn: async (args: TArgs) => answer(await run(args)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, queued)) return;
       await Promise.all([
         client.invalidateQueries({ queryKey: documentKeys.all }),
         client.invalidateQueries({ queryKey: ["dashboard"] }),
@@ -85,15 +94,27 @@ export const useCreateDocument = () =>
     true,
   );
 
-export const useUpdateDocument = (id: string) =>
-  useDocumentWrite(
-    (values: UpdateDocumentValues) => documentsService.update(id, values),
+export const useUpdateDocument = (id: string) => {
+  const client = useQueryClient();
+  return useDocumentWrite(
+    (values: UpdateDocumentValues) =>
+      documentsService.update(
+        id,
+        values,
+        client.getQueryData<VehicleDocument>(documentKeys.detail(id)),
+      ),
     "Document updated.",
     true,
   );
+};
 
 export const useDeleteDocument = () =>
-  useDocumentWrite((id: string) => documentsService.remove(id), "Document deleted.");
+  useDocumentWrite(
+    (document: VehicleDocument) => documentsService.remove(document),
+    "Document deleted.",
+    false,
+    DELETED_ON_DEVICE,
+  );
 
 /** One file to storage and back confirmed; the form shows the error by the file. */
 export const useUploadFile = () =>

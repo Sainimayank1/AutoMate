@@ -15,10 +15,20 @@ import type {
   StationsSummary,
   UpdateFuelEntryValues,
 } from "@automate/shared";
+import { updateFuelEntrySchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
+import { editable, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
+import { formatDate } from "@/utils/format";
 
 const entries = (vehicleId: string) => `/vehicles/${vehicleId}/fuel-entries`;
+/** How a queued fill-up is listed in "Waiting to sync". */
+const fillUp = (vehicleId: string, filledAt: string | undefined) => ({
+  entity: "fuel-entry",
+  url: entries(vehicleId),
+  label: filledAt ? `Fill-up · ${formatDate(filledAt)}` : "Fill-up",
+  refs: [vehicleId],
+});
 
 /** Map filters; none means every vehicle, all dates and fuels. */
 export type FuelLocationParams = Omit<Partial<FuelLocationQuery>, "page" | "pageSize">;
@@ -35,12 +45,22 @@ export const fuelService = {
     request<FuelSummary>({ url: `/vehicles/${vehicleId}/fuel-summary` }),
   get: (vehicleId: string, id: string) =>
     request<FuelEntry>({ url: `${entries(vehicleId)}/${id}` }),
+  /** These three wait on the device when the API doesn't answer (offline.md §7). */
   create: (vehicleId: string, values: CreateFuelEntryValues) =>
-    request<FuelEntry>({ method: "POST", url: entries(vehicleId), data: values }),
-  update: (vehicleId: string, id: string, values: UpdateFuelEntryValues) =>
-    request<FuelEntry>({ method: "PATCH", url: `${entries(vehicleId)}/${id}`, data: values }),
-  remove: (vehicleId: string, id: string) =>
-    request<void>({ method: "DELETE", url: `${entries(vehicleId)}/${id}` }),
+    saveCreate<FuelEntry>(fillUp(vehicleId, values.filledAt), values),
+  /** `seen`: the fill-up as the page loaded it. */
+  update: (vehicleId: string, id: string, values: UpdateFuelEntryValues, seen?: FuelEntry) => {
+    const target = fillUp(vehicleId, values.filledAt ?? seen?.filledAt);
+    return saveEdit<FuelEntry>({ ...target, id, url: `${target.url}/${id}` }, values, seen);
+  },
+  remove: (entry: FuelEntry) => {
+    const target = fillUp(entry.vehicleId, entry.filledAt);
+    return saveDelete(
+      { ...target, id: entry.id, url: `${target.url}/${entry.id}` },
+      entry,
+      editable(updateFuelEntrySchema),
+    );
+  },
   /**
    * Every located fill-up the filters match, for the map (all pages).
    * shortcut: fetches the whole filtered set 100 at a time; load by viewport when histories reach

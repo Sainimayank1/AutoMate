@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/common/page-header";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
 import { StatusBadge } from "@/components/common/status-badge";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ export function Component() {
         description="Private storage for RC, insurance, PUC, licence and warranty records"
         actions={add}
       />
+      <WaitingToSync entities={["document"]} />
 
       <section aria-label="Documents by state" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[

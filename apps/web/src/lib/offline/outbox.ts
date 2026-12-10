@@ -1,4 +1,4 @@
-import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import { type DBSchema, deleteDB, type IDBPDatabase, openDB } from "idb";
 
 /**
  * Changes saved on this device that the server hasn't taken yet (docs/architecture/offline.md §7).
@@ -41,7 +41,7 @@ export interface Change {
   label: string;
 }
 
-export interface Operation extends Omit<Change, "refs"> {
+export interface Operation extends Change {
   opId: string;
   /** Recording order; replay follows it. */
   seq: number;
@@ -128,6 +128,16 @@ function announce(userId: string) {
   channel.close();
 }
 
+/** Deletes the account's queue for good: signing out and deleting what hadn't synced. */
+export async function discardOutbox(userId: string) {
+  const opening = open.get(userId);
+  open.delete(userId);
+  await opening?.then((db) => db.close()).catch(() => undefined);
+  // Other tabs let go of theirs on the version change (`blocking` above).
+  await deleteDB(DATABASE_PREFIX + userId);
+  announce(userId);
+}
+
 /** Calls `onChange` when another tab changes the account's queue. Returns the unsubscribe. */
 export function watchOutbox(userId: string, onChange: () => void): () => void {
   if (typeof BroadcastChannel === "undefined") return () => undefined;
@@ -203,9 +213,8 @@ export async function outboxFor(userId: string) {
         await tx.store.put(result);
       } else {
         const refs = new Set(change.refs ?? []);
-        const { refs: _refs, ...rest } = change;
         result = {
-          ...rest,
+          ...change,
           opId,
           seq: (ops.at(-1)?.seq ?? 0) + 1,
           userId,

@@ -78,7 +78,9 @@ export function TripCostDialog({
 
   const submit = form.handleSubmit(async (values) => {
     try {
-      await save.mutateAsync(cost ? { id: cost.id, values } : { values: { ...values, id } });
+      await save.mutateAsync(
+        cost ? { id: cost.id, values, seen: cost } : { values: { ...values, id } },
+      );
       if (!cost) setId(crypto.randomUUID());
       onOpenChange(false);
     } catch (error) {

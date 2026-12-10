@@ -9,6 +9,8 @@ import type {
 } from "@automate/shared";
 
 import { request, requestPage } from "@/lib/api-client";
+import { saveCreate } from "@/lib/offline/save";
+import { formatDate } from "@/utils/format";
 
 const scans = (vehicleId: string) => `/vehicles/${vehicleId}/diagnostic-scans`;
 
@@ -21,8 +23,17 @@ export const diagnosticsService = {
     requestPage<DiagnosticScan>({ url: scans(vehicleId), params }),
   scan: (vehicleId: string, id: string) =>
     request<DiagnosticScanDetail>({ url: `${scans(vehicleId)}/${id}` }),
+  /** Waits on the device when the API doesn't answer (offline.md §7): scans happen in car parks. */
   save: (vehicleId: string, values: CreateDiagnosticScanInput) =>
-    request<DiagnosticScanDetail>({ method: "POST", url: scans(vehicleId), data: values }),
+    saveCreate<DiagnosticScanDetail>(
+      {
+        entity: "diagnostic-scan",
+        url: scans(vehicleId),
+        label: `Fault code scan · ${formatDate(values.scannedAt)}`,
+        refs: [vehicleId],
+      },
+      values,
+    ),
   update: (vehicleId: string, id: string, values: UpdateDiagnosticScanValues) =>
     request<DiagnosticScanDetail>({
       method: "PATCH",

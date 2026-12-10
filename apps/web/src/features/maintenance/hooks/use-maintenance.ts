@@ -48,6 +48,7 @@ import type {
 } from "@/features/maintenance/services/maintenance-service";
 import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 
 /** `vehicleId` may be empty while the garage loads. */
@@ -211,9 +212,10 @@ export function useProviders() {
 export function useCreateServiceRecord(vehicleId: string) {
   const sync = useSyncRecords();
   return useMutation({
-    mutationFn: (values: CreateServiceRecordValues) =>
-      maintenanceService.createRecord(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateServiceRecordValues) =>
+      answer(await maintenanceService.createRecord(vehicleId, values)),
+    onSuccess: async (record) => {
+      if (keptOnDevice(record)) return;
       await sync(vehicleId);
       toast.success("Service record saved.");
     },
@@ -223,10 +225,19 @@ export function useCreateServiceRecord(vehicleId: string) {
 
 export function useUpdateServiceRecord(vehicleId: string, id: string) {
   const sync = useSyncRecords();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateServiceRecordValues) =>
-      maintenanceService.updateRecord(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateServiceRecordValues) =>
+      answer(
+        await maintenanceService.updateRecord(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<ServiceRecord>(maintenanceKeys.record(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (record) => {
+      if (keptOnDevice(record)) return;
       await sync(vehicleId);
       toast.success("Service record updated.");
     },
@@ -238,9 +249,10 @@ export function useDeleteServiceRecord() {
   const queryClient = useQueryClient();
   const sync = useSyncRecords();
   return useMutation({
-    mutationFn: (record: ServiceRecord) =>
-      maintenanceService.removeRecord(record.vehicleId, record.id),
-    onSuccess: async (_, record) => {
+    mutationFn: async (record: ServiceRecord) =>
+      answer(await maintenanceService.removeRecord(record)),
+    onSuccess: async (result, record) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: maintenanceKeys.record(record.vehicleId, record.id) });
       await sync(record.vehicleId);
       toast.success("Service record deleted.");
