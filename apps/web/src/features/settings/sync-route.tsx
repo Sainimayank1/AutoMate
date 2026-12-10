@@ -3,7 +3,6 @@ import { CircleCheck, Info, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { InstallHint } from "@/components/common/install-hint";
-import { PageContainer } from "@/components/common/page-container";
 import { PageHeader } from "@/components/common/page-header";
 import { RecentlySynced, WaitingToSync } from "@/components/common/waiting-to-sync";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -72,7 +71,7 @@ export function Component() {
   };
 
   return (
-    <PageContainer>
+    <>
       <PageHeader
         title="Sync centre"
         description="What's saved on this device, and what's still to reach AutoMate"
@@ -113,7 +112,7 @@ export function Component() {
         </Alert>
       )}
 
-      <Card size="sm">
+      <Card id="sync-status" size="sm">
         <CardHeader>
           <CardTitle>This device</CardTitle>
         </CardHeader>
@@ -173,6 +172,6 @@ export function Component() {
 
       <WaitingToSync />
       <RecentlySynced changes={device.data?.recent.slice(0, RECENT_SHOWN) ?? []} />
-    </PageContainer>
+    </>
   );
 }

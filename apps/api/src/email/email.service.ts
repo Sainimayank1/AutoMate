@@ -130,7 +130,7 @@ export class EmailService {
       templates.reminderDigest({
         ...digest,
         appUrl: this.link("/notifications"),
-        settingsUrl: this.link("/settings"),
+        settingsUrl: this.link("/settings/notifications"),
         // After `#`: the token never reaches a server log or a Referer header.
         unsubscribeUrl: this.link(`/unsubscribe#token=${unsubscribeToken}`),
       }),

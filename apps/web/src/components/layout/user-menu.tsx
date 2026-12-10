@@ -16,15 +16,7 @@ import {
 import { useSignOut } from "@/features/auth/hooks/use-sign-out";
 import { offlineEnabled } from "@/lib/env";
 import { useSessionStore } from "@/stores/session-store";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
-}
+import { initials } from "@/utils/format";
 
 export function UserMenu() {
   const user = useSessionStore((state) => state.session?.user);

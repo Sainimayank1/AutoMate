@@ -79,13 +79,19 @@ describe("settings", () => {
       "PATCH /users/me/preferences": (config) =>
         ok({ ...preferences, ...(body(config) as object) }),
     });
-    renderApp("/settings");
+    renderApp("/settings/appearance");
     const user = userEvent.setup();
+    // Each setting is on its category's page, reached from the list beside it.
+    const go = async (name: string) =>
+      user.click(
+        within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", { name }),
+      );
 
-    expect(await screen.findByRole("heading", { name: testUser.name })).toBeInTheDocument();
     await user.click(await screen.findByRole("radio", { name: "Light" }));
-    await user.click(screen.getByRole("switch", { name: "Trip reminders" }));
-    await user.click(screen.getByRole("switch", { name: "Record fill-up locations" }));
+    await go("Notifications");
+    await user.click(await screen.findByRole("switch", { name: "Trip reminders" }));
+    await go("Vehicles & shortcuts");
+    await user.click(await screen.findByRole("switch", { name: "Record fill-up locations" }));
     const patches = () =>
       calls.filter((call) => call.method === "patch" && call.url === "/users/me/preferences");
     await waitFor(() => expect(patches()).toHaveLength(3));
@@ -94,7 +100,118 @@ describe("settings", () => {
       { notifications: { trips: false } },
       { fuelLocation: false },
     ]);
-    expect(screen.getByText("DD/MM/YYYY")).toBeInTheDocument();
+    await go("Region & units");
+    expect(await screen.findByText("DD/MM/YYYY")).toBeInTheDocument();
+  });
+
+  it("lists every category by group, with the account first, each opening its page", async () => {
+    api(base);
+    renderApp("/settings");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("link", { name: new RegExp(testUser.name) }));
+    expect(await screen.findByRole("heading", { name: "Account", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: testUser.name })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "Back to Settings" }));
+    const groups = ["You", "App", "Data"].map((name) =>
+      within(screen.getByRole("region", { name }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    );
+    expect(groups).toEqual([
+      [
+        "AccountProfile, photo, email and signing out",
+        "Security & devicesPassword and signed-in devices",
+      ],
+      [
+        "Region & unitsCurrency, units, date format and time zone",
+        "AppearanceDark, light or system theme",
+        "Vehicles & shortcutsDefault vehicle, fill-up locations and quick-add links",
+        "NotificationsWhat AutoMate reminds you about, push and email",
+        "Reminders & calendarReminder timing and the private calendar feed",
+      ],
+      // The Sync centre is listed only with offline support built in.
+      ["Data & privacyBackup, export and what's kept where", "AboutBuild and licence"],
+    ]);
+    await user.click(screen.getByRole("link", { name: /Reminders & calendar/ }));
+    expect(await screen.findByRole("heading", { name: "Reminder timing" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Calendar feed" })).toBeInTheDocument();
+  });
+
+  it("searches settings by name or keyword and opens one scrolled to it", async () => {
+    api(base);
+    const router = renderApp("/settings");
+    const user = userEvent.setup();
+
+    await user.type(
+      await screen.findByRole("searchbox", { name: "Search settings" }),
+      "quiet hours",
+    );
+    expect(screen.getByText("2 settings found")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "You" })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Region & units" })).getByRole("link", {
+        name: /Time zone/,
+      }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole("region", { name: "Notifications" })).getByRole("link", {
+        name: /Quiet hours/,
+      }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/notifications"));
+    expect(router.state.location.hash).toBe("#quiet-hours");
+    // Focus lands on the setting once its preferences have loaded.
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("id", "quiet-hours"));
+  });
+
+  it("works from the keyboard: arrows, Escape to clear, Enter for the first match", async () => {
+    api(base);
+    const router = renderApp("/settings");
+    const user = userEvent.setup();
+
+    const field = await screen.findByRole("searchbox", { name: "Search settings" });
+    await user.type(field, "rupee");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("link", { name: /Currency/ })).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(field).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(field).toHaveValue("");
+    expect(screen.getByRole("region", { name: "You" })).toBeInTheDocument();
+
+    await user.type(field, "tyre");
+    expect(screen.getByText("No settings match “tyre”")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await user.type(field, "password{Enter}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/security"));
+    expect(router.state.location.hash).toBe("#password");
+  });
+
+  it("says what's kept where, and when this copy was built", async () => {
+    api(base);
+    renderApp("/settings/data");
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("link", { name: /Backup & export/ })).toHaveAttribute(
+      "href",
+      "/backup",
+    );
+    expect(screen.getByRole("link", { name: "Delete your account" })).toHaveAttribute(
+      "href",
+      "/settings/account#delete-account",
+    );
+    // Without offline support built in, no copy of the records is mentioned.
+    expect(screen.getByText(/recent searches and a few display choices$/)).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole("navigation", { name: "Settings" })).getByRole("link", {
+        name: "About",
+      }),
+    );
+    expect(await screen.findByText("GNU Affero General Public License v3.0")).toBeInTheDocument();
+    expect(screen.getByText(/^\d{2}\/\d{2}\/\d{4}/)).toBeInTheDocument();
   });
 
   it("previews a new regional format and saves it after confirming the currency", async () => {
@@ -105,7 +222,7 @@ describe("settings", () => {
         return ok({ ...preferences, regional: { ...preferences.regional, ...change.regional } });
       },
     });
-    renderApp("/settings");
+    renderApp("/settings/region");
     const user = userEvent.setup();
 
     const heading = await screen.findByRole("heading", { name: "Regional format" });
@@ -141,7 +258,7 @@ describe("settings", () => {
 
   it("picks a time zone by search and resets the draft to India", async () => {
     const calls = api(base);
-    renderApp("/settings");
+    renderApp("/settings/region");
     const user = userEvent.setup();
 
     const heading = await screen.findByRole("heading", { name: "Regional format" });
@@ -170,7 +287,7 @@ describe("settings", () => {
       "PATCH /users/me/preferences": (config) =>
         ok({ ...preferences, ...(body(config) as object) }),
     });
-    renderApp("/settings");
+    renderApp("/settings/notifications");
     const user = userEvent.setup();
 
     // jsdom has no Push API: the switch is off and says why.
@@ -196,13 +313,13 @@ describe("settings", () => {
         return ok({ ...preferences, reminderTiming: saved });
       },
     });
-    renderApp("/settings");
+    renderApp("/settings/reminders");
     const user = userEvent.setup();
 
-    const payments = await screen.findByLabelText(/Payments due/);
+    const payments = await screen.findByLabelText("Recurring payments & EMIs: days before");
     await user.clear(payments);
     await user.type(payments, "5");
-    const documents = screen.getByLabelText(/Documents expiring/);
+    const documents = screen.getByLabelText("Document expiry: days before");
     await user.clear(documents);
     await user.type(documents, "15, 3");
     await user.tab();
@@ -214,7 +331,7 @@ describe("settings", () => {
       ]),
     );
 
-    const km = screen.getByLabelText(/km before/);
+    const km = screen.getByLabelText("Service due: km before");
     await user.clear(km);
     await user.type(km, "lots");
     await user.tab();
@@ -228,18 +345,18 @@ describe("settings", () => {
       "GET /users/me/preferences": () =>
         ok({ ...preferences, notifications: { ...preferences.notifications, enabled: false } }),
     });
-    renderApp("/settings");
+    renderApp("/settings/notifications");
     expect(await screen.findByRole("switch", { name: "Service due" })).toBeDisabled();
     expect(screen.getByText("Notifications are off: no reminders at all.")).toBeInTheDocument();
   });
 
   it("lists signed-in devices and signs another one out", async () => {
     const calls = api({ ...base, [`DELETE /auth/sessions/${phone.id}`]: () => ok(null, 204) });
-    renderApp("/settings");
+    renderApp("/settings/security");
     const user = userEvent.setup();
 
     const devices = within(
-      (await screen.findByRole("heading", { name: "Signed-in devices" })).parentElement!,
+      (await screen.findByRole("heading", { name: "Signed-in devices" })).closest("section")!,
     );
     expect(await devices.findByText("This device")).toBeInTheDocument();
     await user.click(devices.getByRole("button", { name: "Sign out Safari on iPhone" }));
@@ -255,7 +372,7 @@ describe("settings", () => {
 
   it("deletes the account only with the password and DELETE, then signs out", async () => {
     const calls = api({ ...base, "POST /users/me/delete": () => ok(null, 204) });
-    renderApp("/settings");
+    renderApp("/settings/account");
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Delete account" }));
@@ -291,7 +408,7 @@ describe("settings", () => {
           ? ok({ ...testUser, email: newEmail })
           : fail(400, "CODE_INVALID", "That code isn't right. 4 tries left."),
     });
-    renderApp("/settings");
+    renderApp("/settings/account");
     const user = userEvent.setup();
 
     expect(await screen.findByText("Verified")).toBeInTheDocument();
@@ -333,7 +450,7 @@ describe("settings", () => {
           emailLastSentAt: "2026-12-03T02:31:00.000Z",
         }),
     });
-    renderApp("/settings");
+    renderApp("/settings/notifications");
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("switch", { name: "Daily email" }));
@@ -360,7 +477,7 @@ describe("settings", () => {
         return ok(null, 204);
       },
     });
-    renderApp("/settings");
+    renderApp("/settings/reminders");
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Create private link" }));
@@ -381,7 +498,7 @@ describe("settings", () => {
 
   it("signs out everywhere after confirming", async () => {
     const calls = api({ ...base, "POST /auth/logout-all": () => ok(null, 204) });
-    renderApp("/settings");
+    renderApp("/settings/security");
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Sign out everywhere" }));
@@ -401,7 +518,7 @@ describe("quick-add links", () => {
 
   it("builds links for the active or a chosen vehicle, and copies one", async () => {
     api(base);
-    renderApp("/settings");
+    renderApp("/settings/vehicles");
     const user = userEvent.setup();
     const card = await quickAddCard();
 
@@ -428,7 +545,7 @@ describe("quick-add links", () => {
 
   it("asks for a vehicle first when the garage is empty", async () => {
     api({ ...base, "GET /vehicles": () => okPage([]) });
-    renderApp("/settings");
+    renderApp("/settings/vehicles");
     const card = await quickAddCard();
 
     expect(await card.findByText("Add a vehicle first")).toBeInTheDocument();

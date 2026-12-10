@@ -54,6 +54,7 @@ const FIELDS: {
   {
     key: "locale",
     label: "Number format",
+    hint: "How digits are grouped and separated. The app stays in English.",
     options: SUPPORTED_LOCALES.map((locale) => ({
       value: locale,
       label: languageName.of(locale) ?? locale,
@@ -62,6 +63,7 @@ const FIELDS: {
   {
     key: "currency",
     label: "Currency",
+    hint: "What every amount is in. Changing it relabels amounts; nothing is converted.",
     options: SUPPORTED_CURRENCIES.map((code) => ({
       value: code,
       label: `${code} — ${currencyName.of(code) ?? code}`,
@@ -140,6 +142,7 @@ function TimeZonePicker({ value, onChange }: { value: string; onChange: (zone: s
       <PopoverTrigger asChild>
         <Button
           id="regional-timeZone"
+          aria-describedby="regional-timeZone-hint"
           variant="outline"
           role="combobox"
           aria-expanded={open}
@@ -262,6 +265,7 @@ export function RegionalCard() {
               <Select value={draft[field.key]} onValueChange={(value) => set(field.key, value)}>
                 <SelectTrigger
                   id={`regional-${field.key}`}
+                  aria-describedby={field.hint ? `regional-${field.key}-hint` : undefined}
                   className="w-full data-[size=default]:h-10"
                 >
                   <SelectValue />
@@ -274,14 +278,21 @@ export function RegionalCard() {
                   ))}
                 </SelectContent>
               </Select>
-              {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+              {field.hint && (
+                <p id={`regional-${field.key}-hint`} className="text-xs text-muted-foreground">
+                  {field.hint}
+                </p>
+              )}
             </div>
           ))}
           <div className="flex flex-col gap-2 sm:col-span-2">
             <Label htmlFor="regional-timeZone">Time zone</Label>
             <TimeZonePicker value={draft.timeZone} onChange={(zone) => set("timeZone", zone)} />
+            <p id="regional-timeZone-hint" className="text-xs text-muted-foreground">
+              Decides when “today” starts, quiet hours and when the daily email arrives.
+            </p>
           </div>
-          <div className="flex flex-col gap-1 sm:col-span-2">
+          <div id="regional-language" className="flex flex-col gap-1 sm:col-span-2">
             <p className="text-sm font-medium">Language</p>
             <p className="text-sm text-muted-foreground">English</p>
           </div>

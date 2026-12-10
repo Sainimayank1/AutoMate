@@ -139,6 +139,20 @@ describe("app-wide search", () => {
     );
   });
 
+  it("finds settings too, and opens one at its place", async () => {
+    api({ "GET /vehicles": () => okPage([victoris]), "GET /search": () => okPage([]) });
+    const router = renderApp("/dashboard");
+    const user = userEvent.setup();
+
+    await user.click((await screen.findAllByRole("button", { name: /Search records/ }))[0]!);
+    const dialog = within(await screen.findByRole("dialog", { name: "Search records" }));
+    await user.type(dialog.getByRole("combobox", { name: "Search records" }), "quiet");
+    expect(await dialog.findByText("Settings")).toBeInTheDocument();
+    await user.click(dialog.getByText("Quiet hours"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/notifications"));
+    expect(router.state.location.hash).toBe("#quiet-hours");
+  });
+
   it("opens with Ctrl K", async () => {
     renderApp("/dashboard");
     const user = userEvent.setup();

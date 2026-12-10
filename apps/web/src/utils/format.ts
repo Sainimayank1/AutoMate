@@ -152,6 +152,16 @@ export function formatRegistration(value: string | null | undefined): string {
 }
 
 /** "512 B", "284 KB", "2.4 MB" (1024-based, like file managers). */
+/** "Aarav Sharma" → "AS": an avatar without a photo. */
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("");
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;

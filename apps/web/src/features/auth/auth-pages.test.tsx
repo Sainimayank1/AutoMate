@@ -359,7 +359,7 @@ describe("email unsubscribe", () => {
     expect(await screen.findByText("This link isn't valid")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
       "href",
-      "/settings",
+      "/settings/notifications",
     );
   });
 

@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/command";
 import { Spinner } from "@/components/ui/spinner";
 import { useSearch } from "@/features/search/hooks/use-search";
+import { searchSettings, settingHref } from "@/features/settings/settings-catalog";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { RECENT_SEARCHES_KEY } from "@/stores/session-store";
 
@@ -45,6 +46,7 @@ const KIND: Record<SearchKind, { label: string; icon: LucideIcon }> = {
   reminder: { label: "Reminders", icon: Bell },
 };
 const RECENT_MAX = 5;
+const SETTINGS_MAX = 5;
 
 /** The last few searches on this device (a convenience: storage may be unavailable). */
 function readRecent(): string[] {
@@ -67,7 +69,8 @@ const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(naviga
 /**
  * App-wide search (application-navigation.md "Global search"): the header's "Search"
  * (a search icon on smaller screens) or Ctrl/⌘ K. Empty: recent searches, quick actions and "Go
- * to"; typing: the user's records from `GET /search`, grouped by kind, each opening its page.
+ * to"; typing: the user's records from `GET /search`, grouped by kind, each opening its page,
+ * then matching settings (the Settings catalogue, searched on the device).
  * Deviation: no Stitch screen yet; built on the shadcn command palette and the design tokens.
  */
 export function SearchCommand() {
@@ -106,6 +109,13 @@ export function SearchCommand() {
     kind,
     items: results.filter((result: SearchResult) => result.kind === kind),
   })).filter((group) => group.items.length);
+  // Settings by name or keyword, from the catalogue on the device (no request, no user data).
+  const settings =
+    typed.length >= 2
+      ? searchSettings(typed)
+          .flatMap(({ category, settings }) => settings.map((setting) => ({ category, setting })))
+          .slice(0, SETTINGS_MAX)
+      : [];
   const modules = appModules.filter((module) =>
     typed ? module.title.toLowerCase().includes(typed.toLowerCase()) : true,
   );
@@ -137,7 +147,7 @@ export function SearchCommand() {
           if (!next) setText("");
         }}
         title="Search records"
-        description="Vehicles, expenses, fill-ups, service records, documents, trips and reminders"
+        description="Vehicles, expenses, fill-ups, service records, documents, trips, reminders and settings"
       >
         {/* Results come from the API, already matched: the palette mustn't filter them again. */}
         <Command label="Search records" shouldFilter={false}>
@@ -168,6 +178,7 @@ export function SearchCommand() {
               !search.settling &&
               !search.isError &&
               !results.length &&
+              !settings.length &&
               !modules.length && <CommandEmpty>No records match “{typed}”.</CommandEmpty>}
 
             {!typed && recent.length > 0 && (
@@ -204,6 +215,25 @@ export function SearchCommand() {
                 </CommandGroup>
               );
             })}
+            {settings.length > 0 && (
+              <CommandGroup heading="Settings">
+                {settings.map(({ category, setting }) => (
+                  <CommandItem
+                    key={`${category.id}-${setting.title}`}
+                    value={`setting ${category.id} ${setting.title}`}
+                    onSelect={() => go(settingHref(category, setting))}
+                  >
+                    <category.icon />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{setting.title}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {category.title}
+                      </span>
+                    </span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
             {!typed && (
               <>
                 <CommandSeparator />

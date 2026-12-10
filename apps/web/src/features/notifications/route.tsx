@@ -81,7 +81,7 @@ export function Component() {
       actions={
         <>
           <Button variant="outline" asChild>
-            <Link to="/settings">
+            <Link to="/settings/notifications">
               <Settings data-icon="inline-start" />
               Preferences
             </Link>

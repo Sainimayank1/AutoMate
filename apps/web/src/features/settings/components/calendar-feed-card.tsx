@@ -46,7 +46,7 @@ export function CalendarFeedCard() {
   };
 
   return (
-    <Card>
+    <Card id="calendar-feed">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Calendar feed

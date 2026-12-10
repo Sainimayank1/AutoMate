@@ -373,7 +373,7 @@ test.describe("switching accounts", () => {
     await expect.poll(() => sent).toBeGreaterThan(0);
 
     // Arjun signs out everywhere: that keeps his changes on the device.
-    await page.goto("/settings");
+    await page.goto("/settings/security");
     await page.getByRole("button", { name: "Sign out everywhere" }).click();
     await page
       .getByRole("alertdialog")
