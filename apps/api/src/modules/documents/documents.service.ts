@@ -23,6 +23,7 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -330,9 +331,9 @@ export class DocumentsService {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: "insensitive" } },
-              { number: { contains: search, mode: "insensitive" } },
-              { issuer: { contains: search, mode: "insensitive" } },
+              { name: { contains: literal(search), mode: "insensitive" } },
+              { number: { contains: literal(search), mode: "insensitive" } },
+              { issuer: { contains: literal(search), mode: "insensitive" } },
             ],
           }
         : {}),

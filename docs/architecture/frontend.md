@@ -176,6 +176,7 @@ React Context is used only by libraries (theme, query client, sidebar, tooltip).
 - Not found vs no answer: `isNotFound(error)` (404 or 400) is the only reason to say a record doesn't exist; `isNoAnswer(error)` (no response, 502–504) means the API wasn't reached. Both are in `lib/api-error.ts`.
 - With `VITE_OFFLINE`, `configureOfflineQueries` changes these defaults: queries are kept on the device and restored, retry happens only online, and `onlineManager` follows the connectivity store ([offline.md](offline.md) §5). A page that keeps data on screen through a failed refresh (`isError && !data`) works offline unchanged.
 - Queries that run outside their page (the offline warm-up) take the hook's own `queryOptions` export (`vehiclesQuery`, `fuelEntriesQuery`, …) so the keys stay the same.
+- The fuel, expense, service record, trip and document list hooks carry `meta.offline` (typed in `Register.queryMeta`): their answer from a full copy of the list, used only offline ([offline.md](offline.md) §5).
 
 ## 6. API integration
 

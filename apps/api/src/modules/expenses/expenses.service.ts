@@ -35,6 +35,7 @@ import { ZodValidationException } from "nestjs-zod";
 
 import type { TextFormat } from "@/common/format";
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
 import { PrismaService } from "@/database/prisma.service";
 import { type Expense as ExpenseRow, Prisma } from "@/generated/prisma/client";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
@@ -885,9 +886,7 @@ function listWhere(userId: string, query: ExpenseListQuery): Prisma.ExpenseWhere
     and.push({ OR: [{ categoryId: query.categoryId }, { subcategoryId: query.categoryId }] });
   }
   if (query.search) {
-    // `%` and `_` are searched for literally, not as LIKE wildcards.
-    const text = query.search.replace(/[\\%_]/g, "\\$&");
-    const contains = { contains: text, mode: "insensitive" as const };
+    const contains = { contains: literal(query.search), mode: "insensitive" as const };
     and.push({
       OR: [
         { title: contains },

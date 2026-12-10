@@ -42,6 +42,8 @@ const KEPT: QueryKey[] = [
   ["reminders"],
   ["attachments"],
   ["settings", "preferences"],
+  // Full copies of five lists, for filtering offline (local-lists.ts).
+  ["offline-copy"],
 ];
 /** Never kept: signed file links (they expire within the hour) and the fault code library (in the app's files). */
 const NOT_KEPT: QueryKey[] = [
@@ -131,6 +133,9 @@ function accountCache(userId: string) {
 
 let current: ReturnType<typeof accountCache> | null = null;
 
+/** Thrown in place of a request to see whether a view was kept, without asking the server. */
+const NOTHING_KEPT = Symbol("nothing kept");
+
 /** Resolves once the API can be reached again; rejects if the fetch is cancelled meanwhile. */
 const backOnline = (signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -165,15 +170,24 @@ function setPersister(client: QueryClient, account: ReturnType<typeof accountCac
             if (!onlineManager.isOnline()) await backOnline(context.signal);
             return persisterFn(queryFn, context, query);
           }
+          const local = onlineManager.isOnline() ? undefined : query.meta?.offline;
           let asked = false;
           const data = await persisterFn(
             (inner) => {
               asked = true;
-              return queryFn(inner);
+              return local ? Promise.reject(NOTHING_KEPT) : queryFn(inner);
             },
             context,
             query,
-          );
+          ).catch(async (error: unknown) => {
+            if (error !== NOTHING_KEPT || !local) throw error;
+            // Offline and this view wasn't kept: work it out from the list's full copy.
+            const answer = await local(client).catch(() => undefined);
+            if (!answer) return queryFn(context);
+            // Dated like the copy, once TanStack has stamped its own time (as a restore does).
+            setTimeout(() => query.setState({ dataUpdatedAt: answer.updatedAt }), 0);
+            return answer.data as Awaited<ReturnType<typeof queryFn>>;
+          });
           // A kept copy showed: ask the server anyway, however fresh it looks, as a reload did.
           if (!asked) setTimeout(() => void query.fetch().catch(() => undefined), 0);
           return data;

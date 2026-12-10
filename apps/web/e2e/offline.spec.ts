@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addVehicle, signUp } from "./helpers";
+import { addVehicle, signUp, visible } from "./helpers";
 
 /**
  * Opening AutoMate without a connection (docs/architecture/offline.md). Needs a production build
@@ -54,10 +54,45 @@ test("pages seen online open offline with their data; others say they aren't sav
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
   await expect(page.getByText(/^Offline · updated /)).toBeVisible();
 
-  // Never opened: said plainly, and it loads by itself once the connection is back.
-  await page.goto("/documents");
+  // Never opened (and not prepared ahead): said plainly, and it loads once back online.
+  await page.goto("/maintenance/workshops");
   await expect(page.getByText("Not available offline")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("Not available offline")).toBeHidden({ timeout: 30_000 });
-  await expect(page.getByText("Couldn't load your documents")).toBeHidden();
+  await expect(page.getByText("Couldn't load workshops")).toBeHidden();
+});
+
+/** True once the warm-up has finished and kept its full copies (offline.md §5). */
+const PREPARED = `(async () => {
+  const name = (await indexedDB.databases())
+    .map((db) => db.name)
+    .find((db) => db && db.startsWith("automate-offline:"));
+  if (!name) return false;
+  return new Promise((resolve) => {
+    const open = indexedDB.open(name);
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("queries")) return db.close(), resolve(false);
+      const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
+      read.onsuccess = () => (db.close(), resolve(!!read.result));
+      read.onerror = () => (db.close(), resolve(false));
+    };
+  });
+})()`;
+
+test("lists filter offline, with filters never used online", async ({ page, context }) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account); // one fill-up, so one fuel expense of ₹3,129.60
+  await page.goto("/garage");
+  await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
+  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(PREPARED);
+
+  await context.setOffline(true);
+  await page.goto("/expenses/transactions?vehicle=all&source=FUEL");
+  await expect(visible(page, "₹3,129.60")).toBeVisible();
+  await expect(page.getByText(/^Offline · updated /)).toBeVisible();
+  await page.goto("/expenses/transactions?vehicle=all&source=MANUAL");
+  await expect(page.getByText("No expenses match these filters")).toBeVisible();
 });

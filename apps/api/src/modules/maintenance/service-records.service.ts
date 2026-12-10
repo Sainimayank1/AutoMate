@@ -24,6 +24,7 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -68,7 +69,7 @@ function recordWhere(
 ): Prisma.ServiceRecordWhereInput {
   const { scheduleId, search, from, to, group, type, providerId } = filters;
   const { minAmount, maxAmount, minKm, maxKm } = filters;
-  const contains = search && { contains: search, mode: "insensitive" as const };
+  const contains = search && { contains: literal(search), mode: "insensitive" as const };
   // Category names live in shared code, so a name search becomes the matching keys.
   const categories =
     search &&

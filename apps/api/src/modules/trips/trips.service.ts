@@ -38,6 +38,7 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { literal } from "@/common/search";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { LinkedExpensesService } from "@/modules/expenses/linked-expenses.service";
@@ -513,7 +514,10 @@ export class TripsService {
     }: TripFilters,
   ): Promise<Prisma.TripWhereInput> {
     if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
-    const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
+    const contains = (value: string) => ({
+      contains: literal(value),
+      mode: "insensitive" as const,
+    });
     return {
       userId,
       status: "COMPLETED",

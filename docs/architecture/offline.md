@@ -1,6 +1,6 @@
 # Offline support: design
 
-AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built so far: phases 1 and 2.** Phase 1 (foundation): the app shell opens offline and a "Keep me signed in" session carries on. Phase 2 (offline reads): pages seen online, plus what the warm-up fetches, open offline from data kept on the device, dated (§5). Offline writes come in phases 3–5.
+AutoMate opening and working without a connection. Plan, decisions (D1–D10) and phases: [offline-readiness-assessment.md](../offline-readiness-assessment.md). **Built so far: phases 1, 2 and 2b.** Phase 1 (foundation): the app shell opens offline and a "Keep me signed in" session carries on. Phase 2 (offline reads): pages seen online, plus what the warm-up fetches, open offline from data kept on the device, dated (§5). Phase 2b (offline filters): five lists search, filter, sort and page offline from a full copy (§5). Offline writes come in phases 3–5.
 
 ## 1. The switch
 
@@ -52,7 +52,7 @@ TanStack Query's `onlineManager` follows it (§5): `online` is online; `offline`
 
 **The allowlist** (`keptOffline`), by query-key prefix:
 
-- **Kept:** `vehicles`, `dashboard`, `fuel`, `fuel-stations`, `expenses`, `expense-categories`, `maintenance`, `documents`, `trips`, `diagnostics`, `notifications`, `reminders`, `attachments` (the lists, not files) and `settings/preferences`.
+- **Kept:** `vehicles`, `dashboard`, `fuel`, `fuel-stations`, `expenses`, `expense-categories`, `maintenance`, `documents`, `trips`, `diagnostics`, `notifications`, `reminders`, `attachments` (the lists, not files), `settings/preferences` and `offline-copy` (the full copies below).
 - **Never kept:**
   - signed file links (`documents/link`, `attachment-link`: they expire within the hour);
   - the fault code library (it's in the app's files);
@@ -94,9 +94,16 @@ TanStack Query's `onlineManager` follows it (§5): `online` is online; `offline`
 - expense and trip categories;
 - the notification summary;
 - preferences;
-- for each active vehicle: its fill-ups, fuel summary, maintenance overview and expense summary.
+- for each active vehicle: its fill-ups, fuel summary, maintenance overview and expense summary;
+- the full copies for offline filters: expenses, trips and documents (the account's), and fill-ups and service records (each active vehicle's).
 
 Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntriesQuery`, …), so the keys can't drift from the pages. `refreshKept` asks the server even when a copy is kept. The last run is stored in the account's database (`meta-warm-up`).
+
+**Offline filters (2b).** Fuel entries, expenses, service records, trips and documents filter offline:
+
+- **The full copy.** `lib/offline/local-lists.ts`: every page of the list with no filters (`offline-copy/<list>[/<vehicleId>]`), fetched by the warm-up and kept like any query. A list longer than 2,000 rows is kept as incomplete and never filtered offline, because a partial answer would mislead.
+- **The rules** are in `@automate/shared` (`common/list-filters.ts`): the same filters, order and paging as the API, plus the trip and service record summaries. Document states are worked out again for today in the account's time zone. Fuel's API filters with the same function; the other four filter in the database, and `apps/api/test/list-filters.e2e-spec.ts` checks every rule against the API on the same records. **A change to one of these lists' filters or order on the server needs the same change there.**
+- **Which answer shows.** Each list hook (and the two summaries) carries `meta.offline`. Offline, a view that has its own kept copy shows that copy, exactly as it was seen. A view that has none is worked out from the full copy and dated like the copy. Neither is ever stored as the server's answer. Back online, the view is fetched as usual.
 
 **Not encrypted.** IndexedDB isn't encrypted by the app. Anyone with the unlocked device and its browser profile can read the kept data, as they could open the signed-in app. No token, password or file link is kept.
 
@@ -111,18 +118,27 @@ Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntr
   - `lib/offline/query-cache.test.ts`: the allowlist, restoring after a reload, account switches and the end of a session, refreshing after a restore, offline refreshes waiting, dropping a copy on 404, and the query defaults;
   - `lib/offline/offline-reads.test.tsx`: a page seen before opens offline with its date; one never opened says "Not available offline"; a trip offline isn't "not found"; the warm-up;
   - `lib/offline/seed.test.ts`: details from lists.
-- Browser (`e2e/offline.spec.ts`), two tests:
+- Offline filters:
+  - `lib/offline/query-cache.test.ts` ("filtering offline from a list's full copy"): an answer from the copy, dated like it; a kept view wins; nothing from a copy cut short or online;
+  - `lib/offline/offline-reads.test.tsx`: a trip search never made online, answered from the warm-up's copy;
+  - `apps/api/test/list-filters.e2e-spec.ts`: the shared rules against the API, list by list, with summaries, a page and `%`/`_` searches.
+- Browser (`e2e/offline.spec.ts`), three tests:
   - Signs up, goes offline and reloads: the shell opens on the same page, still signed in and dated. Back online, the session is confirmed and the page is live.
-  - A garage seen online shows its vehicle offline after a reload. A page never opened says "Not available offline" and loads once back online. It needs a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
+  - A garage seen online shows its vehicle offline after a reload. A page never opened (workshops) says "Not available offline" and loads once back online.
+  - After the warm-up, expenses filtered by source offline show the fill-up's expense, or "No expenses match these filters".
+
+  They need a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
 
 ## 8. Limits
 
-- **Search and filters offline** are served only for the exact combinations seen online. Local filtering is phase 2b.
+- **Filters on other lists** (schedules, workshops, notifications, stations, plans and the rest) work offline only for the exact views seen online.
+- **Full copies are as old as the last warm-up** (at most a day while online; one restored offline is refreshed once back online). A change made since then shows in a filtered view only after the next warm-up; the "updated" time says how old it is. Lists longer than 2,000 rows don't filter offline.
+- **Sorting text** (document names) follows the database's collation on the server and code-point order on the device. They agreed in the parity test against the development database (names differing only in case included); a database with another collation could order such names differently.
 - **Not kept until seen or warmed up:** a page needs a visit online first, apart from what the warm-up fetches. The warm-up covers only queries with fixed keys: first pages of lists and the default views.
 - **Older copies:** a kept query that a write invalidated while it wasn't on screen keeps its older copy until it's next seen online. Its "updated" time says how old it is.
 - **No offline writes** (phases 3–5).
 - **Still to design in Stitch:** the header indicator and the Sync centre (phase 7). The freshness line and the "Not available offline" state are interim designs that follow `design-system.md`.
 - **The persister is experimental** in TanStack Query 5, which is why its version is pinned. The fallback is the whole-cache persister (assessment §9.5).
-- **Start-up chunk:** the offline code adds about 15 kB minified (about 5 kB gzipped) since `main` (864 → 879 kB). That chunk was already over the 700 kB warning (frontend.md §12).
+- **Start-up chunk:** the offline code adds about 15 kB minified (about 5 kB gzipped) since `main` (864 → 880 kB). That chunk was already over the 700 kB warning (frontend.md §12).
 - iPhone: a session survives a reload only when the API is on the same site as the app (the Pages proxy or one shared domain, `security.md` §4); otherwise Safari drops the refresh cookie and there is no "Keep me signed in" to carry on.
 - The registry keeps the profile's email in plain form. Browser storage isn't encrypted; anyone with the unlocked device and its browser profile can read it, as they could open the signed-in app.

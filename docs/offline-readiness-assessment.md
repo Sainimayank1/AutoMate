@@ -541,6 +541,17 @@ Offline reads are built behind `VITE_OFFLINE` ([architecture/offline.md](archite
 - **The warm-up covers queries with fixed keys only**, through the hooks' shared `queryOptions`. Filtered and later pages come with local filtering (2b, not built).
 - **The REL-5 fix** (detail pages that read any failure as "not found") covers the 15 Trips and Maintenance detail and edit pages.
 
+### 10.4 Phase 2b status
+
+Offline filters are built for the five lists of D8 ([architecture/offline.md](architecture/offline.md) §5). Departures from the plan:
+
+- **Full copies per account, not per vehicle, for expenses, trips and documents**: their pages list every vehicle's at once. Fill-ups and service records are copied per vehicle, as their endpoints are.
+- **The trip and service record summaries** also work offline from the copies, so a filtered history shows its count and totals.
+- **A view kept exactly as seen wins** over one worked out from the copy; answers from the copy are dated like it and never stored.
+- **Copies are capped at 2,000 rows**; a longer list isn't filtered offline rather than filtered from part of it.
+- **API fix found by the parity test:** service record, trip and document searches treated `%` and `_` as wildcards (Prisma's `contains` doesn't escape them), unlike expenses. All four now search literally through `literal()` (`apps/api/src/common/search.ts`). Global search and the workshop list have the same issue and are left as they are.
+- **Fuel's API now filters with the shared function**, and the document state rule (`documentState`) moved to `@automate/shared`; the API re-exports it.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

@@ -6,6 +6,7 @@ import type {
   StationSort,
   UpdateFuelEntryValues,
 } from "@automate/shared";
+import { fuelEntryListQuerySchema, matchesFuelEntry, pageOf } from "@automate/shared";
 import {
   keepPreviousData,
   queryOptions,
@@ -24,6 +25,7 @@ import {
 } from "@/features/fuel/services/fuel-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
@@ -140,10 +142,23 @@ export function useFuelLocations(params: FuelLocationParams, enabled = true) {
  * while the garage loads. Paging or filtering keeps the last page on screen until the next one
  * arrives, but never shows another vehicle's.
  */
+/** Every fill-up of the vehicle's, kept for filtering offline (warm-up). */
+export const fuelCopyQuery = (vehicleId: string) =>
+  offlineCopyQuery(["fuel", vehicleId], (page) => fuelService.list(vehicleId, page));
+
 export const fuelEntriesQuery = (vehicleId: string, params: FuelListParams = {}) =>
   queryOptions({
     queryKey: fuelKeys.list(vehicleId, params),
     queryFn: () => fuelService.list(vehicleId, params),
+    meta: {
+      offline: answerFrom(fuelCopyQuery(vehicleId), (rows) => {
+        const query = fuelEntryListQuerySchema.parse(params);
+        return pageOf(
+          rows.filter((entry) => matchesFuelEntry(entry, query)),
+          query,
+        );
+      }),
+    },
   });
 
 export function useFuelEntries(vehicleId: string | undefined, params: FuelListParams = {}) {

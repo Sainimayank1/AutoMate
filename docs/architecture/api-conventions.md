@@ -33,6 +33,8 @@ Every JSON 2xx response is wrapped by `ResponseEnvelopeInterceptor`. Controllers
 - Query: `?page=1&pageSize=20`. `page` starts at 1; `pageSize` defaults to 20 and is capped at 100 (`PAGE_SIZE_MAX`). Out-of-range values are a 400 `VALIDATION_ERROR`. A page past the end is an empty `data` with the real `meta`, not an error.
 - Response: `data` is the page (an array) and `meta` is `{ page, pageSize, total, totalPages }` (`PageMeta`).
 - Filters, search and sort order are query params the API applies **before** paging (e.g. `GET /vehicles/:id/fuel-entries?tank=partial&search=shell`). The client never filters a page.
+- Text search uses Prisma `contains` with `mode: "insensitive"` on `literal(search)` (`common/search.ts`), so `%` and `_` are matched as typed, not as wildcards.
+- The filters and order of fuel entries, expenses, service records, trips and documents also live in `@automate/shared` (`common/list-filters.ts`), which the web uses offline ([offline.md](offline.md) §5). Change both together; `test/list-filters.e2e-spec.ts` fails when they differ.
 - Order must be stable (add `id` as the last sort key) so items don't move between pages.
 - API: extend `paginationQuerySchema` (`@automate/shared`) for the route's query DTO; return `Paginated` from `@/common/pagination/paginated`, either `Paginated.of(all, query)` for a list computed in memory or `pageArgs(query)` plus a `count` in one `$transaction`. `ResponseEnvelopeInterceptor` turns it into `data` + `meta`. Document it with `@ApiEnvelopeResponse(ItemSchema, { paginated: true })`.
 - Web: `requestPage<T>()` returns `{ items, meta }`; `requestAllPages<T>()` walks every page for small sets the UI needs whole (the vehicle switcher). Show `<Pager>`; give `DataTable` one page with `paginate={false}`.

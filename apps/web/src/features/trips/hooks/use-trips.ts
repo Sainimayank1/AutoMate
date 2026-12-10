@@ -9,6 +9,13 @@ import type {
   UpdateTripCostValues,
   UpdateTripValues,
 } from "@automate/shared";
+import {
+  filterTrips,
+  pageOf,
+  summarizeTrips,
+  tripFiltersSchema,
+  tripListQuerySchema,
+} from "@automate/shared";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -26,6 +33,7 @@ import type {
   TripOverviewParams,
 } from "@/features/trips/services/trips-service";
 import { tripsService } from "@/features/trips/services/trips-service";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { seedOffline } from "@/lib/offline/seed";
 
 export function useTripOverview(params: TripOverviewParams, enabled = true) {
@@ -46,10 +54,19 @@ export function useTripAnalytics(params: TripAnalyticsParams) {
   });
 }
 
+/** Every completed trip of the account's, kept for filtering offline (warm-up). */
+export const tripsCopyQuery = () => offlineCopyQuery(["trips"], (page) => tripsService.list(page));
+
 export function useTrips(params: TripListParams = {}) {
   return useQuery({
     queryKey: tripsKeys.list(params),
     queryFn: () => tripsService.list(params),
+    meta: {
+      offline: answerFrom(tripsCopyQuery(), (rows) => {
+        const { sort, page, pageSize, ...filters } = tripListQuerySchema.parse(params);
+        return pageOf(filterTrips(rows, filters, sort), { page, pageSize });
+      }),
+    },
     placeholderData: (previous) => previous,
   });
 }
@@ -86,6 +103,11 @@ export function useTripSummary(params: TripFilterParams = {}) {
   return useQuery({
     queryKey: tripsKeys.summary(params),
     queryFn: () => tripsService.summary(params),
+    meta: {
+      offline: answerFrom(tripsCopyQuery(), (rows) =>
+        summarizeTrips(filterTrips(rows, tripFiltersSchema.parse(params))),
+      ),
+    },
     placeholderData: (previous) => previous,
   });
 }

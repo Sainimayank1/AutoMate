@@ -11,6 +11,7 @@ import {
   type FuelSummary,
   type FuelType,
   isFuelTotalPlausible,
+  matchesFuelEntry,
   pageMeta,
   type UpdateFuelEntryValues,
 } from "@automate/shared";
@@ -63,14 +64,9 @@ export class FuelService {
     { tank, search, ...page }: FuelEntryListQuery,
   ): Promise<Paginated<FuelEntry>> {
     await this.vehicles.findOwned(userId, vehicleId);
-    const needle = search?.toLowerCase();
-    const matches = (await this.history(userId, vehicleId)).filter(
-      (entry) =>
-        (!tank || entry.isFullTank === (tank === "full")) &&
-        (!needle ||
-          [entry.stationName, entry.location, entry.notes, entry.fuelType].some((text) =>
-            text?.toLowerCase().includes(needle),
-          )),
+    // The shared rule: the web filters its offline copy with it too.
+    const matches = (await this.history(userId, vehicleId)).filter((entry) =>
+      matchesFuelEntry(entry, { tank, search }),
     );
     return Paginated.of(matches, page);
   }
