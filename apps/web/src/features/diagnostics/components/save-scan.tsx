@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { keptOnDevice } from "@/lib/offline/save";
 
 import { useSaveScan } from "../hooks/use-diagnostic-scans";
 import { isFinished, toScanInput } from "../obd/dtc-scan";
@@ -39,9 +40,9 @@ export function SaveScan({ vehicle }: { vehicle: Vehicle }) {
   const { transport } = adapter;
 
   const send = () =>
-    save.mutateAsync(toScanInput(scan, { ...adapter, transport }, id)).then(() => {
+    save.mutateAsync(toScanInput(scan, { ...adapter, transport }, id)).then((saved) => {
       markSaved();
-      toast.success(`Scan saved to ${vehicle.model}.`);
+      if (!keptOnDevice(saved)) toast.success(`Scan saved to ${vehicle.model}.`);
     });
   const start = () => {
     const reason = vinProblem(vin, vehicle);

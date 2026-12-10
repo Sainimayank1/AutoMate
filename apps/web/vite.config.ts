@@ -1,10 +1,53 @@
+import { createHash } from "node:crypto";
 import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+
+/**
+ * The built app's Content-Security-Policy (audit SEC-11), as a meta tag so every host serves it:
+ * Caddy, Pages and `vite preview`, which the browser tests run against. Scripts only from this
+ * site (inline ones by hash, WebAssembly for the fuel scan); the API's origin and HTTPS for the
+ * rest, since the storage host serving uploads and previews is a deployment setting. Styles allow
+ * inline: Radix, Leaflet and the charts set style attributes. Not in `pnpm dev` (Vite's own
+ * scripts). frame-ancestors can't be set in a meta tag: X-Frame-Options DENY covers it.
+ */
+function contentSecurityPolicy(apiBaseUrl: string | undefined): Plugin {
+  const api = apiBaseUrl?.startsWith("http") ? ` ${new URL(apiBaseUrl).origin}` : "";
+  return {
+    name: "automate-csp",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+          ([, code]) => ` 'sha256-${createHash("sha256").update(code!).digest("base64")}'`,
+        );
+        const policy = [
+          "default-src 'self'",
+          `script-src 'self' 'wasm-unsafe-eval'${inline.join("")}`,
+          "style-src 'self' 'unsafe-inline'",
+          `img-src 'self' data: blob: https:${api}`,
+          "font-src 'self' data:",
+          `connect-src 'self' https:${api}`,
+          `frame-src 'self' https:${api}`,
+          "worker-src 'self' blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "form-action 'self'",
+          "manifest-src 'self'",
+        ].join("; ");
+        return html.replace(
+          '<meta charset="UTF-8" />',
+          `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`,
+        );
+      },
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => ({
   // The build's time, sent with every API request (X-AutoMate-Client): MIN_WEB_CLIENT refuses older.
@@ -12,6 +55,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    contentSecurityPolicy(loadEnv(mode, process.cwd(), "VITE_").VITE_API_BASE_URL),
     // src/sw.ts: push always; the app shell too when VITE_OFFLINE is on (docs/architecture/offline.md).
     VitePWA({
       strategies: "injectManifest",

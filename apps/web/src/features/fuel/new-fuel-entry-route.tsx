@@ -1,4 +1,5 @@
 import { Car } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { LinkNotice } from "@/components/common/link-notice";
@@ -18,6 +19,8 @@ export function Component() {
   // For the last price and payment method; the form still opens if this fails.
   const history = useFuelEntries(vehicle?.id);
   const create = useCreateFuelEntry();
+  // Made here so a save retried (or queued offline) can't log the fill-up twice.
+  const [id] = useState(() => crypto.randomUUID());
 
   if (isPending || (vehicle && history.isPending)) {
     return <LoadingState fullScreen label="Loading…" />;
@@ -52,7 +55,9 @@ export function Component() {
       mode="create"
       vehicles={vehicles}
       defaultValues={newFuelForm(vehicle, history.data?.items)}
-      onSave={({ vehicleId, ...values }) => create.mutateAsync({ vehicleId, values })}
+      onSave={({ vehicleId, ...values }) =>
+        create.mutateAsync({ vehicleId, values: { ...values, id } })
+      }
       notice={note && <LinkNotice>{note}</LinkNotice>}
     />
   );

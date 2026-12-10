@@ -444,6 +444,13 @@ export const appModules = [
     icon: Settings,
     navGroup: "personal",
     lazy: () => import("@/features/settings/route"),
+    children: [
+      {
+        path: "sync",
+        lazy: () => import("@/features/settings/sync-route"),
+        handle: { title: "Sync centre" },
+      },
+    ],
   },
   {
     id: "backup",

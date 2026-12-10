@@ -65,7 +65,8 @@ type ExpenseFormProps = {
   /** Vehicles in use (the ones an expense can be added to). */
   vehicles: Vehicle[];
   defaultValues: ExpenseFormValues;
-  onSave: (values: Omit<CreateExpenseValues, "id">) => Promise<ExpenseDetail>;
+  /** Resolves null when the expense waits on this device (offline.md §7). */
+  onSave: (values: Omit<CreateExpenseValues, "id">) => Promise<ExpenseDetail | null>;
   /** Shown above the fields: what the link opening the form asked for and couldn't get. */
   notice?: ReactNode;
 };
@@ -101,7 +102,7 @@ export function ExpenseForm({ mode, vehicles, defaultValues, onSave, notice }: E
   const submit = form.handleSubmit(async (values) => {
     try {
       const saved = await onSave(toExpensePayload(values, financePreset(subcategory)));
-      navigate(`/expenses/transactions/${saved.id}`, {
+      navigate(saved ? `/expenses/transactions/${saved.id}` : "/expenses/transactions", {
         replace: true,
         state: { savedChanges: true },
       });

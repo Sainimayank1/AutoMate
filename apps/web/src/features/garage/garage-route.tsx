@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { PageContainer } from "@/components/common/page-container";
 import { PageHeader } from "@/components/common/page-header";
 import { VehicleImage } from "@/components/common/vehicle-image";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,7 @@ export function Component() {
     <PageContainer>
       <PageHeader title="Your garage" description={description} actions={addVehicle} />
       <IncomingTransfers />
+      <WaitingToSync entities={["vehicle"]} />
 
       {isError && !data ? (
         <ErrorState

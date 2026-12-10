@@ -561,6 +561,59 @@ The API side of offline writes is built ([architecture/api-conventions.md](archi
 - **The version gate is a guard, not middleware**, so the 426 goes through the error filter like any other error. It runs before the rate limit and the sign-in check. The build id is the web's build time, so `MIN_WEB_CLIENT` is a time.
 - **`If-Match` covers the seven D3 entities.** Other offline-capable records (schedules, parts, inspections, workshops, plans, reminders, scans) keep last-write-wins on edits until they're queued offline.
 
+### 10.6 Phase 4 status
+
+The queue and the sync engine are built, with no form using them yet and no screens ([architecture/offline.md](architecture/offline.md) §7). Departures from the plan:
+
+- **The queue has its own database per account** (`automate-outbox:<userId>`), not a store in the kept-queries database. Ending a session deletes that one; queued changes must survive it (§8).
+- **Merging happens only with changes never sent.** A create or edit sent without an answer may already be on the server, where a merged edit would be lost when the replay returns the existing record.
+- **Deleting a create never sent drops what's queued on it** (its fill-ups, say) rather than holding them as blocked, as the server's own delete would remove them with it. A create that fails or is discarded still blocks what depends on it.
+- **The field comparison is in `apps/web/src/lib/offline/resolve-change.ts`**, not `packages/shared`: only the web uses it, and the shared package has no test runner.
+- **When it runs:** queueing a change doesn't start a sync (it was queued because nothing answers); the connection coming back does. That trigger stands in for "after any successful API response". It skips the backoff at most every 30 seconds, because a connection that answers the health check while dropping every request made the engine loop in testing.
+- **Creates older than 90 days are held** until the person confirms them, in the engine rather than in a later screen, so phase 5 can't send one by accident.
+- **Files** (pending uploads) are phase 6, with the store they need.
+
+### 10.7 Phase 5 status
+
+The D3 forms save on the device when the API doesn't answer ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **The services route through the queue, not the forms.** `fuelService.create` and the rest build the change (`lib/offline/save.ts`), so every caller of an in-scope call gets the same behaviour; the hooks only tell "saved" from "saved on this device".
+- **The document form makes its id too** (documents took an id in phase 3), besides the fill-up form and the vehicle wizard.
+- **Out of D3, kept online:** restoring and deleting a vehicle, a scan's notes (no `If-Match` on the API), and backup restore.
+- **The sign-out dialog is built here**, not in phase 7, as phase 4's limits asked. The notice another account sees stays in phase 7.
+- **No row badges:** the "Waiting to sync" card lists edits and deletes as well as creates; badges on the rows themselves wait for the Stitch designs (phase 7).
+- **To design in Stitch:** "Waiting to Sync — Desktop/Mobile", "Sign Out With Unsynced Changes — Desktop/Mobile" and the quick-add "Needs a connection" state are interim designs from `design-system.md`.
+
+### 10.8 Phase 6 status
+
+Changes that need the person can be reviewed and settled, and files wait on the device ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Fix means the fields the server named**, corrected in the review dialog, rather than the full form pre-filled from the change: every refusal seen in practice (odometer order, a plate already in the garage) names its field, and it works the same for all seven records.
+- **No "Edit" with both versions, and no "keep as new"** for a change deleted on another device: "Keep mine" already sends only this device's fields, and a deleted record's change can be discarded.
+- **Files are kept as `ArrayBuffer`s** in the queue's own database (version 2, store `files`), not `Blob`s: every browser stores those, and test IndexedDB doesn't clone `Blob`s.
+- **A document's files are queued when the document is saved**, not when picked, so they follow its create; a file picked while the API answers uploads at once as before.
+- **The 100 MB cap and the storage warning** move to phase 8 with the rest of the quota work.
+- **To design in Stitch:** "Resolve Change — Desktop/Mobile" (the review dialog), interim from `design-system.md`.
+
+### 10.9 Phase 7 status
+
+The header indicator, the Sync centre, the "as of" line on the dashboard and analytics, the iPhone install hint and the notice about another account's changes are built ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Built before the Stitch screens:** "Sync Centre — Desktop/Mobile", the header indicator, the "as of" line and the install hint are interim designs from `design-system.md`, to design in Stitch and compare.
+- **The Sync centre lives under Settings** (`/settings/sync`, also in the account menu and behind the header indicator), not in the sidebar: it's needed rarely, and the header points to it whenever something's waiting.
+- **No row badges** on the lists: each list's "Waiting to sync" card already names its changes, edits and deletes included.
+- **Another account's changes are counted, not named:** saying whose they are would show one account's details to another.
+- **The install hint shows on iPhone and iPad only**, until dismissed; other browsers don't clear storage after a week.
+
+### 10.10 Phase 8 status
+
+Storage limits, the CSP and the performance checks are done ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Split in two:** the second write wave (reminders, schedules, inspections, notification actions) is phase 8b. It needs `If-Match` on those records in the API first (§10.6), so it's a change of its own.
+- **The CSP is a meta tag** in the built `index.html`, not a header per host: Caddy, Pages and the test preview all serve it, and the inline theme script's hash is worked out at build time. It applies to every build, not only with `VITE_OFFLINE`. `connect-src`, `img-src` and `frame-src` allow HTTPS, because the storage host is a deployment setting; scripts are limited to the site.
+- **No Background Sync hint** (D9): an open window already syncs when the connection comes back, and with none open the worker can't sync without a token.
+- **No new chunk budget check:** the start-up chunk was over Vite's 700 kB warning before offline support; the offline share (35 kB) is recorded in offline.md §11.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

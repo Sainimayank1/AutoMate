@@ -5,6 +5,7 @@ import type {
   Trip,
   TripBulkValues,
   TripCategoryValues,
+  TripCost,
   TripImportValues,
   UpdateTripCostValues,
   UpdateTripValues,
@@ -34,6 +35,7 @@ import type {
 } from "@/features/trips/services/trips-service";
 import { tripsService } from "@/features/trips/services/trips-service";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 
 export function useTripOverview(params: TripOverviewParams, enabled = true) {
@@ -171,8 +173,9 @@ export const handledByForm = () => {};
 export function useCreateTrip() {
   const sync = useSyncTrips();
   return useMutation({
-    mutationFn: (values: CreateTripValues) => tripsService.create(values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateTripValues) => answer(await tripsService.create(values)),
+    onSuccess: async (trip) => {
+      if (keptOnDevice(trip)) return;
       await sync();
       toast.success("Trip saved.");
     },
@@ -182,9 +185,14 @@ export function useCreateTrip() {
 
 export function useUpdateTrip(id: string) {
   const sync = useSyncTrips();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateTripValues) => tripsService.update(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateTripValues) =>
+      answer(
+        await tripsService.update(id, values, queryClient.getQueryData<Trip>(tripsKeys.detail(id))),
+      ),
+    onSuccess: async (trip) => {
+      if (keptOnDevice(trip)) return;
       await sync();
       toast.success("Trip updated.");
     },
@@ -196,8 +204,9 @@ export function useDeleteTrip() {
   const queryClient = useQueryClient();
   const sync = useSyncTrips();
   return useMutation({
-    mutationFn: (trip: Trip) => tripsService.remove(trip.id),
-    onSuccess: async (_, trip) => {
+    mutationFn: async (trip: Trip) => answer(await tripsService.remove(trip)),
+    onSuccess: async (result, trip) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: tripsKeys.detail(trip.id) });
       await sync();
       toast.success("Trip deleted.");
@@ -308,17 +317,23 @@ function useSyncMoney() {
 export function useSaveTripCost(tripId: string) {
   const sync = useSyncMoney();
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       id,
       values,
+      seen,
     }: {
       id?: string;
       values: CreateTripCostValues | UpdateTripCostValues;
+      /** The cost as the page loaded it, when editing. */
+      seen?: TripCost;
     }) =>
-      id
-        ? tripsService.updateCost(tripId, id, values)
-        : tripsService.createCost(tripId, values as CreateTripCostValues),
-    onSuccess: async (_, { id }) => {
+      answer(
+        await (id
+          ? tripsService.updateCost(tripId, id, values, seen)
+          : tripsService.createCost(tripId, values as CreateTripCostValues)),
+      ),
+    onSuccess: async (cost, { id }) => {
+      if (keptOnDevice(cost)) return;
       await sync();
       toast.success(id ? "Cost updated." : "Cost added.");
     },
@@ -329,8 +344,9 @@ export function useSaveTripCost(tripId: string) {
 export function useDeleteTripCost(tripId: string) {
   const sync = useSyncMoney();
   return useMutation({
-    mutationFn: (id: string) => tripsService.removeCost(tripId, id),
-    onSuccess: async () => {
+    mutationFn: async (cost: TripCost) => answer(await tripsService.removeCost(tripId, cost)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       await sync();
       toast.success("Cost deleted.");
     },

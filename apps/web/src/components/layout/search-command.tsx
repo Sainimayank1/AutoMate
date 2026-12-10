@@ -16,7 +16,7 @@ import { useNavigate } from "react-router";
 
 import { appModules } from "@/app/modules";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
-import { shortcuts } from "@/components/layout/quick-add-shortcuts";
+import { NEEDS_CONNECTION, useShortcuts } from "@/components/layout/quick-add-shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -76,6 +76,7 @@ export function SearchCommand() {
   const [recent, setRecent] = useState<string[]>(readRecent);
   const navigate = useNavigate();
   const { activeVehicle } = useActiveVehicle();
+  const quickActions = useShortcuts(activeVehicle?.id);
   const search = useSearch(text);
 
   useEffect(() => {
@@ -207,10 +208,20 @@ export function SearchCommand() {
               <>
                 <CommandSeparator />
                 <CommandGroup heading="Quick actions">
-                  {shortcuts(activeVehicle?.id).map(({ label, icon: Icon, href }) => (
-                    <CommandItem key={label} value={`add ${label}`} onSelect={() => go(href)}>
+                  {quickActions.map(({ label, icon: Icon, href, needsConnection }) => (
+                    <CommandItem
+                      key={label}
+                      value={`add ${label}`}
+                      disabled={needsConnection}
+                      onSelect={() => go(href)}
+                    >
                       <Icon />
                       Add {label.toLowerCase()}
+                      {needsConnection && (
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {NEEDS_CONNECTION}
+                        </span>
+                      )}
                     </CommandItem>
                   ))}
                 </CommandGroup>

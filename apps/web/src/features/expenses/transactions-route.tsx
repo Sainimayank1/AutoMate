@@ -9,6 +9,7 @@ import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -226,6 +227,7 @@ export function Component() {
           vehicleId={filters.query.vehicleId}
         />
       )}
+      <WaitingToSync entities={["expense"]} />
       <ExpenseFilters filters={filters} vehicles={vehicles} categories={categories.data ?? []} />
 
       {list.isError && !page ? (

@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { ChartNoAxesCombined, Printer } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { FiguresAsOf } from "@/components/common/figures-as-of";
 import { PageContainer } from "@/components/common/page-container";
 import { PageHeader } from "@/components/common/page-header";
 import { Segmented } from "@/components/common/segmented";
@@ -93,6 +94,7 @@ export function Component() {
           </>
         }
       />
+      {data && <FiguresAsOf updatedAt={analytics.dataUpdatedAt} />}
 
       {analytics.isError && !data ? (
         <ErrorState

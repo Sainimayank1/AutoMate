@@ -21,7 +21,7 @@ test("a 'Keep me signed in' session opens the app offline and picks up again onl
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 1, name: "Your garage" })).toBeVisible();
   // The service worker controls the page only once it has installed, so the app shell is cached.
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
 
   await context.setOffline(true);
   await page.reload();
@@ -46,7 +46,7 @@ test("pages seen online open offline with their data; others say they aren't sav
   await addVehicle(account);
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
 
   await context.setOffline(true);
   await page.reload();
@@ -62,31 +62,44 @@ test("pages seen online open offline with their data; others say they aren't sav
   await expect(page.getByText("Couldn't load workshops")).toBeHidden();
 });
 
+// Functions, not strings: the app's CSP refuses evaluating strings in the page.
+/** The app's service worker controls the page. */
+const CONTROLLED = () => navigator.serviceWorker.controller !== null;
+
 /** True once the warm-up has finished and kept its full copies (offline.md §5). */
-const PREPARED = `(async () => {
+const PREPARED = async () => {
   const name = (await indexedDB.databases())
     .map((db) => db.name)
-    .find((db) => db && db.startsWith("automate-offline:"));
+    .find((db) => db?.startsWith("automate-offline:"));
   if (!name) return false;
-  return new Promise((resolve) => {
+  return new Promise<boolean>((resolve) => {
     const open = indexedDB.open(name);
     open.onerror = () => resolve(false);
     open.onsuccess = () => {
       const db = open.result;
-      if (!db.objectStoreNames.contains("queries")) return db.close(), resolve(false);
+      if (!db.objectStoreNames.contains("queries")) {
+        db.close();
+        return resolve(false);
+      }
       const read = db.transaction("queries").objectStore("queries").get("meta-warm-up");
-      read.onsuccess = () => (db.close(), resolve(!!read.result));
-      read.onerror = () => (db.close(), resolve(false));
+      read.onsuccess = () => {
+        db.close();
+        resolve(!!read.result);
+      };
+      read.onerror = () => {
+        db.close();
+        resolve(false);
+      };
     };
   });
-})()`;
+};
 
 test("lists filter offline, with filters never used online", async ({ page, context }) => {
   const account = await signUp(page.request, "Arjun Mehta");
   await addVehicle(account); // one fill-up, so one fuel expense of ₹3,129.60
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
-  await page.waitForFunction("navigator.serviceWorker.controller !== null");
+  await page.waitForFunction(CONTROLLED);
   await page.waitForFunction(PREPARED);
 
   await context.setOffline(true);
@@ -95,4 +108,113 @@ test("lists filter offline, with filters never used online", async ({ page, cont
   await expect(page.getByText(/^Offline · updated /)).toBeVisible();
   await page.goto("/expenses/transactions?vehicle=all&source=MANUAL");
   await expect(page.getByText("No expenses match these filters")).toBeVisible();
+});
+
+test("a fill-up saved offline waits on this device, then syncs once the connection is back", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account); // last reading 8,300 km
+  await page.goto("/fuel");
+  await expect(page.getByText(/Full-tank mileage tracking/)).toBeVisible();
+  await page.waitForFunction(CONTROLLED);
+  await page.waitForFunction(PREPARED);
+
+  await context.setOffline(true);
+  await page.goto("/fuel/new");
+  await page.getByLabel("Odometer reading").fill("8760");
+  await page.getByLabel("Quantity (L)").fill("32.4");
+  await page.getByRole("button", { name: "Save fuel log" }).click();
+
+  // Kept on the device, said so, and shown apart from the server's figures.
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/fuel$/);
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText(/^Fill-up · \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+
+  // A reload doesn't lose it; the header says so and opens the Sync centre, which lists it.
+  await page.reload();
+  await expect(waiting.getByText(/^Fill-up · /)).toBeVisible();
+  await page.getByRole("link", { name: "Offline · 1 waiting" }).click();
+  await expect(page.getByRole("heading", { name: "Sync centre" })).toBeVisible();
+  await expect(waiting.getByText(/^Fill-up · /)).toBeVisible();
+
+  // Back online it's sent: off the waiting list, onto the recently synced one.
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByText("Everything is synced")).toBeVisible();
+  const recent = page.getByRole("region", { name: "Recently synced" });
+  await expect(recent.getByText(/^Fill-up · /)).toBeVisible();
+
+  // And it's in the history, from the server.
+  await page.goto("/fuel");
+  await expect(visible(page, "8,760 km")).toBeVisible({ timeout: 30_000 });
+});
+
+const PDF = { mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") };
+
+test("a receipt added offline waits on this device, then uploads once back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account); // its fill-up makes a fuel expense
+  const [expense] = await account.call<{ id: string }[]>("GET", "/expenses");
+  await page.goto(`/expenses/transactions/${expense!.id}`);
+  const upload = page.getByLabel("Upload receipts");
+  await expect(upload).toBeAttached();
+  await page.waitForFunction(CONTROLLED);
+
+  await context.setOffline(true);
+  await upload.setInputFiles({ name: "receipt.pdf", ...PDF });
+  await expect(
+    page.getByText("Saved on this device. It will upload when you're back online."),
+  ).toBeVisible();
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("receipt.pdf")).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Open receipt.pdf" }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("a document saved offline with a file is created, then gets the file, once back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account);
+  await page.goto("/documents");
+  await page.waitForFunction(CONTROLLED);
+  await page.waitForFunction(PREPARED);
+  await page.goto("/documents/new");
+  await expect(page.getByLabel("Document name")).toBeVisible();
+
+  await context.setOffline(true);
+  await page.getByLabel("Document name").fill("PUC certificate");
+  await page.getByLabel("Files", { exact: true }).setInputFiles({ name: "puc.pdf", ...PDF });
+  await expect(page.getByText("Uploads when you're back online")).toBeVisible();
+  await page.getByRole("button", { name: "Save to vault" }).click();
+
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/documents$/);
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("PUC certificate")).toBeVisible();
+  await expect(waiting.getByText("puc.pdf")).toBeVisible();
+
+  // The document first, then its file joins it.
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  const [document] = await account.call<{ name: string; files: { fileName: string }[] }[]>(
+    "GET",
+    "/documents",
+  );
+  expect(document).toMatchObject({ name: "PUC certificate", files: [{ fileName: "puc.pdf" }] });
 });

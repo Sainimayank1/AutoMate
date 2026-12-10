@@ -33,6 +33,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useLogout } from "@/features/auth/hooks/use-auth";
+import { useSignOut } from "@/features/auth/hooks/use-sign-out";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import { usePushDevice } from "@/features/notifications/hooks/use-push";
@@ -110,7 +111,7 @@ export function Component() {
   const [dialog, setDialog] = useState<
     "profile" | "email" | "password" | "delete" | "everywhere" | null
   >(null);
-  const logout = useLogout();
+  const { signOut, pending: signingOut, dialog: signOutDialog } = useSignOut();
   const logoutEverywhere = useLogout({ everywhere: true });
 
   if (!user) return null;
@@ -161,7 +162,7 @@ export function Component() {
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            <Button variant="outline" onClick={signOut} disabled={signingOut}>
               Sign out
             </Button>
             <Button variant="outline" onClick={() => setDialog("everywhere")}>
@@ -180,6 +181,7 @@ export function Component() {
       {dialog === "email" && (
         <ChangeEmailDialog open onOpenChange={(open) => !open && setDialog(null)} />
       )}
+      {signOutDialog}
       <ConfirmDialog
         open={dialog === "everywhere"}
         onOpenChange={(open) => !open && setDialog(null)}

@@ -312,6 +312,8 @@ Take a signed-in user saving a fill-up:
 
 **SEC-11 · LOW · P2 · Reviewer: no Content-Security-Policy on the web app**
 
+- **Status (10/12/2026):** CSP added as a meta tag in the built `index.html` (offline phase 8; `docs/architecture/security.md`). HSTS in Caddy is still open.
+
 - **Where:** `apps/web/public/_headers:2-6`, `deploy/Caddyfile:8-14`.
 - **Impact:** A future XSS could read the in-memory access token. React escaping keeps today's risk low.
 - **Fix:** A strict CSP (`script-src 'self' 'wasm-unsafe-eval'`, allowlists for `connect-src` and `img-src`, `frame-ancestors 'none'`), plus HSTS in Caddy.

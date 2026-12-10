@@ -196,6 +196,7 @@ component → feature hook (useQuery/useMutation) → feature service → reques
   - **Response interceptor:** converts every failure to `ApiError`. On a 401 from a non-auth route it refreshes once and replays the request (§4a).
 - `request<T>(config)` returns the envelope's `data`. For a 204 response use `T = void`. For a raw file download, use `apiClient` directly.
 - List endpoints are paginated (api-conventions.md §2): `requestPage<T>(config)` returns `{ items, meta }`; `requestAllPages<T>(config)` fetches every page, only for small sets the UI needs whole (vehicles). Keep page, filters and search in the query key and send them as params; render `<Pager>` and pass one page to `DataTable` with `paginate={false}`. Tests answer list endpoints with `okPage(items, meta?)`.
+- **Writes that may wait offline** (offline.md §8): a service call in the offline scope uses `saveCreate` / `saveEdit` / `saveDelete` / `saveAction` from `lib/offline/save.ts` instead of `request`, and its hook unwraps the result with `answer()`, which is `null` when the change waits on the device; `keptOnDevice(result)` then says so in place of the success toast. Everything else uses `request`.
 - `ApiError` has:
   - `message`: always safe to show. 5xx and unparseable responses get a generic message.
   - `status`: null when there was no response.

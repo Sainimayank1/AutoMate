@@ -119,11 +119,77 @@ The API takes writes replayed from a device that was offline. The web doesn't qu
 
 Ownership checks are unchanged: every write still finds its record by id and account, and an id from another account is 404 or 409 without its data.
 
-## 7. Install icons
+## 7. Offline writes: the queue and the sync engine (phase 4)
+
+The engine that keeps changes on the device and sends them later. The forms that use it are in §8; its screens for failures and conflicts come in phases 6–7.
+
+- **Saving** (`requestOrQueue` in `lib/offline/save.ts`, which pages load; the engine loads apart). Online first (D2): the change is sent at once, and the server's own errors (field errors, a duplicate plate) come straight back to the form as before. It is kept on the device only when the API doesn't answer (no response, timeout, 502–504), the device is offline, or an earlier change it follows is still queued. Storing it can fail (quota, blocked storage); then the call rejects and the form must not say "saved". Without "Keep me signed in", or with offline support off, it's a plain request.
+- **The queue** (`lib/offline/outbox.ts`): its own IndexedDB database per account, `automate-outbox:<userId>`, apart from the kept queries. Ending a session deletes those, never this. Only the signed-in account's queue is opened, so one account's changes are never sent with another's token. Each change records its request, the record's version as last seen (`If-Match`), the queued creates it needs, its status, attempts and last error. The last 50 sent are listed.
+- **Merging** keeps the queue short, only with changes never sent (once sent, the server may already have one): an edit joins the create or edit before it (keeping the first edit's base), a delete replaces an edit, and deleting a create never sent drops it with everything queued on it.
+- **Sending** (`syncNow`): oldest first, one tab at a time (Web Lock `automate:sync:<userId>`; other tabs hear of changes over a `BroadcastChannel`). Requests go through `apiClient` with `X-AutoMate-Op` and `If-Match`. A change that fails or conflicts holds back only the changes that need it ("blocked") and later changes to the same record; the rest carry on. No answer stops the run. After changes go through, every query is refreshed so the server's figures replace the queued ones.
+- **Answers:**
+
+  | Answer                              | Then                                                                  |
+  | ----------------------------------- | --------------------------------------------------------------------- |
+  | 2xx, or 404 to a delete             | Done: off the queue                                                   |
+  | No answer, 502–504                  | Retried after 2 s × 2ⁿ (at most 5 min, random within that), no limit  |
+  | 429                                 | Retried after `Retry-After`, or the same backoff                      |
+  | Other 5xx                           | Retried the same way, 8 times, then failed                            |
+  | 401 (after the token refresh), 426  | Everything paused until signed in again, or until a newer build loads |
+  | 400, 403, 409, 413, 404 to a create | Failed, with the server's field errors                                |
+  | 404 to an edit, 410                 | Conflict: deleted on the server                                       |
+  | 412                                 | The record is read and compared field by field (below)                |
+
+- **After a 412** (`lib/offline/resolve-change.ts`, pure): if every field the edit sets already has that value on the server, it's done (an earlier answer was lost). If the server changed none of those fields (a side effect such as the odometer), it's sent once more on the server's version. Otherwise it's a conflict naming the fields, with the server's record kept for the person. A delete conflicts when any field it saw changed. Amounts, times in any offset, blanks and sets of ids compare the way the API reads them.
+- **Creates older than 90 days** (the time the server remembers deleted ids) are held as failed until the person confirms them, so a replay can't bring back a record deleted since.
+- **When it runs** (`startSync`, loaded apart from the start-up chunk): at start and whenever a session is restored, when the API answers again (skipping the backoff at most every 30 seconds, so a connection that answers the health check while dropping requests can't loop), when the page comes back into view, every minute while changes wait, and when another tab queues one. A change cut short by a reload is sent again (safe: client ids and `If-Match`). The app is never reloaded for the queue.
+- **State for the screens** (`stores/sync-store.ts`): counts waiting, blocked, failed and in conflict; whether it's sending or paused (and why); the last successful sync.
+
+## 8. Offline writes: the forms (phase 5)
+
+The D3 scope saves on the device when the API doesn't answer: fill-ups, expenses, service records, trips and their costs (create, edit, delete), vehicles (create, edit, archive), document details, and a fault code scan's save.
+
+- **Services, not pages, decide.** Each in-scope service call goes through `saveCreate`, `saveEdit`, `saveDelete` or `saveAction` (`lib/offline/save.ts`), which build the change for `requestOrQueue`: the entity, the URL, the label shown in "Waiting to sync" ("Fill-up · 07/12/2026", the expense's title), and the records it needs (its vehicle, its trip). Everything else stays online only.
+- **Client ids.** A create carries an id made on the device: the forms that made one already keep it, the fill-up form, the vehicle wizard and the document form now make one too, and `saveCreate` adds one otherwise. A retried or replayed create then returns the same record (§6).
+- **Versions.** An edit sends the record's `updatedAt` as last seen (from the query cache, the page's own copy) and the values of the fields it sets; a delete sends the values of every editable field (the update schema's). The engine sends `If-Match` from them and compares field by field after a 412 (§7). A trip cost is read back at `/trip-costs/:id`.
+- **What the person sees.** A hook's mutation resolves `null` when the change waits on the device. Its success step then says "Saved on this device. It will sync when you're back online." (or "Deleted on this device…") instead of "saved", and skips what needs the server's record (refreshing the lists, making a new vehicle the active one). A form that would open the new record goes to its list instead.
+- **"Waiting to sync"** (`components/common/waiting-to-sync.tsx`): a card above the fill-ups, expenses, service history, trips, documents, garage and saved scans, listing that list's changes with what they are (new, edited, deleted, archived) and their state (waiting, held back, couldn't sync, changed elsewhere). It reads the queue itself (a query kept out of the cache, refreshed after every save and sync) and is never merged into the list or its totals, which stay the server's figures.
+- **Quick actions offline:** the add forms in D3 stay available; the others (a reminder) show "Needs a connection" instead of a link, in the quick-add sheet, the header's "+" menu and search. Without "Keep me signed in" nothing can wait on the device, so every one needs the connection.
+- **Signing out with changes waiting** asks first: "3 changes haven't synced", with "Sync now" (sends them, then signs out once none is left) and "Sign out and delete them". The queue is deleted only after the server confirms the sign-out, so a failed sign-out loses nothing. "Sign out everywhere" keeps them for the next sign-in.
+- **Backup restore stays online only:** attaching restored files to a document uses its own plain request.
+
+### Conflicts, fixes and files (phase 6)
+
+- **Review** (`components/common/review-change.tsx`, from the "Review" button on a row of "Waiting to sync" that couldn't sync or changed elsewhere). The actions are in `lib/offline/queue-actions.ts`:
+  - **Changed on another device** (an edit): each field both sides changed, "On this device" beside "On the server". **Keep mine** sends again only the fields this device changed, on the server's latest version, so the server's other changes stay. **Keep the server's** drops the change. A conflict without fields (412 twice in a row: it's being edited right now) offers the same.
+  - **Changed after you deleted it here:** **Delete anyway** sends the delete again on the server's version; **Keep it** drops the delete.
+  - **Deleted on another device:** the change can only be discarded.
+  - **Couldn't sync:** the server's message. When it names fields the change sets (an odometer reading lower than the last, a plate already in the garage), they're shown to correct, and **Save and sync** sends the change again with them (numbers stay numbers). Otherwise **Try again** (or **Send it**, for a create held after 90 days).
+  - **Discard** always asks a second time, naming the changes that need this one (a vehicle's queued fill-ups): they're only on this device, and go with it.
+- **Files** wait on the device when their upload gets no answer: receipts and the other record attachments (the photos panel queues them under its record and lists them there), and a document's files (the form keeps them, "Uploads when you're back online", and queues them when the document is saved, after it). The bytes are kept in the account's queue database (`files`, as an `ArrayBuffer`), already downscaled as online. The engine sends them in steps: a slot, the bytes straight to storage, then confirm, which is safe to repeat; once the bytes are in, a later try only confirms. A document's file then joins its set (read, then `PATCH fileIds` with `If-Match`, read again once on 412). A file the browser has let go fails with "The file is no longer on this device. Add it again."; a document deleted meanwhile fails with that reason.
+
+### The header and the Sync centre (phase 7)
+
+- **Header indicator** (`components/layout/sync-indicator.tsx`): one short line on this device's changes, most urgent first: "Update to sync", "Sign in to sync", "2 to review", "Offline · 3 waiting" (or "Can't reach AutoMate"), "Syncing", "3 waiting". It opens the Sync centre, and says nothing when everything has synced and the API answers. Phones show its icon; the label stays for screen readers. The wording comes from `syncHeadline` in `stores/sync-store.ts`, shared with the Sync centre.
+- **Sync centre** (`/settings/sync`, `features/settings/sync-route.tsx`; also from the account menu): the status in a sentence, when the last change synced, when the offline copies were last updated, the storage the site uses and whether the browser may clear it, "Sync now" (needs the connection; "Reload to update" when the API asks for a newer build), every change waiting or needing the person ("Waiting to sync" for all records, with Review), and the last 10 synced. It reads the device only, under the queue's query key, so every save and sync refreshes it.
+- **"As of" on server figures:** the dashboard and analytics are worked out by the server, so while changes wait here they say "As of 10/12/2026, 5:16 PM, before 2 changes saved on this device", linking to the Sync centre (`components/common/figures-as-of.tsx`).
+- **Another account's changes:** signing in on a device where another account left changes shows a notice (and the Sync centre keeps it): they sync when that account signs in here again. Only the number of such accounts is read (`waitingElsewhere`), never their changes; it needs `indexedDB.databases()` (Firefox 126 and later), and says nothing without it.
+- **iPhone and iPad:** until added to the home screen, Safari may clear a site's storage after 7 days without a visit. The dashboard and the Sync centre say so once, with how to add it, until dismissed (`components/common/install-hint.tsx`).
+
+### Storage limits and the CSP (phase 8)
+
+- **A change the device can't keep** (out of space, storage refused) isn't called saved: the form stays open with its values and says why ("This device is out of space, so this wasn't saved…"). It's a 507 from `save.ts`, never "no answer", so nothing takes it for the server being away. The kept query copies already give way silently: a failed write costs offline data, never the page.
+- **Files waiting on the device stop at 100 MB per account** (`FILES_CAP_BYTES`); the next one is refused with the reason until some have uploaded.
+- **Nearly full:** above 80 % of what the browser lets the site keep, the first save kept on the device says so once per page, and the Sync centre's storage row turns to a warning.
+- **Content-Security-Policy** for the whole web app, in the built `index.html` ([security.md](security.md)).
+- **Measured:** writing the largest kept query (a 2,000-row list copy, 1.9 MB) costs about 8 ms of main-thread work in desktop Chromium (its serialisation; the commit, 20–25 ms, is off the main thread; the slowest cold run took 94 ms in all). It happens once per fetch of that list and at the daily warm-up, so it's left as it is. The start-up chunk is 899 kB (279 kB gzip).
+- **No Background Sync:** it only wakes an open AutoMate window, which already hears the connection come back (the `online` event and the probe); with no window open it could do nothing, as the worker holds no token (D9).
+
+## 9. Install icons
 
 `apps/web/public`: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (full bleed for Android's masks) and `apple-touch-icon.png` (180 px, linked from `index.html`; iOS ignores the manifest's icons). Notifications use `icon-192.png`.
 
-## 8. Tests
+## 10. Tests
 
 - Unit (Vitest; `fake-indexeddb` gives jsdom an IndexedDB, loaded in `src/test/setup.ts`): `lib/offline/accounts.test.ts` (who is kept, account switches, the 30-day limit, rollback), `lib/api-client.test.ts` ("offline support"), `stores/connectivity-store.test.ts` (states and probe), `lib/offline/app-worker.test.ts` (update prompt), `lib/offline/offline-support.test.ts` (session rules), `app/app.test.tsx` (opening offline).
 - Unit, offline reads:
@@ -134,28 +200,42 @@ Ownership checks are unchanged: every write still finds its record by id and acc
   - `lib/offline/query-cache.test.ts` ("filtering offline from a list's full copy"): an answer from the copy, dated like it; a kept view wins; nothing from a copy cut short or online;
   - `lib/offline/offline-reads.test.tsx`: a trip search never made online, answered from the warm-up's copy;
   - `apps/api/test/list-filters.e2e-spec.ts`: the shared rules against the API, list by list, with summaries, a page and `%`/`_` searches.
-- Browser (`e2e/offline.spec.ts`), three tests:
+- Browser (`e2e/offline.spec.ts`), four tests:
   - Signs up, goes offline and reloads: the shell opens on the same page, still signed in and dated. Back online, the session is confirmed and the page is live.
   - A garage seen online shows its vehicle offline after a reload. A page never opened (workshops) says "Not available offline" and loads once back online.
   - After the warm-up, expenses filtered by source offline show the fill-up's expense, or "No expenses match these filters".
+  - A fill-up saved offline: "Saved on this device", listed under "Waiting to sync", still there after a reload, then sent once back online and shown in the history.
 
   They need a preview of a build made with `VITE_OFFLINE=true` and skips otherwise; CI's browser job builds with the flag on.
 
+- Offline writes, the queue and engine (unit): `lib/offline/outbox.test.ts` (order and dependencies, kept across a reload, every merge rule, never merging into a sent change, the recent list); `lib/offline/sync-engine.test.ts` (online first, queued without an answer and sent later with the same operation id, queued behind an earlier change, kept when the session ends, order and `If-Match`, blocking only what depends on a refused change, backoff and its reset, pauses, a stale create, deletes and tombstones, the three 412 outcomes, every answer class, reconnect and sign-in triggers); `lib/offline/resolve-change.test.ts`.
+- Offline writes, the forms (unit): `lib/offline/offline-writes.test.tsx` (ids made for creates, an edit's and a delete's version and fields, every offline record's editable fields, the sign-out dialog: delete after signing out, kept when signing out fails, sync first, and quick actions offline); `features/fuel/fuel.test.tsx` (a fill-up with no answer: the form's id, the toast, the list, and "Waiting to sync").
+- Conflicts and files (unit): `lib/offline/conflicts-and-files.test.tsx` (a receipt's three steps and the file let go after; confirm only once the bytes are in; a document's file after its queued create, joined on the version read; a file the browser dropped; keep mine with only this device's fields on the server's version; a fix's numbers; discard with what needs it; the review dialog for a conflict and for a discard; the photos panel offline); `lib/offline/outbox.test.ts` (a version 1 queue kept through the upgrade, and files).
+- Header and Sync centre (unit): `lib/offline/sync-centre.test.tsx` (what the header says, in order; the header's link to the Sync centre, which lists what waits and what synced, and "Sync now"; offline, with another account's changes counted but not shown; other accounts counted, empty queues not; the "as of" line; the install hint dismissed for good).
+- Storage limits (unit): `lib/offline/storage-limits.test.ts` (a change the device can't keep isn't queued and the form gets why; files stop at 100 MB; the nearly-full warning once).
+- Browser, CSP: `e2e/security.spec.ts` visits the main pages, uploads a file and opens its preview, and fails on any violation the browser reports. The browser tests pass page code as functions, never strings, which the CSP would refuse.
+- Browser, header and Sync centre: the offline fill-up test in `e2e/offline.spec.ts` follows the header's "Offline · 1 waiting" to the Sync centre, then sees it synced there.
+- Browser, conflicts and files: `e2e/offline.spec.ts` adds a receipt added offline (uploaded once back online and listed) and a document saved offline with a file (created, then the file joins it).
 - Offline writes, API side: `apps/api/test/offline-sync.e2e-spec.ts`: creates sent again (vehicle, fill-up, document; another vehicle or account is 409 with nothing of theirs), 410 after a delete and after a vehicle's cascade, `If-Match` (as seen, changed since, absent, malformed, another account's record), a delete sent again, 426 before sign-in, and the 90-day and account-deletion clean-up. `src/config/logger.config.spec.ts`: the logged operation id.
 
-## 9. Limits
+## 11. Limits
 
 - **Filters on other lists** (schedules, workshops, notifications, stations, plans and the rest) work offline only for the exact views seen online.
 - **Full copies are as old as the last warm-up** (at most a day while online; one restored offline is refreshed once back online). A change made since then shows in a filtered view only after the next warm-up; the "updated" time says how old it is. Lists longer than 2,000 rows don't filter offline.
 - **Sorting text** (document names) follows the database's collation on the server and code-point order on the device. They agreed in the parity test against the development database (names differing only in case included); a database with another collation could order such names differently.
 - **Not kept until seen or warmed up:** a page needs a visit online first, apart from what the warm-up fetches. The warm-up covers only queries with fixed keys: first pages of lists and the default views.
 - **Older copies:** a kept query that a write invalidated while it wasn't on screen keeps its older copy until it's next seen online. Its "updated" time says how old it is.
-- **No offline writes yet** (phases 4–5). The API is ready for them (§6).
-- **Deleted ids are kept 90 days.** A device that replays a create after longer would make the record again, so the queue must ask the user before replaying a create older than that (phase 4, assessment §5.3). The clean-up runs at start-up and after uploads, not on a timer.
+- **No badges on the list rows themselves:** a list's changes are in its "Waiting to sync" card, and every change in the Sync centre. A fix covers the fields the server names; anything else is "Try again" or discard, not the full form with both versions. A change deleted on another device can't be kept as a new record.
+- **A record queued offline isn't in its list or totals** until it syncs, and can't be opened: its detail page is the server's. A vehicle added offline can't take fill-ups or other records until it syncs. An edit opened from the record's page goes back to that page, which shows the version from before the edit until it syncs.
+- **Files on the device stop at 100 MB per account**, each still checked for type and the 10 MB limit. A file confirmed while its answer was lost is uploaded again, as a second copy. Removing a file still needs the connection.
+- **Not offline yet:** reminders, schedules, inspections and notification actions (phase 8b); workshops, parts, plans, budgets and recurring payments; a scan's notes; and restoring or deleting a vehicle.
+- **Another account's changes** are only counted where the browser lists its databases (not Firefox before 126). They're never shown to the account signed in, nor sent for it; they wait for their own account.
+- **Without Web Locks** (Safari before 15.4) two tabs may send the same change at once; the server keeps one.
+- **Deleted ids are kept 90 days.** The queue holds a create older than that until the person confirms it (§7). The clean-up runs at start-up and after uploads, not on a timer.
 - **A vehicle's version moves on its own** when a fill-up, trip or service raises its odometer, so a vehicle edit queued with an older `If-Match` gets 412. The queue must re-read the vehicle after its own writes, or phase 6 shows it as a conflict.
 - **Replays under another vehicle** are 409, not the existing record: the device keeps the operation as failed (phase 6).
-- **Still to design in Stitch:** the header indicator and the Sync centre (phase 7). The freshness line and the "Not available offline" state are interim designs that follow `design-system.md`.
+- **Still to design in Stitch:** the header indicator, the Sync centre, the "as of" line and the install hint are interim designs, like the freshness line, the "Not available offline" state, the "Waiting to sync" card, the sign-out dialog with unsynced changes, the "Needs a connection" quick actions and the review dialog are interim designs that follow `design-system.md`.
 - **The persister is experimental** in TanStack Query 5, which is why its version is pinned. The fallback is the whole-cache persister (assessment §9.5).
-- **Start-up chunk:** the offline code adds about 15 kB minified (about 5 kB gzipped) since `main` (864 → 880 kB). That chunk was already over the 700 kB warning (frontend.md §12).
+- **Start-up chunk:** the offline code adds about 35 kB minified since `main` (864 → 899 kB): 15 kB for offline writes and review, 3 kB for the header indicator, the "as of" line and the install hint (the save helpers, the queue and the new components load with the pages; the engine, 6 kB, and the Sync centre, 4 kB, load apart). That chunk was already over the 700 kB warning (frontend.md §12).
 - iPhone: a session survives a reload only when the API is on the same site as the app (the Pages proxy or one shared domain, `security.md` §4); otherwise Safari drops the refresh cookie and there is no "Keep me signed in" to carry on.
 - The registry keeps the profile's email in plain form. Browser storage isn't encrypted; anyone with the unlocked device and its browser profile can read it, as they could open the signed-in app.

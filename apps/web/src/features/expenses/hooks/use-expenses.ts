@@ -1,6 +1,8 @@
 import type {
   CreateExpenseCategoryValues,
+  CreateExpenseValues,
   CreateRefundValues,
+  ExpenseDetail,
   OwnershipQuery,
   UpdateExpenseCategoryValues,
   UpdateExpenseValues,
@@ -17,6 +19,7 @@ import {
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 
 export const expenseKeys = {
   all: ["expenses"] as const,
@@ -174,8 +177,9 @@ const handledByForm = () => {};
 export function useCreateExpense() {
   const sync = useSyncExpenses();
   return useMutation({
-    mutationFn: expenseService.create,
-    onSuccess: async () => {
+    mutationFn: async (values: CreateExpenseValues) => answer(await expenseService.create(values)),
+    onSuccess: async (expense) => {
+      if (keptOnDevice(expense)) return;
       await sync();
       toast.success("Expense saved.");
     },
@@ -185,9 +189,18 @@ export function useCreateExpense() {
 
 export function useUpdateExpense(id: string) {
   const sync = useSyncExpenses();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateExpenseValues) => expenseService.update(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateExpenseValues) =>
+      answer(
+        await expenseService.update(
+          id,
+          values,
+          queryClient.getQueryData<ExpenseDetail>(expenseKeys.detail(id)),
+        ),
+      ),
+    onSuccess: async (expense) => {
+      if (keptOnDevice(expense)) return;
       await sync();
       toast.success("Expense updated.");
     },
@@ -197,9 +210,17 @@ export function useUpdateExpense(id: string) {
 
 export function useDeleteExpense() {
   const sync = useSyncExpenses();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: expenseService.remove,
-    onSuccess: async (_, id) => {
+    mutationFn: async (id: string) =>
+      answer(
+        await expenseService.remove(
+          id,
+          queryClient.getQueryData<ExpenseDetail>(expenseKeys.detail(id)),
+        ),
+      ),
+    onSuccess: async (result, id) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       await sync(id);
       toast.success("Expense deleted.");
     },

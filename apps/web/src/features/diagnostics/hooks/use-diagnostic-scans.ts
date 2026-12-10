@@ -6,6 +6,8 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { answer } from "@/lib/offline/save";
+
 import {
   type CodeListParams,
   diagnosticsService,
@@ -73,9 +75,10 @@ export function useDiagnosticScan(vehicleId: string, id: string) {
 export function useSaveScan(vehicleId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: CreateDiagnosticScanInput) => diagnosticsService.save(vehicleId, values),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) }),
+    mutationFn: async (values: CreateDiagnosticScanInput) =>
+      answer(await diagnosticsService.save(vehicleId, values)),
+    onSuccess: (scan) =>
+      scan && queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) }),
   });
 }
 
