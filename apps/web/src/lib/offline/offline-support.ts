@@ -1,0 +1,51 @@
+import { refreshSession } from "@/lib/api-client";
+import { forgetAccounts, rememberAccount } from "@/lib/offline/accounts";
+import { registerAppWorker } from "@/lib/offline/app-worker";
+import { queryClient } from "@/lib/query-client";
+import { useConnectivityStore, watchConnectivity } from "@/stores/connectivity-store";
+import { useSessionStore } from "@/stores/session-store";
+
+/**
+ * The session rules of offline support (docs/architecture/offline.md §3). Started once, before the
+ * first render, when VITE_OFFLINE is on.
+ */
+export function startOfflineSupport() {
+  watchConnectivity();
+
+  useSessionStore.subscribe((state, prev) => {
+    if (state.session === prev.session && state.status === prev.status) return;
+    const { status, session } = state;
+    if (status === "authenticated" && session) {
+      // Every session the server issues: keep it for offline use or not; forget any other account.
+      void rememberAccount(session);
+      if (session.persistent) {
+        registerAppWorker();
+        // A sign-in from the sign-in page, not a background refresh: a good moment to ask.
+        if (prev.status === "anonymous") void keepStorage();
+      }
+      // Back from offline: pages that failed without a connection load again.
+      if (prev.status === "offline") void queryClient.invalidateQueries();
+    } else if (status === "offline") {
+      registerAppWorker();
+    } else if (status === "anonymous" && prev.status !== "anonymous") {
+      void forgetAccounts();
+    }
+  });
+
+  // The API answers again while the session went on offline: let the server confirm it.
+  useConnectivityStore.subscribe((state, prev) => {
+    const back = state.status === "online" && prev.status !== "online";
+    if (back && useSessionStore.getState().status === "offline") void refreshSession();
+  });
+}
+
+/** Asks the browser not to evict this site's storage under pressure; a refusal changes nothing. */
+async function keepStorage() {
+  try {
+    if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
+      await navigator.storage.persist();
+    }
+  } catch {
+    // Not supported: storage stays "best effort".
+  }
+}

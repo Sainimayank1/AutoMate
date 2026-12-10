@@ -112,4 +112,9 @@ export interface AuthSession {
   accessToken: string;
   /** Access-token lifetime in seconds. */
   expiresIn: number;
+  /**
+   * "Keep me signed in": the session outlives the browser. The web app keeps data on the device
+   * for offline use only for these sessions.
+   */
+  persistent: boolean;
 }

@@ -11,8 +11,10 @@ import axios, {
   isAxiosError,
 } from "axios";
 
-import { normalizeApiError } from "@/lib/api-error";
-import { env } from "@/lib/env";
+import { isRetryableError, normalizeApiError } from "@/lib/api-error";
+import { env, offlineEnabled } from "@/lib/env";
+import { offlineAccount } from "@/lib/offline/accounts";
+import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 
 /**
@@ -44,11 +46,22 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+/** No response at all, or the host's gateway answering for an API that's down or waking up. */
+const NO_ANSWER = new Set([null, 502, 503, 504]);
+
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (offlineEnabled()) useConnectivityStore.getState().answered();
+    return response;
+  },
   async (error: unknown) => {
     const apiError = normalizeApiError(error);
     const config = isAxiosError(error) ? (error.config as RetryableConfig | undefined) : undefined;
+    if (offlineEnabled()) {
+      const connectivity = useConnectivityStore.getState();
+      if (NO_ANSWER.has(apiError.status)) connectivity.noAnswer();
+      else connectivity.answered();
+    }
 
     // Expired access token: refresh once, then replay the request with the new token.
     if (apiError.status === 401 && config && !config._retried && !isAuthRoute(config.url)) {
@@ -106,15 +119,20 @@ function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
  * Trades the refresh cookie for a new session, or marks the user signed out.
  * Runs on page load and after a 401. Concurrent callers in this tab share one request, and
  * other tabs wait their turn (see `oneTabAtATime`): the server rotates the cookie each time.
+ *
+ * With offline support on, no answer (no network, the API down or waking) isn't a "no": a
+ * "Keep me signed in" account on this device carries on offline until the server can be asked.
  */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= oneTabAtATime(() => request<AuthSession>({ method: "POST", url: "/auth/refresh" }))
-    .then(({ user, accessToken }) => {
-      useSessionStore.getState().setSession({ user, accessToken });
+    .then(({ user, accessToken, persistent }) => {
+      useSessionStore.getState().setSession({ user, accessToken, persistent });
       return true;
     })
-    .catch(() => {
-      useSessionStore.getState().clearSession();
+    .catch(async (error: unknown) => {
+      const account = offlineEnabled() && isRetryableError(error) ? await offlineAccount() : null;
+      if (account) useSessionStore.getState().setOffline(account.profile);
+      else useSessionStore.getState().clearSession();
       return false;
     })
     .finally(() => {

@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refreshSession, request } from "@/lib/api-client";
 import { ApiError, isRetryableError, normalizeApiError } from "@/lib/api-error";
+import { env } from "@/lib/env";
+import { forgetAccounts, offlineAccount, rememberAccount } from "@/lib/offline/accounts";
+import { useConnectivityStore } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
 import { fail, mockApi, ok, testSession, testUser } from "@/test/mock-api";
 
@@ -154,6 +157,64 @@ describe("expired access tokens", () => {
       status: "authenticated",
       session: { user: testUser, accessToken: "from-cookie" },
     });
+  });
+});
+
+describe("offline support (VITE_OFFLINE)", () => {
+  beforeEach(() => {
+    env.VITE_OFFLINE = "true";
+  });
+  afterEach(async () => {
+    env.VITE_OFFLINE = undefined;
+    useConnectivityStore.setState({ status: "online" });
+    await forgetAccounts();
+  });
+
+  it("carries a 'Keep me signed in' session on offline when the refresh gets no answer", async () => {
+    await rememberAccount({ user: testUser, persistent: true });
+    mockApi("offline");
+    await expect(refreshSession()).resolves.toBe(false);
+    expect(useSessionStore.getState()).toMatchObject({
+      status: "offline",
+      session: { user: testUser, accessToken: null },
+    });
+  });
+
+  it("treats the API host's gateway errors as no answer too", async () => {
+    await rememberAccount({ user: testUser, persistent: true });
+    mockApi(fail(503, "SERVICE_UNAVAILABLE", "Waking up"));
+    await refreshSession();
+    expect(useSessionStore.getState().status).toBe("offline");
+    expect(useConnectivityStore.getState().status).toBe("unreachable");
+  });
+
+  it("signs out when no account on this device may carry on offline", async () => {
+    mockApi("offline");
+    await refreshSession();
+    expect(useSessionStore.getState().status).toBe("anonymous");
+  });
+
+  it("signs out when the server says the session is over", async () => {
+    await rememberAccount({ user: testUser, persistent: true });
+    mockApi(fail(401, "UNAUTHORIZED", "Your session has expired."));
+    await refreshSession();
+    expect(useSessionStore.getState().status).toBe("anonymous");
+    expect(useConnectivityStore.getState().status).toBe("online");
+  });
+
+  it("keeps the session's 'Keep me signed in' flag", async () => {
+    mockApi(ok({ ...testSession("fresh"), persistent: false }));
+    await refreshSession();
+    expect(useSessionStore.getState().session?.persistent).toBe(false);
+  });
+
+  it("changes nothing when offline support is off", async () => {
+    env.VITE_OFFLINE = undefined;
+    await rememberAccount({ user: testUser, persistent: true });
+    mockApi("offline");
+    await refreshSession();
+    expect(useSessionStore.getState().status).toBe("anonymous");
+    expect(await offlineAccount()).not.toBeNull();
   });
 });
 

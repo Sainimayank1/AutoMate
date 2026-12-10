@@ -140,7 +140,7 @@ Email + password. There is no Google or OTP sign-in.
 | `POST /auth/reset-password`       | Uses the link's token once, sets the password, verifies the address and signs every device out                                                                                             |
 | `GET /users/me`                   | The signed-in user's profile (bearer token)                                                                                                                                                |
 
-Verify-email, login and refresh return `AuthSession` (`{ user, accessToken, expiresIn }`, from `@automate/shared`). The flows, limits and emails are in [authentication.md](authentication.md).
+Verify-email, login and refresh return `AuthSession` (`{ user, accessToken, expiresIn, persistent }`, from `@automate/shared`; `persistent` is "Keep me signed in"). The flows, limits and emails are in [authentication.md](authentication.md).
 
 **Tokens and sessions:**
 

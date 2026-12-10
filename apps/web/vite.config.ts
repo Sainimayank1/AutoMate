@@ -2,10 +2,33 @@ import { fileURLToPath, URL } from "node:url";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    // src/sw.ts: push always; the app shell too when VITE_OFFLINE is on (docs/architecture/offline.md).
+    VitePWA({
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
+      injectRegister: false, // lib/offline/app-worker.ts and the push settings register it
+      manifest: false, // public/manifest.webmanifest
+      injectManifest: {
+        // Static files only. The OCR runtime and models stay out: the scan caches them on first use.
+        globPatterns:
+          loadEnv(mode, process.cwd(), "VITE_").VITE_OFFLINE === "true"
+            ? ["**/*.{js,css,html,woff2,svg,png,webmanifest}"]
+            : [],
+        globIgnores: ["ocr/**"],
+      },
+      // Serves the worker in `pnpm dev` too (with nothing precached), so push can be tried locally.
+      devOptions: { enabled: true, type: "module" },
+    }),
+  ],
   // The fuel scan's reader (features/fuel/ocr) runs ONNX Runtime in a module worker; pre-bundling
   // breaks the runtime's WebAssembly loading, so it's served as published.
   worker: { format: "es" },
@@ -28,4 +51,4 @@ export default defineConfig({
     css: false,
     env: { VITE_API_BASE_URL: "http://localhost:3000/api/v1" },
   },
-});
+}));

@@ -106,10 +106,11 @@ logs at `info` unless told otherwise.
 
 ## Web app (`apps/web/.env`)
 
-| Variable            | Required | Description                                                                                                                                                                                      |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VITE_API_BASE_URL` | **yes**  | The API's base URL including the version, e.g. `http://localhost:3000/api/v1`.                                                                                                                   |
-| `VITE_MAP_TILE_URL` | no       | Map tiles (`{z}/{x}/{y}`) for the fuel station maps and trip routes. Unset uses OpenStreetMap's server, which is for light use only: point production at a self-hosted or free-tier tile server. |
+| Variable            | Required | Description                                                                                                                                                                                          |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_BASE_URL` | **yes**  | The API's base URL including the version, e.g. `http://localhost:3000/api/v1`.                                                                                                                       |
+| `VITE_MAP_TILE_URL` | no       | Map tiles (`{z}/{x}/{y}`) for the fuel station maps and trip routes. Unset uses OpenStreetMap's server, which is for light use only: point production at a self-hosted or free-tier tile server.     |
+| `VITE_OFFLINE`      | no       | `true` turns on offline support, still in progress ([offline.md](../architecture/offline.md)): the app shell is cached and a "Keep me signed in" session opens without a connection. Off by default. |
 
 These are read when the app is built (`pnpm dev` or `pnpm build`); change them, then rebuild.
 

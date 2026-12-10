@@ -30,7 +30,8 @@ How the code is organised and why:
 
 - [Backend](architecture/backend.md), [API conventions](architecture/api-conventions.md),
   [Database](architecture/database.md), [Security](architecture/security.md)
-- [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md)
+- [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md),
+  [Offline support](architecture/offline.md) (in progress; plan in [the assessment](offline-readiness-assessment.md))
 - Modules: [Dashboard](architecture/dashboard.md), [Fuel stations](architecture/fuel-stations.md),
   [Expenses](architecture/expenses.md),
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),
