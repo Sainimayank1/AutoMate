@@ -1,5 +1,5 @@
 import type { UpdateVehicleValues, Vehicle } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { attachmentsService } from "@/features/attachments/services/attachments-service";
@@ -7,6 +7,7 @@ import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { vehicleName } from "@/features/garage/constants";
 import { vehicleService } from "@/features/garage/services/vehicle-service";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
 export const vehicleKeys = {
@@ -15,12 +16,15 @@ export const vehicleKeys = {
   detail: (id: string) => ["vehicles", "detail", id] as const,
 };
 
-/** Vehicles in use (default) or the archived ones. */
-export function useVehicles({ archived = false }: { archived?: boolean } = {}) {
-  return useQuery({
+export const vehiclesQuery = (archived: boolean) =>
+  queryOptions({
     queryKey: vehicleKeys.list(archived),
     queryFn: () => vehicleService.list({ archived }),
   });
+
+/** Vehicles in use (default) or the archived ones. */
+export function useVehicles({ archived = false }: { archived?: boolean } = {}) {
+  return useQuery(vehiclesQuery(archived));
 }
 
 export function useVehicle(id: string) {
@@ -28,6 +32,7 @@ export function useVehicle(id: string) {
   return useQuery({
     queryKey: vehicleKeys.detail(id),
     queryFn: () => vehicleService.get(id),
+    ...seedOffline<Vehicle>(queryClient, ["vehicles", "list"], id),
     // Show the card's data instantly when coming from the garage list.
     placeholderData: () =>
       [false, true]

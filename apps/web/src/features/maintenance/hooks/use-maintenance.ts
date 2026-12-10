@@ -21,7 +21,7 @@ import type {
   UpdateServiceRecordValues,
   VehicleComponent,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -40,12 +40,18 @@ import type {
   WorkshopListParams,
 } from "@/features/maintenance/services/maintenance-service";
 import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
+import { seedOffline } from "@/lib/offline/seed";
 
 /** `vehicleId` may be empty while the garage loads. */
+export const maintenanceOverviewQuery = (vehicleId: string, params: OverviewParams = {}) =>
+  queryOptions({
+    queryKey: maintenanceKeys.overview(vehicleId, params),
+    queryFn: () => maintenanceService.overview(vehicleId, params),
+  });
+
 export function useMaintenanceOverview(vehicleId: string | undefined, params: OverviewParams = {}) {
   return useQuery({
-    queryKey: maintenanceKeys.overview(vehicleId ?? "", params),
-    queryFn: () => maintenanceService.overview(vehicleId!, params),
+    ...maintenanceOverviewQuery(vehicleId ?? "", params),
     enabled: !!vehicleId,
     // Changing the period keeps the page on screen, but never shows another vehicle's.
     placeholderData: (previous, previousQuery) =>
@@ -90,6 +96,7 @@ export function useSchedule(vehicleId: string, id: string, enabled = true) {
     queryKey: maintenanceKeys.detail(vehicleId, id),
     queryFn: () => maintenanceService.get(vehicleId, id),
     enabled: enabled && !!vehicleId && !!id,
+    ...seedOffline<MaintenanceSchedule>(queryClient, maintenanceKeys.lists(vehicleId), id),
     // Instant when opened from a list.
     placeholderData: () =>
       queryClient
@@ -157,10 +164,16 @@ export function useServiceRecordSummary(
 }
 
 export function useServiceRecord(vehicleId: string, id: string) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: maintenanceKeys.record(vehicleId, id),
     queryFn: () => maintenanceService.record(vehicleId, id),
     enabled: !!vehicleId && !!id,
+    ...seedOffline<ServiceRecord>(
+      queryClient,
+      [...maintenanceKeys.vehicle(vehicleId), "records"],
+      id,
+    ),
   });
 }
 
@@ -448,6 +461,7 @@ export function useWorkshop(id: string) {
     queryKey: maintenanceKeys.workshop(id),
     queryFn: () => maintenanceService.workshop(id),
     enabled: !!id,
+    ...seedOffline<ProviderProfile>(queryClient, [...maintenanceKeys.providers, "list"], id),
     // Instant when opened from a list.
     placeholderData: () =>
       queryClient

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { PageContainer } from "@/components/common/page-container";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,7 @@ import type { MapPlace } from "@/features/trips/components/trip-map";
 import { PLAN_STATUS } from "@/features/trips/constants";
 import { useTripPlan } from "@/features/trips/hooks/use-trip-plans";
 import { durationText, planTimingText } from "@/features/trips/utils/trip-text";
+import { isNotFound } from "@/lib/api-error";
 import { accountToday } from "@/utils/account-time";
 import { formatDate, formatDistance } from "@/utils/format";
 
@@ -32,7 +34,7 @@ import { formatDate, formatDistance } from "@/utils/format";
 export function Component() {
   const { planId = "" } = useParams();
   const navigate = useNavigate();
-  const { data: plan, isPending } = useTripPlan(planId);
+  const { data: plan, isPending, error, refetch } = useTripPlan(planId);
   const vehicles = [...(useVehicles().data ?? []), ...(useVehicles({ archived: true }).data ?? [])];
   const fuel = useFuelSummary(plan?.vehicleId).data;
 
@@ -43,6 +45,19 @@ export function Component() {
           <Skeleton className="h-16 w-80" />
           <Skeleton className="h-64 rounded-xl" />
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!plan && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this plan"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

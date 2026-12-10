@@ -43,7 +43,7 @@ apps/web/src/
 │   ├── api-error.ts            # ApiError + normalizeApiError + isRetryableError
 │   ├── query-client.ts         # QueryClient defaults + global error toasts
 │   ├── forms.ts                # applyServerErrors (API errors → form errors)
-│   ├── offline/                # account registry, app worker, startOfflineSupport (offline.md)
+│   ├── offline/                # account registry, kept queries, app worker, startOfflineSupport (offline.md)
 │   └── utils.ts                # shadcn CLI alias for `cn`
 ├── stores/                     # session-store (in memory), vehicle-store (persisted id),
 │                               #   connectivity-store (offline.md §3)
@@ -173,6 +173,9 @@ React Context is used only by libraries (theme, query client, sidebar, tooltip).
   - A failed background refetch while data is shown raises a toast.
   - A failed mutation raises a toast, unless the mutation has its own `onError` (forms do).
 - `Register.defaultError = ApiError`, so `error` is typed everywhere.
+- Not found vs no answer: `isNotFound(error)` (404 or 400) is the only reason to say a record doesn't exist; `isNoAnswer(error)` (no response, 502–504) means the API wasn't reached. Both are in `lib/api-error.ts`.
+- With `VITE_OFFLINE`, `configureOfflineQueries` changes these defaults: queries are kept on the device and restored, retry happens only online, and `onlineManager` follows the connectivity store ([offline.md](offline.md) §5). A page that keeps data on screen through a failed refresh (`isError && !data`) works offline unchanged.
+- Queries that run outside their page (the offline warm-up) take the hook's own `queryOptions` export (`vehiclesQuery`, `fuelEntriesQuery`, …) so the keys stay the same.
 
 ## 6. API integration
 
@@ -277,7 +280,7 @@ if (!data.length) return <EmptyState icon={Car} title="No vehicles yet" action={
 | `AppErrorFallback` (react-error-boundary) | Crashes outside the router: full-screen message plus reload                                   |
 | Root `errorElement`                       | Errors outside the shell (login)                                                              |
 | Shell `errorElement`                      | Page render errors and failed lazy chunks, shown inside the shell so navigation keeps working |
-| `ErrorState`                              | Failed queries in a page, with a retry button                                                 |
+| `ErrorState`                              | Failed queries in a page, with a retry button; offline, "Not available offline"               |
 | Toasts (sonner)                           | Mutation failures, background refetch failures, success confirmations                         |
 
 Users only ever see `ApiError.message` or fixed copy; stack traces and raw server text are never shown. Errors are logged with `console.error` until Sentry is added.

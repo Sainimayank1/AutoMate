@@ -1,0 +1,64 @@
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import {
+  expenseCategoriesQuery,
+  expenseSummaryQuery,
+} from "@/features/expenses/hooks/use-expenses";
+import { fuelEntriesQuery, fuelSummaryQuery } from "@/features/fuel/hooks/use-fuel";
+import { vehiclesQuery } from "@/features/garage/hooks/use-vehicles";
+import { maintenanceOverviewQuery } from "@/features/maintenance/hooks/use-maintenance";
+import { notificationSummaryQuery } from "@/features/notifications/hooks/use-notifications";
+import { preferencesQuery } from "@/features/settings/hooks/use-settings";
+import { tripCategoriesQuery } from "@/features/trips/hooks/use-trips";
+import { lastWarmUp, markWarmUp, refreshKept } from "@/lib/offline/query-cache";
+import { useConnectivityStore } from "@/stores/connectivity-store";
+import { useSessionStore } from "@/stores/session-store";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * "Prepare for offline" (offline.md §5): after signing in, and at most daily while online, fetch
+ * what the core screens and forms need, so they open without a connection even if not visited yet.
+ * Only for "Keep me signed in" sessions (their data is kept). Renders nothing.
+ */
+export function PrepareOffline() {
+  const client = useQueryClient();
+  const userId = useSessionStore((state) =>
+    state.status === "authenticated" && state.session?.persistent ? state.session.user.id : null,
+  );
+  const online = useConnectivityStore((state) => state.status === "online");
+  useEffect(() => {
+    if (userId && online) void prepare(client);
+  }, [client, userId, online]);
+  return null;
+}
+
+let running: Promise<void> | null = null;
+
+/** One at a time per page; a failed request just leaves that view for the next run. */
+function prepare(client: QueryClient) {
+  running ??= (async () => {
+    if (Date.now() - (await lastWarmUp()) < DAY) return;
+    const vehicles = await refreshKept(client, vehiclesQuery(false));
+    await Promise.allSettled([
+      refreshKept(client, vehiclesQuery(true)),
+      refreshKept(client, expenseCategoriesQuery()),
+      refreshKept(client, tripCategoriesQuery()),
+      refreshKept(client, notificationSummaryQuery()),
+      refreshKept(client, preferencesQuery()),
+      ...vehicles.flatMap(({ id }) => [
+        refreshKept(client, fuelEntriesQuery(id)),
+        refreshKept(client, fuelSummaryQuery(id)),
+        refreshKept(client, maintenanceOverviewQuery(id)),
+        refreshKept(client, expenseSummaryQuery(id)),
+      ]),
+    ]);
+    await markWarmUp();
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      running = null;
+    });
+  return running;
+}

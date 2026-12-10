@@ -1,5 +1,5 @@
 import type { UpdatePreferencesValues, UserProfile } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dropBrowserPush } from "@/features/notifications/hooks/use-push";
@@ -17,12 +17,15 @@ function setUser(user: UserProfile) {
   if (session) useSessionStore.getState().setSession({ ...session, user });
 }
 
-export function usePreferences() {
-  return useQuery({
+export const preferencesQuery = () =>
+  queryOptions({
     queryKey: settingsKeys.preferences,
     queryFn: settingsService.preferences,
     staleTime: 5 * 60 * 1000,
   });
+
+export function usePreferences() {
+  return useQuery(preferencesQuery());
 }
 
 /** Turning the feed on, or a new link: preferences refetch for its status. */

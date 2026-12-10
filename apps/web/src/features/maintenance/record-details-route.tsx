@@ -14,6 +14,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +33,7 @@ import {
   useDeleteServiceRecord,
   useServiceRecord,
 } from "@/features/maintenance/hooks/use-maintenance";
+import { isNotFound } from "@/lib/api-error";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
 
@@ -44,7 +46,7 @@ import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/util
 export function Component() {
   const { vehicleId = "", recordId = "" } = useParams();
   const navigate = useNavigate();
-  const { data: record, isPending } = useServiceRecord(vehicleId, recordId);
+  const { data: record, isPending, error, refetch } = useServiceRecord(vehicleId, recordId);
   const remove = useDeleteServiceRecord();
   const [deleting, setDeleting] = useState(false);
 
@@ -58,6 +60,19 @@ export function Component() {
             <Skeleton className="h-64 rounded-xl lg:col-span-4" />
           </div>
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!record && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this service record"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

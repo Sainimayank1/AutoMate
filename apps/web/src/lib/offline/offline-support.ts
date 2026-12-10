@@ -1,6 +1,7 @@
 import { refreshSession } from "@/lib/api-client";
 import { forgetAccounts, rememberAccount } from "@/lib/offline/accounts";
 import { registerAppWorker } from "@/lib/offline/app-worker";
+import { configureOfflineQueries, forgetQueries, keepQueriesFor } from "@/lib/offline/query-cache";
 import { queryClient } from "@/lib/query-client";
 import { useConnectivityStore, watchConnectivity } from "@/stores/connectivity-store";
 import { useSessionStore } from "@/stores/session-store";
@@ -11,6 +12,7 @@ import { useSessionStore } from "@/stores/session-store";
  */
 export function startOfflineSupport() {
   watchConnectivity();
+  configureOfflineQueries(queryClient);
 
   useSessionStore.subscribe((state, prev) => {
     if (state.session === prev.session && state.status === prev.status) return;
@@ -19,16 +21,19 @@ export function startOfflineSupport() {
       // Every session the server issues: keep it for offline use or not; forget any other account.
       void rememberAccount(session);
       if (session.persistent) {
+        keepQueriesFor(queryClient, session.user.id);
         registerAppWorker();
         // A sign-in from the sign-in page, not a background refresh: a good moment to ask.
         if (prev.status === "anonymous") void keepStorage();
+      } else {
+        void forgetQueries(queryClient);
       }
-      // Back from offline: pages that failed without a connection load again.
-      if (prev.status === "offline") void queryClient.invalidateQueries();
-    } else if (status === "offline") {
+    } else if (status === "offline" && session) {
+      keepQueriesFor(queryClient, session.user.id);
       registerAppWorker();
     } else if (status === "anonymous" && prev.status !== "anonymous") {
       void forgetAccounts();
+      void forgetQueries(queryClient);
     }
   });
 
