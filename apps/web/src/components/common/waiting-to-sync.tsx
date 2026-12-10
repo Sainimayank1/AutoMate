@@ -16,7 +16,7 @@ const KIND: Record<OperationKind, string> = {
   create: "New",
   update: "Edited",
   delete: "Deleted",
-  // The one action queued so far is a vehicle's archive.
+  // A vehicle's archive; other actions name themselves (`verb`).
   action: "Archived",
   upload: "File to upload",
 };
@@ -92,7 +92,7 @@ export function WaitingToSync({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{op.label}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {KIND[op.kind]}
+                    {op.verb ?? KIND[op.kind]}
                     {op.status === "blocked" && op.blockedBy && ` · Waits for ${op.blockedBy}`}
                   </p>
                 </div>
@@ -133,7 +133,7 @@ export function RecentlySynced({ changes }: { changes: Synced[] }) {
             <li key={op.opId} className="flex items-center justify-between gap-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{op.label}</p>
-                <p className="truncate text-xs text-muted-foreground">{KIND[op.kind]}</p>
+                <p className="truncate text-xs text-muted-foreground">{op.verb ?? KIND[op.kind]}</p>
               </div>
               <p className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {formatDateTime(new Date(op.syncedAt))}

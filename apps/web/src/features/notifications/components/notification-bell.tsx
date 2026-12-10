@@ -108,7 +108,7 @@ export function NotificationBell() {
                     to={item.href ?? "/notifications"}
                     className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
                     onClick={() => {
-                      if (!read) setRead.mutate({ id: item.id, read: true });
+                      if (!read) setRead.mutate({ item, read: true });
                       setOpen(false);
                     }}
                   >

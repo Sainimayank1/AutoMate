@@ -266,8 +266,10 @@ const handledByForm = () => {};
 export function useCreateSchedule(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: CreateScheduleValues) => maintenanceService.create(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateScheduleValues) =>
+      answer(await maintenanceService.create(vehicleId, values)),
+    onSuccess: async (schedule) => {
+      if (keptOnDevice(schedule)) return;
       await sync(vehicleId);
       toast.success("Schedule added.");
     },
@@ -290,9 +292,19 @@ export function useCreateSchedules(vehicleId: string) {
 
 export function useUpdateSchedule(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateScheduleValues) => maintenanceService.update(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateScheduleValues) =>
+      answer(
+        await maintenanceService.update(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<MaintenanceSchedule>(maintenanceKeys.detail(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (schedule) => {
+      if (keptOnDevice(schedule)) return;
       await sync(vehicleId);
       toast.success("Schedule updated.");
     },
@@ -303,9 +315,10 @@ export function useUpdateSchedule(vehicleId: string, id: string) {
 export function usePauseSchedule() {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: ({ schedule, paused }: { schedule: MaintenanceSchedule; paused: boolean }) =>
-      maintenanceService.setPaused(schedule.vehicleId, schedule.id, paused),
-    onSuccess: async (schedule, { paused }) => {
+    mutationFn: async ({ schedule, paused }: { schedule: MaintenanceSchedule; paused: boolean }) =>
+      answer(await maintenanceService.setPaused(schedule, paused)),
+    onSuccess: async (saved, { schedule, paused }) => {
+      if (keptOnDevice(saved)) return;
       await sync(schedule.vehicleId);
       toast.success(paused ? "Schedule paused." : "Schedule resumed.");
     },
@@ -316,9 +329,10 @@ export function useDeleteSchedule() {
   const queryClient = useQueryClient();
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (schedule: MaintenanceSchedule) =>
-      maintenanceService.remove(schedule.vehicleId, schedule.id),
-    onSuccess: async (_, schedule) => {
+    mutationFn: async (schedule: MaintenanceSchedule) =>
+      answer(await maintenanceService.remove(schedule)),
+    onSuccess: async (result, schedule) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({
         queryKey: maintenanceKeys.detail(schedule.vehicleId, schedule.id),
       });
@@ -447,9 +461,10 @@ export function useInspection(vehicleId: string, id: string) {
 export function useCreateInspection(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: CreateInspectionValues) =>
-      maintenanceService.createInspection(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateInspectionValues) =>
+      answer(await maintenanceService.createInspection(vehicleId, values)),
+    onSuccess: async (inspection) => {
+      if (keptOnDevice(inspection)) return;
       await sync(vehicleId);
       toast.success("Inspection saved.");
     },
@@ -459,10 +474,19 @@ export function useCreateInspection(vehicleId: string) {
 
 export function useUpdateInspection(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateInspectionValues) =>
-      maintenanceService.updateInspection(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateInspectionValues) =>
+      answer(
+        await maintenanceService.updateInspection(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<Inspection>(maintenanceKeys.inspection(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (inspection) => {
+      if (keptOnDevice(inspection)) return;
       await sync(vehicleId);
       toast.success("Inspection updated.");
     },
@@ -474,9 +498,10 @@ export function useDeleteInspection() {
   const queryClient = useQueryClient();
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (inspection: Inspection) =>
-      maintenanceService.removeInspection(inspection.vehicleId, inspection.id),
-    onSuccess: async (_, inspection) => {
+    mutationFn: async (inspection: Inspection) =>
+      answer(await maintenanceService.removeInspection(inspection)),
+    onSuccess: async (result, inspection) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({
         queryKey: maintenanceKeys.inspection(inspection.vehicleId, inspection.id),
       });

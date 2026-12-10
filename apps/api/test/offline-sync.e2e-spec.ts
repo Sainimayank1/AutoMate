@@ -48,7 +48,10 @@ describe("Offline sync support (e2e)", () => {
       request(app.getHttpServer())[method](`/api/v1${url}`).auth(token, { type: "bearer" });
     return {
       get: (url: string) => call("get", url),
-      post: (url: string, body: object) => call("post", url).send(body),
+      post: (url: string, body: object, version?: string) => {
+        const req = call("post", url);
+        return (version === undefined ? req : req.set("If-Match", version)).send(body);
+      },
       patch: (url: string, body: object, version?: string) => {
         const req = call("patch", url);
         return (version === undefined ? req : req.set("If-Match", version)).send(body);
@@ -277,6 +280,73 @@ describe("Offline sync support (e2e)", () => {
       for (const bad of ["*", row.updatedAt, '"yesterday"', 'W/"1"']) {
         await owner.patch(`/expenses/${row.id}`, { amount: "680" }, bad).expect(400);
       }
+    });
+
+    it("covers schedules, inspections and reminders; a reminder's done can't skip a date", async () => {
+      type Row = { id: string; updatedAt: string };
+      const schedules = `/vehicles/${car.id}/maintenance-schedules`;
+      const schedule = dataOf<Row>(
+        await owner
+          .post(schedules, {
+            name: "Engine oil & filter",
+            categoryKey: "ENGINE.ENGINE_OIL",
+            intervalKm: "10,000",
+            intervalMonths: 12,
+          })
+          .expect(201),
+      );
+      await owner.patch(`${schedules}/${schedule.id}`, { intervalMonths: 6 }).expect(200);
+      await owner
+        .patch(`${schedules}/${schedule.id}`, { intervalMonths: 9 }, versionOf(schedule))
+        .expect(412);
+      await owner.delete(`${schedules}/${schedule.id}`, versionOf(schedule)).expect(412);
+
+      const inspections = `/vehicles/${car.id}/inspections`;
+      const inspection = dataOf<Row>(
+        await owner
+          .post(inspections, {
+            kind: "SELF_CHECK",
+            templateKey: "MONTHLY",
+            title: "Monthly check",
+            date: today,
+            items: [{ area: "TYRES", label: "Tyre pressure", condition: "GOOD" }],
+          })
+          .expect(201),
+      );
+      await owner.patch(`${inspections}/${inspection.id}`, { title: "Tyre check" }).expect(200);
+      await owner
+        .patch(`${inspections}/${inspection.id}`, { title: "Old" }, versionOf(inspection))
+        .expect(412);
+      await owner.delete(`${inspections}/${inspection.id}`, versionOf(inspection)).expect(412);
+      const now = dataOf<Row>(await owner.get(`${inspections}/${inspection.id}`).expect(200));
+      await owner.delete(`${inspections}/${inspection.id}`, versionOf(now)).expect(204);
+
+      const reminder = dataOf<Row & { dueDate: string }>(
+        await owner
+          .post("/reminders", {
+            title: "Renew FASTag KYC",
+            dueDate: addDays(today, 1),
+            remindDaysBefore: 1,
+            repeat: "MONTHLY",
+          })
+          .expect(201),
+      );
+      // "Done" names its date: sent again (a lost answer), it doesn't move the date twice.
+      const occurrence = { dueDate: reminder.dueDate };
+      const done = dataOf<Row & { dueDate: string }>(
+        await owner.post(`/reminders/${reminder.id}/done`, occurrence).expect(200),
+      );
+      expect(done.dueDate > reminder.dueDate).toBe(true);
+      await owner.post(`/reminders/${reminder.id}/done`, occurrence).expect(200);
+      await owner
+        .patch(`/reminders/${reminder.id}`, { title: "KYC" }, versionOf(reminder))
+        .expect(412);
+      await owner.delete(`/reminders/${reminder.id}`, versionOf(reminder)).expect(412);
+      const after = dataOf<Row & { dueDate: string }>(
+        await owner.get(`/reminders/${reminder.id}`).expect(200),
+      );
+      expect(after.dueDate).toBe(done.dueDate);
+      await owner.delete(`/reminders/${reminder.id}`, versionOf(after)).expect(204);
     });
 
     it("leaves another account's record a 404, whatever the version", async () => {

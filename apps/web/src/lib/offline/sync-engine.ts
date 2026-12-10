@@ -56,7 +56,7 @@ export const backoff = (attempts: number, random = Math.random) =>
 
 export function outcomeOf(
   error: ApiError,
-  op: Pick<Operation, "kind" | "attempts">,
+  op: Pick<Operation, "kind" | "attempts" | "goneIsDone">,
   random = Math.random,
 ): Outcome {
   const { status } = error;
@@ -73,7 +73,7 @@ export function outcomeOf(
   // Deleted on the server: a delete is done; an edit, or a create replayed after a delete, isn't.
   if (status === 410) return { type: "conflict" };
   if (status === 404) {
-    if (op.kind === "delete") return { type: "synced" };
+    if (op.kind === "delete" || op.goneIsDone) return { type: "synced" };
     return op.kind === "update" ? { type: "conflict" } : { type: "failed" };
   }
   if (status !== null && status >= 500 && op.attempts < MAX_SERVER_ERRORS) {

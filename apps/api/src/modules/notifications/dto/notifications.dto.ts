@@ -5,6 +5,7 @@ import {
   pushSubscriptionSchema,
   pushUnsubscribeSchema,
   readAllNotificationsSchema,
+  reminderDoneSchema,
   reminderListQuerySchema,
   snoozeNotificationSchema,
   updateNotificationSchema,
@@ -19,6 +20,7 @@ export class ReadAllNotificationsDto extends createZodDto(readAllNotificationsSc
 export class ReminderListQueryDto extends createZodDto(reminderListQuerySchema) {}
 export class CreateReminderDto extends createZodDto(createReminderSchema) {}
 export class UpdateReminderDto extends createZodDto(updateReminderSchema) {}
+export class ReminderDoneDto extends createZodDto(reminderDoneSchema) {}
 export class EmailUnsubscribeDto extends createZodDto(emailUnsubscribeSchema) {}
 export class PushSubscriptionDto extends createZodDto(pushSubscriptionSchema) {}
 export class PushUnsubscribeDto extends createZodDto(pushUnsubscribeSchema) {}

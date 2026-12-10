@@ -614,6 +614,15 @@ Storage limits, the CSP and the performance checks are done ([architecture/offli
 - **No Background Sync hint** (D9): an open window already syncs when the connection comes back, and with none open the worker can't sync without a token.
 - **No new chunk budget check:** the start-up chunk was over Vite's 700 kB warning before offline support; the offline share (35 kB) is recorded in offline.md §11.
 
+### 10.11 Phase 8b status
+
+Reminders, schedules, inspections and the inbox's read, snooze and dismiss save on the device ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **A reminder's done carries its date, not a version.** The API takes `{ dueDate }` on `POST /reminders/:id/done` and leaves a repeating reminder that has moved past it as it is. A version would have let a done be dropped silently after a 412 (the engine counts a refused action as applied).
+- **`If-Match` added** to schedule, inspection and reminder edits and deletes; reminders' writes now lock their row in a transaction, like the others.
+- **Notification actions carry no version:** they're the person's own view of an alert, so the latest wins, and one already gone from the server counts as done.
+- **Left online only:** "Mark all as read" (it reads the server's list), a template's schedules added together, and workshops, parts, plans, budgets and recurring payments.
+
 ## 11. Risks and rollback
 
 | Risk                                                                             | Likelihood       | Mitigation                                                                                                                                                  |

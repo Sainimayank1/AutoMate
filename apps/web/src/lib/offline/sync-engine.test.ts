@@ -349,6 +349,11 @@ describe("outcomeOf", () => {
     expect(outcomeOf(error(404), { ...op, kind: "delete" })).toEqual({ type: "synced" });
     expect(outcomeOf(error(404), op)).toEqual({ type: "conflict" });
     expect(outcomeOf(error(404), { ...op, kind: "create" })).toEqual({ type: "failed" });
+    // A notification already cleared: nothing's left to do.
+    expect(outcomeOf(error(404), { ...op, goneIsDone: true })).toEqual({ type: "synced" });
+    expect(outcomeOf(error(404), { ...op, kind: "action", goneIsDone: true })).toEqual({
+      type: "synced",
+    });
     for (const status of [400, 403, 409, 413])
       expect(outcomeOf(error(status), op)).toEqual({ type: "failed" });
   });

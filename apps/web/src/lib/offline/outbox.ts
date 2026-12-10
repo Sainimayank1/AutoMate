@@ -40,6 +40,10 @@ export interface Change {
   refs?: string[];
   /** Shown to the person: "Fill-up · 10/12/2026". */
   label: string;
+  /** What it does, when "New", "Edited"… doesn't say it: "Dismissed", "Marked done". */
+  verb?: string;
+  /** Gone from the server (404) means nothing's left to do: a notification already cleared. */
+  goneIsDone?: boolean;
   /** For an upload: what the file joins, and the storage slot once its bytes are there. */
   upload?: Upload;
 }
@@ -99,6 +103,7 @@ export interface Synced {
   entityId: string;
   kind: OperationKind;
   label: string;
+  verb?: string;
   syncedAt: number;
 }
 
@@ -254,6 +259,8 @@ export async function outboxFor(userId: string) {
           body: { ...latest.body, ...change.body },
           base: latest.kind === "update" ? keepFirst(latest.base, change.base) : latest.base,
           label: change.label,
+          // Still a "New" record; otherwise the latest says what it does ("Marked unread").
+          verb: latest.kind === "create" ? latest.verb : change.verb,
           updatedAt: now,
         };
         await store.put(result);
@@ -277,6 +284,7 @@ export async function outboxFor(userId: string) {
           body: undefined,
           base: keepFirst(latest.base, change.base),
           label: change.label,
+          verb: change.verb,
           updatedAt: now,
         };
         await store.put(result);
@@ -287,8 +295,12 @@ export async function outboxFor(userId: string) {
           opId,
           seq: (ops.at(-1)?.seq ?? 0) + 1,
           userId,
+          // Its own record's create too (an action on a schedule added offline).
           dependsOn: ops
-            .filter((op) => op.kind === "create" && refs.has(op.entityId))
+            .filter(
+              (op) =>
+                op.kind === "create" && (refs.has(op.entityId) || op.entityId === change.entityId),
+            )
             .map((op) => op.opId),
           status: "pending",
           attempts: 0,
@@ -349,6 +361,7 @@ export async function outboxFor(userId: string) {
         entityId: op.entityId,
         kind: op.kind,
         label: op.label,
+        verb: op.verb,
         syncedAt: Date.now(),
       });
       const extra = (await recent.count()) - RECENT;

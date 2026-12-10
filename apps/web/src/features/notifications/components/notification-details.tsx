@@ -141,7 +141,7 @@ function Details({ item, onClose }: { item: NotificationItem; onClose: () => voi
                 disabled={busy}
                 onClick={() =>
                   snooze.mutate(
-                    { id: item.id, until: addDays(new Date(), choice.days).toISOString() },
+                    { item, until: addDays(new Date(), choice.days).toISOString() },
                     { onSuccess: onClose },
                   )
                 }
@@ -158,7 +158,7 @@ function Details({ item, onClose }: { item: NotificationItem; onClose: () => voi
           <Button
             asChild
             className="max-md:h-10"
-            onClick={() => unread && setRead.mutate({ id: item.id, read: true })}
+            onClick={() => unread && setRead.mutate({ item, read: true })}
           >
             <Link to={item.action.href}>{item.action.label}</Link>
           </Button>
@@ -168,7 +168,7 @@ function Details({ item, onClose }: { item: NotificationItem; onClose: () => voi
             asChild
             variant={item.action ? "outline" : "default"}
             className="max-md:h-10"
-            onClick={() => unread && setRead.mutate({ id: item.id, read: true })}
+            onClick={() => unread && setRead.mutate({ item, read: true })}
           >
             <Link to={item.href}>Open record</Link>
           </Button>
@@ -177,7 +177,7 @@ function Details({ item, onClose }: { item: NotificationItem; onClose: () => voi
           variant="outline"
           className="max-md:h-10"
           disabled={busy}
-          onClick={() => setRead.mutate({ id: item.id, read: unread })}
+          onClick={() => setRead.mutate({ item, read: unread })}
         >
           {unread ? "Mark as read" : "Mark as unread"}
         </Button>
@@ -185,7 +185,7 @@ function Details({ item, onClose }: { item: NotificationItem; onClose: () => voi
           variant="ghost"
           className="max-md:h-10"
           disabled={busy}
-          onClick={() => dismiss.mutate(item.id, { onSuccess: onClose })}
+          onClick={() => dismiss.mutate(item, { onSuccess: onClose })}
         >
           Dismiss
         </Button>

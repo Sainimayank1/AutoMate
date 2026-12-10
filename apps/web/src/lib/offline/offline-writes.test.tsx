@@ -1,17 +1,25 @@
 import {
+  type MaintenanceSchedule,
+  type NotificationItem,
+  type Reminder,
   updateDocumentSchema,
   updateExpenseSchema,
   updateFuelEntrySchema,
+  updateInspectionSchema,
+  updateReminderSchema,
+  updateScheduleSchema,
   updateServiceRecordSchema,
   updateTripCostSchema,
   updateTripSchema,
   updateVehicleSchema,
 } from "@automate/shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
+import { notificationsService } from "@/features/notifications/services/notifications-service";
 import { env } from "@/lib/env";
 import { outboxFor } from "@/lib/offline/outbox";
 import { editable, refreshCounts, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
@@ -114,6 +122,9 @@ describe("saving a record that may wait on the device", () => {
       updateTripCostSchema,
       updateVehicleSchema,
       updateDocumentSchema,
+      updateScheduleSchema,
+      updateInspectionSchema,
+      updateReminderSchema,
     ].map((schema) => editable(schema));
     for (const list of fields) expect(list.length).toBeGreaterThan(2);
     expect(fields[0]).toContain("quantity");
@@ -179,7 +190,7 @@ describe("signing out with changes that haven't synced", () => {
 });
 
 describe("quick actions offline", () => {
-  it("keeps the forms that save on the device, and says which need a connection", async () => {
+  it("keeps every quick action, as each saves on the device", async () => {
     api({ "GET /vehicles": () => okPage([victoris]) });
     renderApp("/garage");
     const user = userEvent.setup();
@@ -190,7 +201,95 @@ describe("quick actions offline", () => {
     await user.click(nav.getByRole("button", { name: "Add" }));
     const sheet = within(await screen.findByRole("dialog", { name: "Add" }));
     expect(sheet.getByRole("link", { name: "Fuel entry" })).toHaveAttribute("href", "/fuel/new");
-    expect(sheet.queryByRole("link", { name: /Reminder/ })).toBeNull();
-    expect(sheet.getByText("Needs a connection")).toBeInTheDocument();
+    expect(sheet.getByRole("link", { name: "Reminder" })).toBeInTheDocument();
+    expect(sheet.queryByText("Needs a connection")).toBeNull();
+
+    // A session not kept on this device queues nothing: each needs the connection.
+    const session = useSessionStore.getState().session!;
+    act(() => useSessionStore.getState().setSession({ ...session, persistent: false }));
+    expect(sheet.queryByRole("link", { name: "Fuel entry" })).toBeNull();
+    expect(sheet.getAllByText("Needs a connection")).toHaveLength(6);
+  });
+});
+
+describe("reminders, schedules and the inbox offline", () => {
+  const reminder: Reminder = {
+    id: "0190d4a2-0000-7000-8000-0000000000r1",
+    vehicleId: null,
+    title: "Renew FASTag KYC",
+    dueDate: "2026-12-15",
+    remindDaysBefore: 3,
+    repeat: "MONTHLY",
+    notes: null,
+    doneAt: null,
+    state: "UPCOMING" as Reminder["state"],
+    daysLeft: 5,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const notice = {
+    id: "0190d4a2-0000-7000-8000-0000000000n1",
+    title: "Insurance renews in 7 days",
+  } as NotificationItem;
+
+  it("queues each with what it does; read then dismissed is one dismissal", async () => {
+    mockApi("offline");
+    await notificationsService.setRead(notice, true);
+    await notificationsService.setRead(notice, false);
+    let [read] = await (await queue()).all();
+    expect(read).toMatchObject({ body: { read: false }, verb: "Marked unread", goneIsDone: true });
+    await notificationsService.dismiss(notice);
+    [read] = await (await queue()).all();
+    expect(read).toMatchObject({ kind: "delete", verb: "Dismissed", body: undefined });
+
+    await notificationsService.snooze(notice, "2026-12-12T03:30:00.000Z");
+    await notificationsService.setReminderDone(reminder, true);
+    const [, snooze, done] = await (await queue()).all();
+    expect(snooze).toMatchObject({
+      kind: "action",
+      url: `/notifications/${notice.id}/snooze`,
+      body: { until: "2026-12-12T03:30:00.000Z" },
+      verb: "Snoozed",
+    });
+    // Done names its date, so sent twice it can't move a monthly one twice.
+    expect(done).toMatchObject({
+      url: `/reminders/${reminder.id}/done`,
+      body: { dueDate: "2026-12-15" },
+      verb: "Marked done",
+    });
+  });
+
+  it("runs a pause after the create of a schedule added offline", async () => {
+    mockApi("offline");
+    const id = "0190d4a2-0000-7000-8000-0000000000s1";
+    await maintenanceService.create(victoris.id, {
+      id,
+      name: "Engine oil",
+      categoryKey: "engine-oil",
+    } as never);
+    await maintenanceService.setPaused(
+      { id, vehicleId: victoris.id, name: "Engine oil" } as MaintenanceSchedule,
+      true,
+    );
+    const [create, pause] = await (await queue()).all();
+    expect(pause).toMatchObject({
+      kind: "action",
+      url: `/vehicles/${victoris.id}/maintenance-schedules/${id}/pause`,
+      verb: "Paused",
+      dependsOn: [create!.opId],
+    });
+  });
+
+  it("marks a reminder done on the device and lists it as waiting", async () => {
+    api({ "GET /reminders": () => okPage([reminder]) });
+    renderApp("/notifications/reminders");
+    const user = userEvent.setup();
+    await screen.findByText("Renew FASTag KYC");
+    useConnectivityStore.setState({ status: "offline" });
+
+    await user.click(screen.getByRole("button", { name: "Mark done" }));
+    const waiting = within(await screen.findByRole("region", { name: /waiting to sync/i }));
+    expect(waiting.getByText("Renew FASTag KYC")).toBeInTheDocument();
+    expect(waiting.getByText("Marked done")).toBeInTheDocument();
   });
 });

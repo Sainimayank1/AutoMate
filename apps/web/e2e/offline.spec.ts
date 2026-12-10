@@ -218,3 +218,36 @@ test("a document saved offline with a file is created, then gets the file, once 
   );
   expect(document).toMatchObject({ name: "PUC certificate", files: [{ fileName: "puc.pdf" }] });
 });
+
+test("a reminder marked done offline moves to its next date once, back online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const reminder = await account.call<{ id: string }>("POST", "/reminders", {
+    title: "Renew FASTag KYC",
+    dueDate: due,
+    repeat: "MONTHLY",
+    remindDaysBefore: 3,
+  });
+  await page.goto("/notifications/reminders");
+  await expect(page.getByText("Renew FASTag KYC")).toBeVisible();
+  await page.waitForFunction(CONTROLLED);
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Mark done" }).click();
+  await expect(
+    page.getByText("Saved on this device. It will sync when you're back online."),
+  ).toBeVisible();
+  const waiting = page.getByRole("region", { name: "Waiting to sync" });
+  await expect(waiting.getByText("Marked done")).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden({ timeout: 60_000 });
+  const after = await account.call<{ dueDate: string }>("GET", `/reminders/${reminder.id}`);
+  // A month on: moved, and only once.
+  const days = (Date.parse(after.dueDate) - Date.parse(due)) / 86_400_000;
+  expect(days).toBeGreaterThanOrEqual(28);
+  expect(days).toBeLessThanOrEqual(31);
+});
