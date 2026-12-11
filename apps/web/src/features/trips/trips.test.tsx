@@ -290,6 +290,7 @@ describe("logging a trip", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(bodyOf(calls.find((call) => call.method === "post"))).toEqual({
+        id: expect.any(String),
         name: "Temple visits",
       }),
     );

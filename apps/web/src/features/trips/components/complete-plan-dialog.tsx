@@ -75,7 +75,8 @@ function CompleteForm({ plan, onClose }: { plan: TripPlan; onClose: () => void }
     try {
       const trip = await complete.mutateAsync(values);
       onClose();
-      navigate(`/trips/${trip.id}`, { replace: true });
+      // Kept on this device (offline): it becomes a trip when it syncs; the planner says so.
+      navigate(trip ? `/trips/${trip.id}` : "/trips/planner", { replace: true });
     } catch (error) {
       applyServerErrors(form.setError, error);
     }

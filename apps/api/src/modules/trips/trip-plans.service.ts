@@ -21,6 +21,7 @@ import { ConflictException, Injectable, Logger, NotFoundException } from "@nestj
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
@@ -126,8 +127,14 @@ export class TripPlansService {
   }
 
   /** Merges and re-checks the whole plan; changed places on a route plan get a fresh route. */
-  async update(userId: string, id: string, input: UpdateTripPlanValues): Promise<TripPlan> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateTripPlanValues,
+    expected?: Date,
+  ): Promise<TripPlan> {
     const before = await this.owned(userId, id);
+    assertUnchanged(before, expected);
     const values = mergedPlan(before, input);
     const route =
       values.method !== "ROUTE"
@@ -161,8 +168,9 @@ export class TripPlansService {
     return this.get(userId, id);
   }
 
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     const before = await this.owned(userId, id);
+    assertUnchanged(before, expected);
     await this.prisma.$transaction(async (tx) => {
       await this.locked(tx, userId, id, before.updatedAt);
       await tx.trip.delete({ where: { id } });
@@ -175,6 +183,10 @@ export class TripPlansService {
    * entered distance, or the plan's route), checked like any trip; the plan's figures stay.
    */
   async complete(userId: string, id: string, input: CompleteTripPlanValues): Promise<Trip> {
+    // Marked done already (a replay from an offline device): the trip it became.
+    if (await this.prisma.trip.count({ where: { id, userId, status: "COMPLETED" } })) {
+      return this.trips.get(userId, id);
+    }
     const before = await this.owned(userId, id);
     // When and how far it actually went come only from the input, never the plan's guesses.
     const parsed = createTripSchema.safeParse({

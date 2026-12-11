@@ -7,7 +7,7 @@ import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
 import { vehicleName } from "@/features/garage/constants";
 import { vehicleService } from "@/features/garage/services/vehicle-service";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
-import { answer, keptOnDevice } from "@/lib/offline/save";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
@@ -110,8 +110,9 @@ export function useArchiveVehicle() {
 export function useRestoreVehicle() {
   const sync = useSyncVehicle();
   return useMutation({
-    mutationFn: vehicleService.restore,
+    mutationFn: async (id: string) => answer(await vehicleService.restore(id)),
     onSuccess: async (vehicle) => {
+      if (keptOnDevice(vehicle)) return;
       await sync(vehicle);
       toast.success(`${vehicleName(vehicle)} restored.`);
     },
@@ -121,8 +122,9 @@ export function useRestoreVehicle() {
 export function useDeleteVehicle() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (vehicle: Vehicle) => vehicleService.remove(vehicle.id),
-    onSuccess: async (_, vehicle) => {
+    mutationFn: async (vehicle: Vehicle) => answer(await vehicleService.remove(vehicle)),
+    onSuccess: async (result, vehicle) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: vehicleKeys.detail(vehicle.id) });
       queryClient.removeQueries({ queryKey: dashboardKeys.all });
       queryClient.removeQueries({ queryKey: maintenanceKeys.vehicle(vehicle.id) });
@@ -152,8 +154,9 @@ export function useVehiclePhoto(vehicleId: string) {
       },
     }),
     remove: useMutation({
-      mutationFn: (photoId: string) => attachmentsService.remove(photoId),
-      onSuccess: async () => {
+      mutationFn: async (photoId: string) => answer(await attachmentsService.remove(photoId)),
+      onSuccess: async (result) => {
+        if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
         await refresh();
         toast.success("Photo removed.");
       },

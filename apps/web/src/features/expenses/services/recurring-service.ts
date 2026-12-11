@@ -13,46 +13,123 @@ import type {
   VehicleLoan,
   VehicleLoanListQuery,
 } from "@automate/shared";
+import { updateRecurringExpenseSchema, updateVehicleLoanSchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
+import {
+  answer,
+  editable,
+  saveAction,
+  saveCreate,
+  saveDelete,
+  saveEdit,
+  seenIn,
+  type Target,
+} from "@/lib/offline/save";
+
+const RECURRING = "/recurring-expenses";
+const LOANS = "/vehicle-loans";
+
+/** How a queued schedule or loan is listed in "Waiting to sync"; `id` for one that exists. */
+const schedule = (title: string | undefined, vehicleId: string | undefined, id?: string) => ({
+  entity: "recurring",
+  url: id ? `${RECURRING}/${id}` : RECURRING,
+  label: title ?? "Recurring payment",
+  refs: vehicleId ? [vehicleId] : [],
+});
+const loanTarget = (lender: string | undefined, vehicleId: string | undefined, id?: string) => ({
+  entity: "loan",
+  url: id ? `${LOANS}/${id}` : LOANS,
+  label: lender ? `Loan · ${lender}` : "Loan",
+  refs: vehicleId ? [vehicleId] : [],
+});
+const seenSchedule = (id: string) => seenIn<RecurringExpense>(["expenses", "recurring"], id);
+const seenLoan = (id: string) =>
+  seenIn<VehicleLoan>(["expenses", "loan"], id) ?? seenIn<VehicleLoan>(["expenses", "loans"], id);
+
+/** An action on one due date (pay, skip, postpone), queued under its schedule. */
+const onDueDate = (
+  id: string,
+  dueDate: string,
+  verb: string,
+  path: string,
+): Target & { id: string } => {
+  const seen = seenSchedule(id);
+  return {
+    ...schedule(seen?.title, seen?.vehicleId, id),
+    id,
+    url: `${RECURRING}/${id}/payments/${dueDate}/${path}`,
+    label: `${seen?.title ?? "Payment"} · ${dueDate.split("-").reverse().join("/")}`,
+    verb,
+  };
+};
 
 /** Recurring payments and vehicle loans (Expenses phase 4). Paying records an expense, once. */
 export const recurringService = {
   list: (params: Partial<RecurringListQuery>) =>
     requestPage<RecurringExpense>({ url: "/recurring-expenses", params }),
   get: (id: string) => request<RecurringExpense>({ url: `/recurring-expenses/${id}` }),
-  create: (values: CreateRecurringExpenseValues) =>
-    request<RecurringExpense>({ method: "POST", url: "/recurring-expenses", data: values }),
-  update: (id: string, values: UpdateRecurringExpenseValues) =>
-    request<RecurringExpense>({ method: "PATCH", url: `/recurring-expenses/${id}`, data: values }),
-  remove: (id: string) => request<void>({ method: "DELETE", url: `/recurring-expenses/${id}` }),
-  setStatus: (id: string, action: "pause" | "resume" | "cancel") =>
-    request<RecurringExpense>({ method: "POST", url: `/recurring-expenses/${id}/${action}` }),
+  // Writes wait on the device when the API doesn't answer (offline.md §8): null then.
+  create: async (values: CreateRecurringExpenseValues) =>
+    answer(await saveCreate<RecurringExpense>(schedule(values.title, values.vehicleId), values)),
+  update: async (id: string, values: UpdateRecurringExpenseValues) => {
+    const seen = seenSchedule(id);
+    return answer(
+      await saveEdit<RecurringExpense>(
+        { ...schedule(values.title ?? seen?.title, seen?.vehicleId, id), id },
+        values,
+        seen,
+      ),
+    );
+  },
+  remove: async (id: string) => {
+    const seen = seenSchedule(id);
+    return answer(
+      await saveDelete(
+        { ...schedule(seen?.title, seen?.vehicleId, id), id },
+        seen,
+        editable(updateRecurringExpenseSchema),
+      ),
+    );
+  },
+  /** Pausing, resuming or cancelling twice changes nothing more, so it needs no version. */
+  setStatus: async (id: string, action: "pause" | "resume" | "cancel") => {
+    const seen = seenSchedule(id);
+    return answer(
+      await saveAction<RecurringExpense>({
+        ...schedule(seen?.title, seen?.vehicleId, id),
+        id,
+        url: `${RECURRING}/${id}/${action}`,
+        verb: { pause: "Paused", resume: "Resumed", cancel: "Cancelled" }[action],
+      }),
+    );
+  },
 
   payments: (params: Partial<RecurringPaymentsQuery>) =>
     requestPage<RecurringPayment>({ url: "/recurring-expenses/payments", params }),
-  pay: (id: string, dueDate: string, values: PayRecurringValues) =>
-    request<RecurringPayment>({
-      method: "POST",
-      url: `/recurring-expenses/${id}/payments/${dueDate}/pay`,
-      data: values,
-    }),
-  skip: (id: string, dueDate: string) =>
-    request<RecurringPayment>({
-      method: "POST",
-      url: `/recurring-expenses/${id}/payments/${dueDate}/skip`,
-    }),
-  postpone: (id: string, dueDate: string, to: string) =>
-    request<RecurringPayment>({
-      method: "POST",
-      url: `/recurring-expenses/${id}/payments/${dueDate}/postpone`,
-      data: { to },
-    }),
-  reset: (id: string, dueDate: string) =>
-    request<RecurringPayment>({
-      method: "DELETE",
-      url: `/recurring-expenses/${id}/payments/${dueDate}`,
-    }),
+  // Paying, skipping or moving a due date twice is recorded once on the server.
+  pay: async (id: string, dueDate: string, values: PayRecurringValues) =>
+    answer(
+      await saveAction<RecurringPayment>(onDueDate(id, dueDate, "Paid", "pay"), { ...values }),
+    ),
+  skip: async (id: string, dueDate: string) =>
+    answer(await saveAction<RecurringPayment>(onDueDate(id, dueDate, "Skipped", "skip"))),
+  postpone: async (id: string, dueDate: string, to: string) =>
+    answer(
+      await saveAction<RecurringPayment>(onDueDate(id, dueDate, "Postponed", "postpone"), { to }),
+    ),
+  /** Back on schedule: a DELETE of the due date's skip or move; gone already is done. */
+  reset: async (id: string, dueDate: string) => {
+    const { id: _id, url, ...target } = onDueDate(id, dueDate, "Back on schedule", "");
+    return answer(
+      await saveDelete({
+        ...target,
+        id: `${id}:${dueDate}`,
+        url: url.replace(/\/$/, ""),
+        refs: [...(target.refs ?? []), id],
+      }),
+    );
+  },
 
   loans: (params: Partial<VehicleLoanListQuery>) =>
     requestPage<VehicleLoan>({ url: "/vehicle-loans", params }),
@@ -65,20 +142,55 @@ export const recurringService = {
       url: `/vehicle-loans/${id}/schedule`,
       params: { page, pageSize },
     }),
-  createLoan: (values: CreateVehicleLoanValues) =>
-    request<VehicleLoan>({ method: "POST", url: "/vehicle-loans", data: values }),
-  updateLoan: (id: string, values: UpdateVehicleLoanValues) =>
-    request<VehicleLoan>({ method: "PATCH", url: `/vehicle-loans/${id}`, data: values }),
-  removeLoan: (id: string) => request<void>({ method: "DELETE", url: `/vehicle-loans/${id}` }),
-  addRateChange: (id: string, values: LoanRateChangeValues) =>
-    request<VehicleLoan>({
-      method: "POST",
-      url: `/vehicle-loans/${id}/rate-changes`,
-      data: values,
-    }),
-  removeRateChange: (id: string, changeId: string) =>
-    request<VehicleLoan>({
-      method: "DELETE",
-      url: `/vehicle-loans/${id}/rate-changes/${changeId}`,
-    }),
+  createLoan: async (values: CreateVehicleLoanValues) =>
+    answer(await saveCreate<VehicleLoan>(loanTarget(values.lender, values.vehicleId), values)),
+  updateLoan: async (id: string, values: UpdateVehicleLoanValues) => {
+    const seen = seenLoan(id);
+    return answer(
+      await saveEdit<VehicleLoan>(
+        { ...loanTarget(values.lender ?? seen?.lender, seen?.vehicleId, id), id },
+        values,
+        seen,
+      ),
+    );
+  },
+  removeLoan: async (id: string) => {
+    const seen = seenLoan(id);
+    return answer(
+      await saveDelete(
+        { ...loanTarget(seen?.lender, seen?.vehicleId, id), id },
+        seen,
+        editable(updateVehicleLoanSchema),
+      ),
+    );
+  },
+  /** A rate change is created with its own client id, under its loan. */
+  addRateChange: async (id: string, values: LoanRateChangeValues) => {
+    const seen = seenLoan(id);
+    return answer(
+      await saveCreate<VehicleLoan>(
+        {
+          ...loanTarget(seen?.lender, seen?.vehicleId, id),
+          entity: "rate-change",
+          url: `${LOANS}/${id}/rate-changes`,
+          label: `Rate change · ${seen?.lender ?? "Loan"}`,
+          refs: [id],
+        },
+        values,
+      ),
+    );
+  },
+  removeRateChange: async (id: string, changeId: string) => {
+    const seen = seenLoan(id);
+    return answer(
+      await saveDelete({
+        ...loanTarget(seen?.lender, seen?.vehicleId, id),
+        entity: "rate-change",
+        id: changeId,
+        url: `${LOANS}/${id}/rate-changes/${changeId}`,
+        label: `Rate change · ${seen?.lender ?? "Loan"}`,
+        refs: [id],
+      }),
+    );
+  },
 };

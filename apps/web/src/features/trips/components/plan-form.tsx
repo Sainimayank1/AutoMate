@@ -79,7 +79,8 @@ export function PlanForm({
   vehicles: Vehicle[];
   defaultValues: PlanFormValues;
   backTo: string;
-  onSave: (values: PlanFormOutput) => Promise<TripPlan>;
+  /** Null when it was kept on this device to sync later. */
+  onSave: (values: PlanFormOutput) => Promise<TripPlan | null>;
 }) {
   const navigate = useNavigate();
   const form = useForm<PlanFormValues, unknown, PlanFormOutput>({
@@ -102,7 +103,11 @@ export function PlanForm({
       setSaving(status);
       try {
         const saved = await onSave({ ...output, status });
-        navigate(`/trips/planner/${saved.id}`, { replace: true, state: { savedChanges: true } });
+        const id = saved?.id ?? plan?.id;
+        navigate(id ? `/trips/planner/${id}` : "/trips/planner", {
+          replace: true,
+          state: { savedChanges: true },
+        });
       } catch (error) {
         applyServerErrors(form.setError, error);
         const field = Object.keys(normalizeApiError(error).fieldErrors)[0];

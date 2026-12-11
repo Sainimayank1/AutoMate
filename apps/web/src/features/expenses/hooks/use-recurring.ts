@@ -14,6 +14,7 @@ import { toast } from "sonner";
 
 import { useSyncExpenses } from "@/features/expenses/hooks/use-expenses";
 import { recurringService } from "@/features/expenses/services/recurring-service";
+import { DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 
 /** Under `expenses`, so any expense write (e.g. deleting a payment's expense) refreshes them. */
 export const recurringKeys = {
@@ -84,16 +85,18 @@ export function useLoanSchedule(id: string, page: number, pageSize = 12) {
  * confirm with a toast. Budgets use it too.
  */
 export function useWrite<TArgs, TResult>(
-  run: (args: TArgs) => Promise<TResult>,
+  run: (args: TArgs) => Promise<TResult | null>,
   success: string | ((result: TResult) => string),
-  { form = false } = {},
+  { form = false, removes = false } = {},
 ) {
   const sync = useSyncExpenses();
   return useMutation({
     mutationFn: run,
     onSuccess: async (result) => {
+      // Kept on this device until the API answers (offline.md §8): said so, nothing to refresh.
+      if (keptOnDevice(result, removes ? DELETED_ON_DEVICE : undefined)) return;
       await sync();
-      toast.success(typeof success === "string" ? success : success(result));
+      toast.success(typeof success === "string" ? success : success(result as TResult));
     },
     ...(form ? { onError: handledByForm } : {}),
   });
@@ -117,12 +120,14 @@ const STATUS_DONE = { pause: "Paused.", resume: "Resumed.", cancel: "Cancelled."
 export const useSetRecurringStatus = () =>
   useWrite(
     ({ id, action }: { id: string; action: keyof typeof STATUS_DONE }) =>
-      recurringService.setStatus(id, action).then(() => action),
+      recurringService.setStatus(id, action).then((saved) => saved && action),
     (action) => STATUS_DONE[action],
   );
 
 export const useDeleteRecurring = () =>
-  useWrite((id: string) => recurringService.remove(id), "Recurring payment deleted.");
+  useWrite((id: string) => recurringService.remove(id), "Recurring payment deleted.", {
+    removes: true,
+  });
 
 export const usePayRecurring = () =>
   useWrite(
@@ -167,7 +172,7 @@ export const useUpdateLoan = (id: string) =>
   );
 
 export const useDeleteLoan = () =>
-  useWrite((id: string) => recurringService.removeLoan(id), "Loan deleted.");
+  useWrite((id: string) => recurringService.removeLoan(id), "Loan deleted.", { removes: true });
 
 export const useAddRateChange = (id: string) =>
   useWrite(
@@ -180,6 +185,7 @@ export const useRemoveRateChange = (id: string) =>
   useWrite(
     (changeId: string) => recurringService.removeRateChange(id, changeId),
     "Rate change removed.",
+    { removes: true },
   );
 
 export function useRecurringSchedule(id: string | undefined) {

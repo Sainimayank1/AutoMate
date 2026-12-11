@@ -18,7 +18,7 @@ import type {
 import { updateFuelEntrySchema } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
-import { editable, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
+import { editable, requestOrQueue, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
 import { formatDate } from "@/utils/format";
 
 const entries = (vehicleId: string) => `/vehicles/${vehicleId}/fuel-entries`;
@@ -77,8 +77,17 @@ export const fuelService = {
     }),
   setStation: (vehicleId: string, id: string, link: FuelStationLinkValues) =>
     request<FuelEntry>({ method: "PUT", url: `${entries(vehicleId)}/${id}/station`, data: link }),
+  /** Waits on the device too; removing it twice is done. */
   removeStation: (vehicleId: string, id: string) =>
-    request<FuelEntry>({ method: "DELETE", url: `${entries(vehicleId)}/${id}/station` }),
+    requestOrQueue<FuelEntry>({
+      entity: "fuel-entry",
+      entityId: `${id}:station`,
+      kind: "delete",
+      method: "DELETE",
+      url: `${entries(vehicleId)}/${id}/station`,
+      label: "Fill-up station",
+      refs: [vehicleId, id],
+    }),
   /** One of your stations with its figures, filtered like the map. */
   station: (id: string, params: FuelLocationParams) =>
     request<FuelStationDetails>({ url: `/fuel-stations/${id}`, params }),
@@ -90,8 +99,12 @@ export const fuelService = {
     requestPage<StationRanking>({ url: "/fuel-stations", params }),
   stationsSummary: (params: FuelLocationParams) =>
     request<StationsSummary>({ url: "/fuel-stations/summary", params }),
+  /** Waits on the device too; the latest name wins. */
   renameStation: (id: string, name: string) =>
-    request<FuelStationDetails>({ method: "PATCH", url: `/fuel-stations/${id}`, data: { name } }),
+    saveEdit<FuelStationDetails>(
+      { entity: "fuel-station", id, url: `/fuel-stations/${id}`, label: `Station · ${name}` },
+      { name },
+    ),
   /** The address at the device's position, for the add form's automatic location. */
   addressAt: (latitude: number, longitude: number) =>
     request<ReverseGeocodeResult>({

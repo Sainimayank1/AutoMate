@@ -161,8 +161,9 @@ describe("Recurring payments and loans (e2e)", () => {
       date: today,
       editable: true,
     });
-    const twice = await pay(start).expect(409);
-    expect((twice.body as ApiErrorResponse).message).toMatch(/already recorded/);
+    // Paid again (a replay from an offline device): the one payment stands, nothing is added.
+    const twice = dataOf<RecurringPayment>(await pay(start).expect(200));
+    expect(twice).toMatchObject({ state: "PAID", expenseId: paid.expenseId });
     await pay(addDays(start, 1)).expect(404);
 
     // Skipped and postponed dates are kept; undoing them puts them back.

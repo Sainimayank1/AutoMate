@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { Pager } from "@/components/common/pager";
 import { Segmented } from "@/components/common/segmented";
 import { StatusBadge } from "@/components/common/status-badge";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +86,7 @@ export function Component() {
         </>
       }
     >
+      <WaitingToSync entities={["trip-plan"]} />
       <section className="flex flex-wrap items-center gap-2" aria-label="Filters">
         <Select value={vehicleId ?? ALL} onValueChange={(value) => update({ vehicle: value })}>
           <SelectTrigger aria-label="Vehicle" className="w-full sm:w-56">

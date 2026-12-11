@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  type CreateTripCategoryValues,
   createTripSchema,
   type CreateTripValues,
   type DateWindow,
@@ -142,8 +143,16 @@ export class TripsService {
         where: { id: { in: ids }, userId, status: "COMPLETED" },
         select: { id: true, vehicleId: true, endKm: true },
       });
-      if (rows.length !== ids.length)
-        throw new NotFoundException("Some of those trips weren't found");
+      if (rows.length !== ids.length) {
+        // Deleted already (a delete replayed from an offline device): done, the rest still go.
+        const missing = ids.filter((id) => !rows.some((row) => row.id === id));
+        const gone =
+          input.action === "delete"
+            ? await tx.syncTombstone.count({ where: { userId, recordId: { in: missing } } })
+            : 0;
+        if (gone !== missing.length)
+          throw new NotFoundException("Some of those trips weren't found");
+      }
       const vehicleIds = [...new Set(rows.map((row) => row.vehicleId))].sort();
       for (const vehicleId of vehicleIds) {
         assertActive(await this.vehicles.lockOwned(userId, vehicleId, tx));
@@ -154,8 +163,9 @@ export class TripsService {
         await tx.trip.updateMany({ where: { id: { in: ids } }, data: { categoryId } });
         return ids.length;
       }
-      await this.removeCostExpenses(tx, ids);
-      await tx.trip.deleteMany({ where: { id: { in: ids } } });
+      const found = rows.map((row) => row.id);
+      await this.removeCostExpenses(tx, found);
+      await tx.trip.deleteMany({ where: { id: { in: found } } });
       for (const vehicleId of vehicleIds) {
         const ends = rows.filter((row) => row.vehicleId === vehicleId && row.endKm != null);
         const highest = Math.max(...ends.map((row) => row.endKm!));
@@ -477,9 +487,15 @@ export class TripsService {
     );
   }
 
-  async createCategory(userId: string, { name }: TripCategoryValues): Promise<TripCategory> {
+  async createCategory(
+    userId: string,
+    { id, name }: CreateTripCategoryValues,
+  ): Promise<TripCategory> {
+    // Sent again (an offline replay): the type it made. Types are archived, never deleted.
+    const existing = id && (await this.prisma.tripCategory.findFirst({ where: { id, userId } }));
+    if (existing) return toCategory(existing);
     await this.assertNameFree(userId, name);
-    const row = await this.prisma.tripCategory.create({ data: { userId, name } });
+    const row = await this.prisma.tripCategory.create({ data: { id, userId, name } });
     return toCategory(row);
   }
 

@@ -97,7 +97,7 @@ export function VehiclePhotoControl({ vehicle }: { vehicle: Vehicle }) {
         description="The vehicle shows the outline of a car again. You can add another photo any time."
         confirmLabel="Remove photo"
         destructive
-        onConfirm={() => remove.mutateAsync(vehicle.photo!.id)}
+        onConfirm={async () => void (await remove.mutateAsync(vehicle.photo!.id))}
       />
     </>
   );

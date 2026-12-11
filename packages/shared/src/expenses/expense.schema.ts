@@ -225,6 +225,8 @@ export const updateExpenseSchema = expenseFieldsSchema
   .superRefine(checkExpense);
 
 export const createRefundSchema = z.object({
+  /** Optional client-generated id of the refund: sent again, it's recorded once. */
+  id: z.uuid("Invalid id").optional(),
   amount: amount("Enter the refunded amount"),
   date: expenseDate,
   reason: z.enum(RefundReason, { error: "Choose why money came back" }),
@@ -285,6 +287,8 @@ export type ExpenseListQuery = z.output<typeof expenseListQuerySchema>;
 
 export const createExpenseCategorySchema = z
   .object({
+    /** Made on the device, so a replayed create returns the record it made (api-conventions.md §8). */
+    id: z.uuid("Invalid id").optional(),
     name: z.string().trim().min(1, "Enter a name").max(40, "Use 40 characters or fewer"),
     icon: z.enum(EXPENSE_ICONS, { error: "Choose an icon" }),
     /** Set: a subcategory of that category (it inherits the cost class). */

@@ -1,9 +1,11 @@
-import type { UpdatePreferencesValues, UserProfile } from "@automate/shared";
+import type { UpdatePreferencesValues, UserPreferences, UserProfile } from "@automate/shared";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dropBrowserPush } from "@/features/notifications/hooks/use-push";
 import { settingsService } from "@/features/settings/services/settings-service";
+import { mergeGroups } from "@/lib/offline/outbox";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { useSessionStore } from "@/stores/session-store";
 
 export const settingsKeys = {
@@ -48,20 +50,35 @@ export function useDisableCalendarFeed() {
   });
 }
 
+/** Null when it was kept on this device: the page shows it as saved until it syncs. */
 export function useUpdatePreferences() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdatePreferencesValues) => settingsService.updatePreferences(values),
-    onSuccess: (saved) => client.setQueryData(settingsKeys.preferences, saved),
+    mutationFn: async (values: UpdatePreferencesValues) => {
+      const current = client.getQueryData<UserPreferences>(settingsKeys.preferences);
+      const saved = answer(await settingsService.updatePreferences(values));
+      const shown =
+        saved ?? (current && (mergeGroups({ ...current }, values) as unknown as UserPreferences));
+      if (shown) client.setQueryData(settingsKeys.preferences, shown);
+      return saved;
+    },
+    onSuccess: (saved) => void keptOnDevice(saved),
   });
 }
 
 /** Forms show their errors inline. */
 export const useUpdateProfile = () =>
   useMutation({
-    mutationFn: settingsService.updateProfile,
+    mutationFn: async (values: { name?: string }) => {
+      const saved = answer(await settingsService.updateProfile(values));
+      const user = useSessionStore.getState().session?.user;
+      // Kept on this device: shown with the new name until it syncs.
+      if (saved) setUser(saved);
+      else if (user) setUser({ ...user, ...values });
+      return saved;
+    },
     onSuccess: (user) => {
-      setUser(user);
+      if (keptOnDevice(user)) return;
       toast.success("Profile saved.");
     },
     onError: () => {},
@@ -91,8 +108,9 @@ export const useUploadAvatar = () =>
 
 export const useRemoveAvatar = () =>
   useMutation({
-    mutationFn: settingsService.removeAvatar,
+    mutationFn: async () => answer(await settingsService.removeAvatar()),
     onSuccess: (user) => {
+      if (keptOnDevice(user, DELETED_ON_DEVICE)) return;
       setUser(user);
       toast.success("Photo removed.");
     },

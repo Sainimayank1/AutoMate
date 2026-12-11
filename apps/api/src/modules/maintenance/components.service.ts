@@ -26,6 +26,7 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Vehicle } from "@/generated/prisma/client";
@@ -279,9 +280,11 @@ export class ComponentsService {
     vehicleId: string,
     id: string,
     input: UpdateComponentValues,
+    expected?: Date,
   ): Promise<VehicleComponentDetail> {
     await this.prisma.$transaction(async (tx) => {
       const { row } = await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged(row, expected);
       const changes = Object.fromEntries(
         Object.entries(input).filter(([, value]) => value !== undefined),
       );
@@ -306,9 +309,10 @@ export class ComponentsService {
   }
 
   /** Deletes the part and its events; records and schedules that mention it are kept. */
-  async remove(userId: string, vehicleId: string, id: string): Promise<void> {
+  async remove(userId: string, vehicleId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      await this.locked(tx, userId, vehicleId, id);
+      const { row } = await this.locked(tx, userId, vehicleId, id);
+      assertUnchanged(row, expected);
       await tx.vehicleComponent.delete({ where: { id } });
     });
     this.logger.log(`Component ${id} deleted`);
@@ -322,10 +326,18 @@ export class ComponentsService {
     values: InspectComponentValues,
   ): Promise<VehicleComponentDetail> {
     await this.prisma.$transaction(async (tx) => {
+      // Sent again with its client id (a replay from an offline device): recorded once.
+      if (
+        values.id &&
+        (await tx.componentEvent.count({ where: { id: values.id, componentId: id } }))
+      ) {
+        return;
+      }
       const { row } = await this.locked(tx, userId, vehicleId, id, { fitted: true });
       this.assertAfterInstall(row, values.date);
       await tx.componentEvent.create({
         data: {
+          id: values.id,
           componentId: id,
           type: "INSPECTED",
           date: toDbDate(values.date)!,
@@ -348,6 +360,11 @@ export class ComponentsService {
     values: RemoveComponentValues,
   ): Promise<VehicleComponentDetail> {
     await this.prisma.$transaction(async (tx) => {
+      // Already taken off on that date (a replayed "Mark removed"): done.
+      const done = await tx.vehicleComponent.count({
+        where: { id, userId, vehicleId, state: "REMOVED", removedAt: toDbDate(values.date) },
+      });
+      if (done) return;
       const { row } = await this.locked(tx, userId, vehicleId, id, { fitted: true });
       this.assertAfterInstall(row, values.date);
       const condition = values.failed ? ("FAILED" as const) : null;

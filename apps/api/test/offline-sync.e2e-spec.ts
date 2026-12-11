@@ -357,6 +357,182 @@ describe("Offline sync support (e2e)", () => {
     });
   });
 
+  describe("every other area an offline device writes to", () => {
+    const sendTwice = async (url: string, body: object) => {
+      const first = await owner.post(url, body);
+      const again = await owner.post(url, body);
+      return { first, again };
+    };
+
+    it("records budgets, recurring payments, loans and rate changes once, and versions their edits", async () => {
+      const budget = { id: randomUUID(), vehicleId: car.id, amount: "9000" };
+      const budgets = await sendTwice("/expense-budgets", budget);
+      expect(budgets.first.status).toBe(201);
+      expect(dataOf<{ id: string }>(budgets.again).id).toBe(budget.id);
+      const made = dataOf<{ id: string; updatedAt: string }>(budgets.first);
+      await owner
+        .patch(`/expense-budgets/${made.id}`, { amount: "9500" }, versionOf(made))
+        .expect(200);
+      expect(
+        errorOf(
+          await owner
+            .patch(`/expense-budgets/${made.id}`, { amount: "1" }, versionOf(made))
+            .expect(412),
+        ).error.code,
+      ).toBe("RECORD_CHANGED");
+      await owner.delete(`/expense-budgets/${made.id}`).expect(204);
+      await owner.post("/expense-budgets", budget).expect(410);
+
+      const schedule = {
+        id: randomUUID(),
+        vehicleId: bike.id,
+        title: "Society parking pass",
+        amount: "1500",
+        categoryId: toll.categoryId,
+        subcategoryId: toll.subcategoryId,
+        every: 1,
+        unit: "MONTH",
+        startDate: addDays(today, -40),
+      };
+      const recurring = await sendTwice("/recurring-expenses", schedule);
+      expect(recurring.first.status).toBe(201);
+      expect(dataOf<{ id: string }>(recurring.again).id).toBe(schedule.id);
+      const due = addDays(today, -40);
+      const pay = `/recurring-expenses/${schedule.id}/payments/${due}/pay`;
+      const paid = dataOf<{ expenseId: string }>(
+        await owner.post(pay, { date: today }).expect(200),
+      );
+      expect(
+        dataOf<{ expenseId: string }>(await owner.post(pay, { date: today }).expect(200)).expenseId,
+      ).toBe(paid.expenseId);
+      await owner.post(`/recurring-expenses/${schedule.id}/cancel`, {}).expect(200);
+      await owner.post(`/recurring-expenses/${schedule.id}/cancel`, {}).expect(200);
+
+      const loan = {
+        id: randomUUID(),
+        vehicleId: car.id,
+        lender: "HDFC Bank",
+        principal: "800000",
+        annualRate: "9",
+        tenureMonths: 60,
+        firstEmiDate: addDays(today, 20),
+      };
+      const loans = await sendTwice("/vehicle-loans", loan);
+      expect(loans.first.status).toBe(201);
+      expect(dataOf<{ id: string }>(loans.again).id).toBe(loan.id);
+      const change = { id: randomUUID(), effectiveFrom: addDays(today, 90), annualRate: "9.5" };
+      await owner.post(`/vehicle-loans/${loan.id}/rate-changes`, change).expect(201);
+      const twice = dataOf<{ rateChanges: unknown[] }>(
+        await owner.post(`/vehicle-loans/${loan.id}/rate-changes`, change).expect(201),
+      );
+      expect(twice.rateChanges).toHaveLength(1);
+
+      const category = {
+        id: randomUUID(),
+        name: `Valet ${randomUUID().slice(0, 6)}`,
+        icon: "car",
+        costClass: "OPERATING",
+      };
+      const categories = await sendTwice("/expense-categories", category);
+      expect(categories.first.status).toBe(201);
+      expect(dataOf<{ id: string }>(categories.again).id).toBe(category.id);
+    });
+
+    it("records workshops, parts and their inspections once, and versions their edits", async () => {
+      const workshop = {
+        id: randomUUID(),
+        name: `Sharma Tyres ${randomUUID().slice(0, 6)}`,
+        type: "TYRES",
+      };
+      const workshops = await sendTwice("/maintenance-providers", workshop);
+      expect(workshops.first.status).toBe(201);
+      const shop = dataOf<{ id: string; updatedAt: string }>(workshops.again);
+      expect(shop.id).toBe(workshop.id);
+      await owner
+        .patch(`/maintenance-providers/${shop.id}`, { city: "Pune" }, versionOf(shop))
+        .expect(200);
+      await owner.delete(`/maintenance-providers/${shop.id}`, versionOf(shop)).expect(412);
+
+      const parts = `/vehicles/${car.id}/components`;
+      const battery = {
+        id: randomUUID(),
+        kind: "BATTERY",
+        name: "12V battery",
+        installedAt: addDays(today, -300),
+        installedKm: 1020,
+      };
+      const part = dataOf<{ id: string; updatedAt: string }>(
+        await owner.post(parts, battery).expect(201),
+      );
+      const check = { id: randomUUID(), date: today, odometerKm: 8000, condition: "GOOD" };
+      await owner.post(`${parts}/${part.id}/inspect`, check).expect(200);
+      await owner.post(`${parts}/${part.id}/inspect`, check).expect(200);
+      const events = await prisma.componentEvent.count({
+        where: { componentId: part.id, type: "INSPECTED" },
+      });
+      expect(events).toBe(1);
+      const removal = { date: today, odometerKm: 8000 };
+      await owner.post(`${parts}/${part.id}/remove`, removal).expect(200);
+      await owner.post(`${parts}/${part.id}/remove`, removal).expect(200);
+    });
+
+    it("versions trip plans, marks one done once, and adds trip types and refunds once", async () => {
+      const types = dataOf<{ id: string; key: string | null }[]>(
+        await owner.get("/trip-categories?pageSize=100").expect(200),
+      );
+      const plan = {
+        id: randomUUID(),
+        vehicleId: car.id,
+        categoryId: types.find((type) => type.key === "ROAD_TRIP")!.id,
+        date: addDays(today, 10),
+        plannedDistanceKm: "500",
+      };
+      const made = dataOf<{ id: string; updatedAt: string }>(
+        await owner.post("/trip-plans", plan).expect(201),
+      );
+      await owner.patch(`/trip-plans/${made.id}`, { title: "Goa" }, versionOf(made)).expect(200);
+      await owner.delete(`/trip-plans/${made.id}`, versionOf(made)).expect(412);
+      await owner.post(`/trip-plans/${made.id}/cancel`, {}).expect(200);
+      await owner.post(`/trip-plans/${made.id}/cancel`, {}).expect(200);
+      await owner.post(`/trip-plans/${made.id}/restore`, {}).expect(200);
+      const done = { method: "DISTANCE", date: today, distanceKm: "480" };
+      const trip = dataOf<{ id: string }>(
+        await owner.post(`/trip-plans/${made.id}/complete`, done).expect(200),
+      );
+      expect(
+        dataOf<{ id: string }>(
+          await owner.post(`/trip-plans/${made.id}/complete`, done).expect(200),
+        ).id,
+      ).toBe(trip.id);
+
+      const type = { id: randomUUID(), name: `Pilgrimage ${randomUUID().slice(0, 6)}` };
+      const typesTwice = await sendTwice("/trip-categories", type);
+      expect(typesTwice.first.status).toBe(201);
+      expect(dataOf<{ id: string }>(typesTwice.again).id).toBe(type.id);
+
+      await owner.post("/trips/bulk", { action: "delete", ids: [trip.id] }).expect(200);
+      await owner.post("/trips/bulk", { action: "delete", ids: [trip.id] }).expect(200);
+      await owner.post("/trips/bulk", { action: "delete", ids: [randomUUID()] }).expect(404);
+
+      const expense = dataOf<Expense>(
+        await owner
+          .post("/expenses", {
+            ...toll,
+            allocation: { mode: "single", vehicleId: car.id },
+            paymentMethod: "UPI",
+            title: "Toll",
+            amount: "500",
+            date: today,
+          })
+          .expect(201),
+      );
+      const refund = { id: randomUUID(), amount: "100", date: today, reason: "REFUND" };
+      await owner.post(`/expenses/${expense.id}/refunds`, refund).expect(201);
+      await owner.post(`/expenses/${expense.id}/refunds`, refund).expect(201);
+      expect(await prisma.expense.count({ where: { refundOfId: expense.id } })).toBe(1);
+    });
+  });
+
   it("tells a web build older than MIN_WEB_CLIENT to reload (426); others are served", async () => {
     const old = await request(app.getHttpServer())
       .get("/api/v1/vehicles")

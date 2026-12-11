@@ -6,7 +6,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { answer } from "@/lib/offline/save";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 
 import {
   type CodeListParams,
@@ -85,9 +85,10 @@ export function useSaveScan(vehicleId: string) {
 export function useUpdateScan(vehicleId: string, id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateDiagnosticScanValues) =>
-      diagnosticsService.update(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateDiagnosticScanValues) =>
+      answer(await diagnosticsService.update(vehicleId, id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(vehicleId) });
       toast.success("Notes saved.");
     },
@@ -97,8 +98,9 @@ export function useUpdateScan(vehicleId: string, id: string) {
 export function useDeleteScan() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (scan: DiagnosticScan) => diagnosticsService.remove(scan.vehicleId, scan.id),
-    onSuccess: async (_, scan) => {
+    mutationFn: async (scan: DiagnosticScan) => answer(await diagnosticsService.remove(scan)),
+    onSuccess: async (result, scan) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: diagnosticsKeys.scan(scan.vehicleId, scan.id) });
       await queryClient.invalidateQueries({ queryKey: diagnosticsKeys.vehicle(scan.vehicleId) });
       toast.success("Scan deleted.");

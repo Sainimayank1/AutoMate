@@ -1,7 +1,12 @@
-import type { CreateVehicleValues, UpdateVehicleValues, Vehicle } from "@automate/shared";
+import {
+  type CreateVehicleValues,
+  updateVehicleSchema,
+  type UpdateVehicleValues,
+  type Vehicle,
+} from "@automate/shared";
 
 import { request, requestAllPages } from "@/lib/api-client";
-import { saveAction, saveCreate, saveEdit } from "@/lib/offline/save";
+import { editable, saveAction, saveCreate, saveDelete, saveEdit, seenIn } from "@/lib/offline/save";
 
 type Names = { make?: string; model?: string; registrationNumber?: string };
 /** How a queued vehicle change is listed in "Waiting to sync". */
@@ -26,6 +31,17 @@ export const vehicleService = {
     saveEdit<Vehicle>({ ...vehicle({ ...seen, ...values }, `/vehicles/${id}`), id }, values, seen),
   archive: (seen: Vehicle) =>
     saveAction<Vehicle>({ ...vehicle(seen, `/vehicles/${seen.id}/archive`), id: seen.id }),
-  restore: (id: string) => request<Vehicle>({ method: "POST", url: `/vehicles/${id}/restore` }),
-  remove: (id: string) => request<void>({ method: "DELETE", url: `/vehicles/${id}` }),
+  restore: (id: string) =>
+    saveAction<Vehicle>({
+      ...vehicle(seenIn<Vehicle>(["vehicles"], id) ?? {}, `/vehicles/${id}/restore`),
+      id,
+      verb: "Restored",
+    }),
+  /** Replayed, it's refused if the vehicle was edited elsewhere since `seen` (412). */
+  remove: (seen: Vehicle) =>
+    saveDelete(
+      { ...vehicle(seen, `/vehicles/${seen.id}`), id: seen.id },
+      seen,
+      editable(updateVehicleSchema),
+    ),
 };

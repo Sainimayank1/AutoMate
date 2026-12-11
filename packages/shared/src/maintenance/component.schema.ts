@@ -132,6 +132,8 @@ export const updateComponentSchema = componentFieldsSchema
 
 /** "Record inspection": the user's own check, updating the part's condition. */
 export const inspectComponentSchema = z.object({
+  /** Client-generated id of the inspection: sent again, it's recorded once. */
+  id: z.uuid("Invalid id").optional(),
   date: pastDate,
   odometerKm: odometer("Enter the odometer reading"),
   condition: z.enum(ComponentCondition, { error: "Choose a condition" }),

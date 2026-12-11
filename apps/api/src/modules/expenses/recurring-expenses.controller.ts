@@ -20,6 +20,7 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IsoDatePipe } from "@/common/pipes/iso-date.pipe";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -91,20 +92,27 @@ export class RecurringExpensesController {
   @ApiOperation({ summary: "Update a schedule (a loan's EMI schedule follows the loan)" })
   @ApiEnvelopeResponse(RECURRING_EXPENSE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
+  @Preconditioned()
   update(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateRecurringExpenseDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<RecurringExpense> {
-    return this.recurring.update(user.id, id, body);
+    return this.recurring.update(user.id, id, body, expected);
   }
 
   @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a schedule (recorded payments stay as expenses)" })
   @ApiErrorResponses(400, 401, 404, 409)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.recurring.remove(user.id, id);
+  @Preconditioned()
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.recurring.remove(user.id, id, expected);
   }
 
   @Post(":id/pause")

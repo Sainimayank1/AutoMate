@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { SectionHeader } from "@/components/common/section-header";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -102,6 +103,7 @@ export function Component() {
         </Button>
       }
     >
+      <WaitingToSync entities={["category"]} />
       {categories.isError && !categories.data ? (
         <ErrorState
           title="Couldn't load categories"

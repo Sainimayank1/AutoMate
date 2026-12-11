@@ -232,8 +232,10 @@ export function useDeleteExpense() {
 export function useRefundExpense(id: string) {
   const sync = useSyncExpenses();
   return useMutation({
-    mutationFn: (values: CreateRefundValues) => expenseService.refund(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateRefundValues) =>
+      answer(await expenseService.refund(id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success("Refund recorded.");
     },
@@ -248,8 +250,10 @@ const bulkMessage = (done: number, skipped: number, verb: string, why: string) =
 export function useBulkDeleteExpenses() {
   const sync = useSyncExpenses();
   return useMutation({
-    mutationFn: expenseService.bulkDelete,
-    onSuccess: async ({ affected, skipped }) => {
+    mutationFn: async (ids: string[]) => answer(await expenseService.bulkDelete(ids)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
+      const { affected, skipped } = result;
       await sync();
       toast.success(
         bulkMessage(affected, skipped, "deleted", "from other modules or archived vehicles"),
@@ -261,8 +265,11 @@ export function useBulkDeleteExpenses() {
 export function useBulkRecategoriseExpenses() {
   const sync = useSyncExpenses();
   return useMutation({
-    mutationFn: expenseService.bulkRecategorise,
-    onSuccess: async ({ affected, skipped }) => {
+    mutationFn: async (data: Parameters<typeof expenseService.bulkRecategorise>[0]) =>
+      answer(await expenseService.bulkRecategorise(data)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result)) return;
+      const { affected, skipped } = result;
       await sync();
       toast.success(
         bulkMessage(
@@ -286,6 +293,7 @@ export function useCreateExpenseCategory() {
   return useMutation({
     mutationFn: (values: CreateExpenseCategoryValues) => expenseService.createCategory(values),
     onSuccess: async (category) => {
+      if (keptOnDevice(category)) return;
       await sync();
       toast.success(`"${category.name}" added.`);
     },
@@ -299,7 +307,8 @@ export function useUpdateExpenseCategory() {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: UpdateExpenseCategoryValues }) =>
       expenseService.updateCategory(id, values),
-    onSuccess: async () => {
+    onSuccess: async (category) => {
+      if (keptOnDevice(category)) return;
       await sync();
     },
     onError: handledByForm,
@@ -310,7 +319,8 @@ export function useDeleteExpenseCategory() {
   const sync = useSyncCategories();
   return useMutation({
     mutationFn: expenseService.removeCategory,
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       await sync();
       toast.success("Category deleted.");
     },

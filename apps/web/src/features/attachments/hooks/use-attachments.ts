@@ -3,7 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { attachmentsService } from "@/features/attachments/services/attachments-service";
 import { isNoAnswer } from "@/lib/api-error";
-import { FILE_ON_DEVICE, keptOnDevice, queueingAs, queueUpload } from "@/lib/offline/save";
+import {
+  answer,
+  DELETED_ON_DEVICE,
+  FILE_ON_DEVICE,
+  keptOnDevice,
+  queueingAs,
+  queueUpload,
+} from "@/lib/offline/save";
 
 export const attachmentKeys = {
   list: (owner: AttachmentOwner, ownerId: string) => ["attachments", owner, ownerId] as const,
@@ -36,8 +43,8 @@ export function useAttachmentMutations(owner: AttachmentOwner, ownerId: string) 
     onError: () => {},
   });
   const remove = useMutation({
-    mutationFn: (id: string) => attachmentsService.remove(id),
-    onSuccess: refresh,
+    mutationFn: async (id: string) => answer(await attachmentsService.remove(id)),
+    onSuccess: (result) => (keptOnDevice(result, DELETED_ON_DEVICE) ? undefined : refresh()),
     onError: () => {},
   });
   return { upload, remove };

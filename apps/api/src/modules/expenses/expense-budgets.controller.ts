@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -64,19 +65,26 @@ export class ExpenseBudgetsController {
   @ApiOperation({ summary: "Change the limit, period or alert (not the vehicle or category)" })
   @ApiEnvelopeResponse(BUDGET_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
+  @Preconditioned()
   update(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateBudgetDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<Budget> {
-    return this.budgets.update(user.id, id, body);
+    return this.budgets.update(user.id, id, body, expected);
   }
 
   @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Remove a budget (no expense changes)" })
   @ApiErrorResponses(400, 401, 404)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.budgets.remove(user.id, id);
+  @Preconditioned()
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.budgets.remove(user.id, id, expected);
   }
 }

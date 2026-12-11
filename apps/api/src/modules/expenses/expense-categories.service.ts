@@ -16,6 +16,8 @@ import {
 } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertWritten, atVersion } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { ExpenseCategory as CategoryRow, Prisma } from "@/generated/prisma/client";
 
@@ -116,9 +118,17 @@ export class ExpenseCategoriesService {
         );
       }
     }
+    const replayed = await alreadyCreated(this.prisma, userId, input.id, (clientId) =>
+      this.prisma.expenseCategory.findFirst({ where: { id: clientId, userId } }),
+    );
+    if (replayed) {
+      const row = await this.findOwnCustom(userId, replayed);
+      return this.one(userId, row.parentId ?? row.id, row.id);
+    }
     await this.assertNameFree(userId, input.parentId ?? null, input.name);
     const row = await this.prisma.expenseCategory.create({
       data: {
+        id: input.id,
         userId,
         parentId: input.parentId ?? null,
         name: input.name,
@@ -133,17 +143,22 @@ export class ExpenseCategoriesService {
     userId: string,
     id: string,
     input: UpdateExpenseCategoryValues,
+    expected?: Date,
   ): Promise<ExpenseCategory> {
     const row = await this.findOwnCustom(userId, id);
     if (input.name && input.name.toLowerCase() !== row.name.toLowerCase()) {
       await this.assertNameFree(userId, row.parentId, input.name, id);
     }
-    await this.prisma.expenseCategory.update({ where: { id }, data: input });
+    const { count } = await this.prisma.expenseCategory.updateMany({
+      where: { id, ...atVersion(expected) },
+      data: input,
+    });
+    assertWritten(count, expected);
     return this.one(userId, row.parentId ?? row.id, id);
   }
 
   /** Only unused custom categories; a used one is disabled instead, so history keeps its label. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     const row = await this.findOwnCustom(userId, id);
     const children = await this.prisma.expenseCategory.findMany({
       where: { parentId: id },
@@ -158,7 +173,11 @@ export class ExpenseCategoriesService {
         `"${row.name}" is used by ${used} ${used === 1 ? "expense" : "expenses"}. Disable it instead.`,
       );
     }
-    await this.prisma.expenseCategory.delete({ where: { id } }); // subcategories cascade
+    // Subcategories cascade.
+    const { count } = await this.prisma.expenseCategory.deleteMany({
+      where: { id, ...atVersion(expected) },
+    });
+    assertWritten(count, expected);
   }
 
   /**
