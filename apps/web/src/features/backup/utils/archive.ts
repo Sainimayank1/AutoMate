@@ -88,7 +88,7 @@ export async function restoreFiles(
   }
   for (const [id, { ids, names }] of documents) {
     try {
-      await documentsService.update(id, { fileIds: ids });
+      await documentsService.attachFiles(id, ids);
     } catch {
       restored -= ids.length;
       failed.push(...names);

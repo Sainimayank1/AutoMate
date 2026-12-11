@@ -13,9 +13,9 @@ import { useSessionStore } from "@/stores/session-store";
 /** Stores the new session. RequireGuest then redirects away from the auth pages. */
 function useStartSession() {
   const queryClient = useQueryClient();
-  return ({ user, accessToken }: AuthSession) => {
+  return ({ user, accessToken, persistent }: AuthSession) => {
     queryClient.clear(); // never show a previous user's cached data
-    useSessionStore.getState().setSession({ user, accessToken });
+    useSessionStore.getState().setSession({ user, accessToken, persistent });
   };
 }
 

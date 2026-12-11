@@ -31,7 +31,8 @@ How the code is organised and why:
 - [Backend](architecture/backend.md), [API conventions](architecture/api-conventions.md),
   [Database](architecture/database.md), [Security](architecture/security.md),
   [Authentication](architecture/authentication.md)
-- [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md)
+- [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md),
+  [Offline support](architecture/offline.md) (in progress; plan in [the assessment](offline-readiness-assessment.md))
 - Modules: [Dashboard](architecture/dashboard.md), [Fuel stations](architecture/fuel-stations.md),
   [Expenses](architecture/expenses.md),
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),
@@ -47,7 +48,8 @@ Read-only reviews of the code at a point in time; each records the commit it rea
 - [Production-readiness audit](production-readiness-audit.md) (09/12/2026): findings, scores and the
   P0–P3 lists before a public launch.
 - [Offline readiness assessment](offline-readiness-assessment.md) (10/12/2026): what offline use
-  needs, module by module, and the proposed outbox and cache design. Awaiting review.
+  needs, module by module, and the outbox and cache design. Approved; phases 1–9 built behind
+  `VITE_OFFLINE`.
 - [SSR migration assessment](ssr-migration-assessment.md) (10/12/2026): why the signed-in app stays
   client-rendered, and prerendering the public pages instead. Awaiting review.
 

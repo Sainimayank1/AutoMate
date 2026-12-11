@@ -14,6 +14,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { StatusBadge } from "@/components/common/status-badge";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -158,6 +159,7 @@ export function Component() {
               )}
             </CardContent>
           </Card>
+          <WaitingToSync entities={["document-file"]} recordId={data.id} />
           {data.files.length > 0 && (
             <ul aria-label="Files" className="flex flex-col gap-2">
               {data.files.map((item) => (
@@ -274,7 +276,7 @@ export function Component() {
         cancelLabel="Keep it"
         destructive
         onConfirm={async () => {
-          await remove.mutateAsync(data.id);
+          await remove.mutateAsync(data);
           navigate("/documents", { replace: true });
         }}
       />

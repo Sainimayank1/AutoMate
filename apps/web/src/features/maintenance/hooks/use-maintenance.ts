@@ -21,7 +21,15 @@ import type {
   UpdateServiceRecordValues,
   VehicleComponent,
 } from "@automate/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  filterServiceRecords,
+  pageOf,
+  ReportingPeriod,
+  serviceRecordFiltersSchema,
+  serviceRecordListQuerySchema,
+  summarizeServiceRecords,
+} from "@automate/shared";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -40,12 +48,23 @@ import type {
   WorkshopListParams,
 } from "@/features/maintenance/services/maintenance-service";
 import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
+import { seedOffline } from "@/lib/offline/seed";
 
 /** `vehicleId` may be empty while the garage loads. */
+export const maintenanceOverviewQuery = (vehicleId: string, params: OverviewParams = {}) =>
+  queryOptions({
+    queryKey: maintenanceKeys.overview(vehicleId, params),
+    queryFn: () => maintenanceService.overview(vehicleId, params),
+  });
+
+/** The overview page's first period: the warm-up keeps that view for offline (offline.md §5). */
+export const OVERVIEW_PERIOD = ReportingPeriod.LAST_12_MONTHS;
+
 export function useMaintenanceOverview(vehicleId: string | undefined, params: OverviewParams = {}) {
   return useQuery({
-    queryKey: maintenanceKeys.overview(vehicleId ?? "", params),
-    queryFn: () => maintenanceService.overview(vehicleId!, params),
+    ...maintenanceOverviewQuery(vehicleId ?? "", params),
     enabled: !!vehicleId,
     // Changing the period keeps the page on screen, but never shows another vehicle's.
     placeholderData: (previous, previousQuery) =>
@@ -90,6 +109,7 @@ export function useSchedule(vehicleId: string, id: string, enabled = true) {
     queryKey: maintenanceKeys.detail(vehicleId, id),
     queryFn: () => maintenanceService.get(vehicleId, id),
     enabled: enabled && !!vehicleId && !!id,
+    ...seedOffline<MaintenanceSchedule>(queryClient, maintenanceKeys.lists(vehicleId), id),
     // Instant when opened from a list.
     placeholderData: () =>
       queryClient
@@ -132,10 +152,22 @@ function useSyncRecords() {
     ]);
 }
 
+/** Every service record of the vehicle's, kept for filtering offline (warm-up). */
+export const recordsCopyQuery = (vehicleId: string) =>
+  offlineCopyQuery(["service-records", vehicleId], (page) =>
+    maintenanceService.records(vehicleId, page),
+  );
+
 export function useServiceRecords(vehicleId: string | undefined, params: RecordListParams = {}) {
   return useQuery({
     queryKey: maintenanceKeys.records(vehicleId ?? "", params),
     queryFn: () => maintenanceService.records(vehicleId!, params),
+    meta: {
+      offline: answerFrom(recordsCopyQuery(vehicleId ?? ""), (rows) => {
+        const query = serviceRecordListQuerySchema.parse(params);
+        return pageOf(filterServiceRecords(rows, query), query);
+      }),
+    },
     enabled: !!vehicleId,
     // Paging or filtering keeps the last page on screen, but never another vehicle's.
     placeholderData: (previous, previousQuery) =>
@@ -150,6 +182,13 @@ export function useServiceRecordSummary(
   return useQuery({
     queryKey: maintenanceKeys.recordSummary(vehicleId ?? "", params),
     queryFn: () => maintenanceService.recordSummary(vehicleId!, params),
+    meta: {
+      offline: answerFrom(recordsCopyQuery(vehicleId ?? ""), (rows) =>
+        summarizeServiceRecords(
+          filterServiceRecords(rows, serviceRecordFiltersSchema.parse(params)),
+        ),
+      ),
+    },
     enabled: !!vehicleId,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === vehicleId ? previous : undefined,
@@ -157,10 +196,16 @@ export function useServiceRecordSummary(
 }
 
 export function useServiceRecord(vehicleId: string, id: string) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: maintenanceKeys.record(vehicleId, id),
     queryFn: () => maintenanceService.record(vehicleId, id),
     enabled: !!vehicleId && !!id,
+    ...seedOffline<ServiceRecord>(
+      queryClient,
+      [...maintenanceKeys.vehicle(vehicleId), "records"],
+      id,
+    ),
   });
 }
 
@@ -171,9 +216,10 @@ export function useProviders() {
 export function useCreateServiceRecord(vehicleId: string) {
   const sync = useSyncRecords();
   return useMutation({
-    mutationFn: (values: CreateServiceRecordValues) =>
-      maintenanceService.createRecord(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateServiceRecordValues) =>
+      answer(await maintenanceService.createRecord(vehicleId, values)),
+    onSuccess: async (record) => {
+      if (keptOnDevice(record)) return;
       await sync(vehicleId);
       toast.success("Service record saved.");
     },
@@ -183,10 +229,19 @@ export function useCreateServiceRecord(vehicleId: string) {
 
 export function useUpdateServiceRecord(vehicleId: string, id: string) {
   const sync = useSyncRecords();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateServiceRecordValues) =>
-      maintenanceService.updateRecord(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateServiceRecordValues) =>
+      answer(
+        await maintenanceService.updateRecord(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<ServiceRecord>(maintenanceKeys.record(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (record) => {
+      if (keptOnDevice(record)) return;
       await sync(vehicleId);
       toast.success("Service record updated.");
     },
@@ -198,9 +253,10 @@ export function useDeleteServiceRecord() {
   const queryClient = useQueryClient();
   const sync = useSyncRecords();
   return useMutation({
-    mutationFn: (record: ServiceRecord) =>
-      maintenanceService.removeRecord(record.vehicleId, record.id),
-    onSuccess: async (_, record) => {
+    mutationFn: async (record: ServiceRecord) =>
+      answer(await maintenanceService.removeRecord(record)),
+    onSuccess: async (result, record) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: maintenanceKeys.record(record.vehicleId, record.id) });
       await sync(record.vehicleId);
       toast.success("Service record deleted.");
@@ -214,8 +270,10 @@ const handledByForm = () => {};
 export function useCreateSchedule(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: CreateScheduleValues) => maintenanceService.create(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateScheduleValues) =>
+      answer(await maintenanceService.create(vehicleId, values)),
+    onSuccess: async (schedule) => {
+      if (keptOnDevice(schedule)) return;
       await sync(vehicleId);
       toast.success("Schedule added.");
     },
@@ -238,9 +296,19 @@ export function useCreateSchedules(vehicleId: string) {
 
 export function useUpdateSchedule(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateScheduleValues) => maintenanceService.update(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateScheduleValues) =>
+      answer(
+        await maintenanceService.update(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<MaintenanceSchedule>(maintenanceKeys.detail(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (schedule) => {
+      if (keptOnDevice(schedule)) return;
       await sync(vehicleId);
       toast.success("Schedule updated.");
     },
@@ -251,9 +319,10 @@ export function useUpdateSchedule(vehicleId: string, id: string) {
 export function usePauseSchedule() {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: ({ schedule, paused }: { schedule: MaintenanceSchedule; paused: boolean }) =>
-      maintenanceService.setPaused(schedule.vehicleId, schedule.id, paused),
-    onSuccess: async (schedule, { paused }) => {
+    mutationFn: async ({ schedule, paused }: { schedule: MaintenanceSchedule; paused: boolean }) =>
+      answer(await maintenanceService.setPaused(schedule, paused)),
+    onSuccess: async (saved, { schedule, paused }) => {
+      if (keptOnDevice(saved)) return;
       await sync(schedule.vehicleId);
       toast.success(paused ? "Schedule paused." : "Schedule resumed.");
     },
@@ -264,9 +333,10 @@ export function useDeleteSchedule() {
   const queryClient = useQueryClient();
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (schedule: MaintenanceSchedule) =>
-      maintenanceService.remove(schedule.vehicleId, schedule.id),
-    onSuccess: async (_, schedule) => {
+    mutationFn: async (schedule: MaintenanceSchedule) =>
+      answer(await maintenanceService.remove(schedule)),
+    onSuccess: async (result, schedule) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({
         queryKey: maintenanceKeys.detail(schedule.vehicleId, schedule.id),
       });
@@ -395,9 +465,10 @@ export function useInspection(vehicleId: string, id: string) {
 export function useCreateInspection(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: CreateInspectionValues) =>
-      maintenanceService.createInspection(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateInspectionValues) =>
+      answer(await maintenanceService.createInspection(vehicleId, values)),
+    onSuccess: async (inspection) => {
+      if (keptOnDevice(inspection)) return;
       await sync(vehicleId);
       toast.success("Inspection saved.");
     },
@@ -407,10 +478,19 @@ export function useCreateInspection(vehicleId: string) {
 
 export function useUpdateInspection(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateInspectionValues) =>
-      maintenanceService.updateInspection(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateInspectionValues) =>
+      answer(
+        await maintenanceService.updateInspection(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<Inspection>(maintenanceKeys.inspection(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (inspection) => {
+      if (keptOnDevice(inspection)) return;
       await sync(vehicleId);
       toast.success("Inspection updated.");
     },
@@ -422,9 +502,10 @@ export function useDeleteInspection() {
   const queryClient = useQueryClient();
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (inspection: Inspection) =>
-      maintenanceService.removeInspection(inspection.vehicleId, inspection.id),
-    onSuccess: async (_, inspection) => {
+    mutationFn: async (inspection: Inspection) =>
+      answer(await maintenanceService.removeInspection(inspection)),
+    onSuccess: async (result, inspection) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({
         queryKey: maintenanceKeys.inspection(inspection.vehicleId, inspection.id),
       });
@@ -448,6 +529,7 @@ export function useWorkshop(id: string) {
     queryKey: maintenanceKeys.workshop(id),
     queryFn: () => maintenanceService.workshop(id),
     enabled: !!id,
+    ...seedOffline<ProviderProfile>(queryClient, [...maintenanceKeys.providers, "list"], id),
     // Instant when opened from a list.
     placeholderData: () =>
       queryClient

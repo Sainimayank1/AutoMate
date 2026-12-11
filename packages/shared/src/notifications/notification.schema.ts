@@ -126,6 +126,16 @@ export type CreateReminderValues = z.output<typeof createReminderSchema>;
 export const updateReminderSchema = z.object(reminderFields).partial();
 export type UpdateReminderValues = z.output<typeof updateReminderSchema>;
 
+/**
+ * "Done" names the date it's for: sent again (a lost answer, a queued change), a repeating
+ * reminder that has already moved past that date is left as it is, never moved twice.
+ */
+export const reminderDoneSchema = z
+  .object({ dueDate: z.iso.date("Enter the date").optional() })
+  // No body at all: an older client, done for whatever date it's on.
+  .default({});
+export type ReminderDoneValues = z.output<typeof reminderDoneSchema>;
+
 export const reminderListQuerySchema = paginationQuerySchema.extend({
   status: z.enum(["open", "done"]).default("open"),
   vehicleId: z.uuid().optional(),

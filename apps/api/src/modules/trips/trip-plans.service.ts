@@ -21,6 +21,7 @@ import { ConflictException, Injectable, Logger, NotFoundException } from "@nestj
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -104,13 +105,14 @@ export class TripPlansService {
     const id = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, input.vehicleId, tx);
       assertActive(vehicle);
-      if (input.id) {
-        const existing = await tx.trip.findFirst({
-          where: { id: input.id, userId },
+      // A retried save (same client id, same parent) returns the plan it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.trip.findFirst({
+          where: { id: clientId, userId, vehicleId: input.vehicleId },
           select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+        }),
+      );
+      if (replayed) return replayed;
       const id = input.id ?? randomUUID();
       await this.trips.assertCategory(tx, userId, input.categoryId);
       await tx.trip.create({

@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,7 @@ import {
 } from "@/features/maintenance/constants";
 import { useDeleteInspection, useInspection } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { isNotFound } from "@/lib/api-error";
 import { formatDate, formatDistance } from "@/utils/format";
 
 /**
@@ -32,7 +34,12 @@ export function Component() {
   const { inspectionId = "" } = useParams();
   const navigate = useNavigate();
   const vehicle = useActiveVehicle().activeVehicle;
-  const { data: inspection, isPending } = useInspection(vehicle?.id ?? "", inspectionId);
+  const {
+    data: inspection,
+    isPending,
+    error,
+    refetch,
+  } = useInspection(vehicle?.id ?? "", inspectionId);
   const remove = useDeleteInspection();
   const [deleting, setDeleting] = useState(false);
 
@@ -44,6 +51,19 @@ export function Component() {
           <Skeleton className="h-20 rounded-xl" />
           <Skeleton className="h-72 rounded-xl" />
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!inspection && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this inspection"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

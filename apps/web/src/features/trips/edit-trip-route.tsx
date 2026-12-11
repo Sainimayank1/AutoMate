@@ -2,12 +2,14 @@ import { SearchX } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { Button } from "@/components/ui/button";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import { TripForm } from "@/features/trips/components/trip-form";
 import { editTripForm } from "@/features/trips/components/trip-form-model";
 import { useTrip, useUpdateTrip } from "@/features/trips/hooks/use-trips";
+import { isNotFound } from "@/lib/api-error";
 
 /** `/trips/:tripId/edit`: change a trip (its vehicle stays). */
 export function Component() {
@@ -19,6 +21,17 @@ export function Component() {
   const update = useUpdateTrip(tripId);
 
   if (trip.isPending || active.isPending) return <LoadingState fullScreen label="Loading…" />;
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!trip.data && trip.error && !isNotFound(trip.error)) {
+    return (
+      <ErrorState
+        className="min-h-svh"
+        title="Couldn't load this trip"
+        error={trip.error}
+        onRetry={() => void trip.refetch()}
+      />
+    );
+  }
   if (!trip.data) {
     return (
       <EmptyState

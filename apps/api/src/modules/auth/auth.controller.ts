@@ -27,11 +27,15 @@ import { RefreshCookieService } from "./refresh-cookie.service";
 
 const AUTH_SESSION_SCHEMA: ApiResponseSchemaHost["schema"] = {
   type: "object",
-  required: ["user", "accessToken", "expiresIn"],
+  required: ["user", "accessToken", "expiresIn", "persistent"],
   properties: {
     user: USER_PROFILE_SCHEMA,
     accessToken: { type: "string", description: "JWT. Send as `Authorization: Bearer <token>`." },
     expiresIn: { type: "integer", example: 7200, description: "Access-token lifetime in seconds" },
+    persistent: {
+      type: "boolean",
+      description: '"Keep me signed in": the session outlives the browser',
+    },
   },
 };
 

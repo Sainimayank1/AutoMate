@@ -363,7 +363,8 @@ and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 - [x] Settings, Backup & Export, vehicle transfer between accounts
 - [x] Diagnostics: live OBD-II data, fault codes, saved scans and repairs linked to codes
 - [x] Self-hosting with Docker Compose and automatic HTTPS
-- [ ] Offline use and prerendered public pages (assessed: [offline](docs/offline-readiness-assessment.md), [SSR](docs/ssr-migration-assessment.md))
+- [ ] Offline use: built behind `VITE_OFFLINE`, off by default ([design](docs/architecture/offline.md))
+- [ ] Prerendered public pages ([SSR assessment](docs/ssr-migration-assessment.md))
 - [ ] Versioned releases with a changelog and upgrade notes
 - [x] Email verification, password reset and security emails (Resend)
 - [x] Daily reminder email and a private calendar feed

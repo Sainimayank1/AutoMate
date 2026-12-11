@@ -19,11 +19,13 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
 import {
   CreateReminderDto,
+  ReminderDoneDto,
   ReminderListQueryDto,
   UpdateReminderDto,
 } from "./dto/notifications.dto";
@@ -69,6 +71,7 @@ export class RemindersController {
   }
 
   @Patch(":id")
+  @Preconditioned()
   @ApiOperation({ summary: "Change a reminder" })
   @ApiEnvelopeResponse(REMINDER_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
@@ -76,8 +79,9 @@ export class RemindersController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateReminderDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<Reminder> {
-    return this.changed(user.id, await this.reminders.update(user.id, id, body));
+    return this.changed(user.id, await this.reminders.update(user.id, id, body, expected));
   }
 
   @Post(":id/done")
@@ -85,8 +89,12 @@ export class RemindersController {
   @ApiOperation({ summary: "Mark done (its notification goes)" })
   @ApiEnvelopeResponse(REMINDER_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  async done(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
-    return this.changed(user.id, await this.reminders.setDone(user.id, id, true));
+  async done(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: ReminderDoneDto,
+  ) {
+    return this.changed(user.id, await this.reminders.setDone(user.id, id, true, body.dueDate));
   }
 
   @Post(":id/reopen")
@@ -99,11 +107,16 @@ export class RemindersController {
   }
 
   @Delete(":id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a reminder" })
   @ApiErrorResponses(400, 401, 404)
-  async remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string) {
-    await this.reminders.remove(user.id, id);
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ) {
+    await this.reminders.remove(user.id, id, expected);
     this.notifications.forget(user.id);
   }
 

@@ -11,8 +11,10 @@ import {
 import { Injectable, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertUnchanged } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
-import type { Reminder as ReminderRow } from "@/generated/prisma/client";
+import type { Prisma, Reminder as ReminderRow } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
@@ -88,11 +90,13 @@ export class RemindersService {
   }
 
   async create(userId: string, { id, ...values }: CreateReminderValues): Promise<Reminder> {
-    if (id) {
-      // A retried save (same client id) gets the reminder it already created.
-      const existing = await this.prisma.reminder.findFirst({ where: { id, userId } });
-      if (existing) return toReminder(existing, await this.regional.today(userId));
-    }
+    // A retried save (same client id, same vehicle) gets the reminder it already created.
+    const replayed = await alreadyCreated(this.prisma, userId, id, (clientId) =>
+      this.prisma.reminder.findFirst({
+        where: { id: clientId, userId, vehicleId: values.vehicleId ?? null },
+      }),
+    );
+    if (replayed) return this.get(userId, replayed);
     if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
     const row = await this.prisma.reminder.create({
       data: { ...values, ...(id && { id }), userId, dueDate: toDbDate(values.dueDate) },
@@ -100,38 +104,62 @@ export class RemindersService {
     return toReminder(row, await this.regional.today(userId));
   }
 
-  async update(userId: string, id: string, values: UpdateReminderValues): Promise<Reminder> {
-    await this.owned(userId, id);
+  async update(
+    userId: string,
+    id: string,
+    values: UpdateReminderValues,
+    expected?: Date,
+  ): Promise<Reminder> {
     if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
-    const row = await this.prisma.reminder.update({
-      where: { id },
-      data: { ...values, ...(values.dueDate && { dueDate: toDbDate(values.dueDate) }) },
+    const row = await this.prisma.$transaction(async (tx) => {
+      assertUnchanged(await this.locked(tx, userId, id), expected);
+      return tx.reminder.update({
+        where: { id },
+        data: { ...values, ...(values.dueDate && { dueDate: toDbDate(values.dueDate) }) },
+      });
     });
     return toReminder(row, await this.regional.today(userId));
   }
 
   /** Done on a repeating reminder moves it to its next date (missed ones skipped) instead. */
-  async setDone(userId: string, id: string, done: boolean): Promise<Reminder> {
-    const current = await this.owned(userId, id);
+  /** `occurrence`: the date being marked done; a repeating one already past it is left as it is. */
+  async setDone(userId: string, id: string, done: boolean, occurrence?: string): Promise<Reminder> {
     const today = await this.regional.today(userId);
-    const repeats = done && current.repeat !== ReminderRepeat.NONE;
-    const row = await this.prisma.reminder.update({
-      where: { id },
-      data: repeats
-        ? {
-            dueDate: toDbDate(
-              nextReminderDate(current.dueDate.toISOString().slice(0, 10), current.repeat, today),
-            ),
-            doneAt: null,
-          }
-        : { doneAt: done ? new Date() : null },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const current = await this.locked(tx, userId, id);
+      const repeats = done && current.repeat !== ReminderRepeat.NONE;
+      // Sent again after it went through: moving it a second time would skip a date.
+      if (repeats && occurrence && current.dueDate.toISOString().slice(0, 10) !== occurrence) {
+        return current;
+      }
+      return tx.reminder.update({
+        where: { id },
+        data: repeats
+          ? {
+              dueDate: toDbDate(
+                nextReminderDate(current.dueDate.toISOString().slice(0, 10), current.repeat, today),
+              ),
+              doneAt: null,
+            }
+          : { doneAt: done ? new Date() : null },
+      });
     });
     return toReminder(row, today);
   }
 
-  async remove(userId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.reminder.deleteMany({ where: { id, userId } });
-    if (!count) throw new NotFoundException(NOT_FOUND);
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      assertUnchanged(await this.locked(tx, userId, id), expected);
+      await tx.reminder.delete({ where: { id } });
+    });
+  }
+
+  /** The reminder, locked until the transaction ends so a version check holds for the write. */
+  private async locked(tx: Prisma.TransactionClient, userId: string, id: string) {
+    await tx.$queryRaw`SELECT 1 FROM reminders WHERE id = ${id}::uuid AND user_id = ${userId}::uuid FOR UPDATE`;
+    const row = await tx.reminder.findFirst({ where: { id, userId } });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return row;
   }
 
   private async owned(userId: string, id: string) {

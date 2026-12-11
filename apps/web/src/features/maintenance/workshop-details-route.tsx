@@ -21,6 +21,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-container";
 import { Pager } from "@/components/common/pager";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,7 @@ import {
   useWorkshop,
   useWorkshopVisits,
 } from "@/features/maintenance/hooks/use-maintenance";
+import { isNotFound } from "@/lib/api-error";
 import { formatCurrency, formatDate, formatDistance } from "@/utils/format";
 
 /**
@@ -54,7 +56,7 @@ import { formatCurrency, formatDate, formatDistance } from "@/utils/format";
 export function Component() {
   const { providerId = "" } = useParams();
   const navigate = useNavigate();
-  const { data: workshop, isPending } = useWorkshop(providerId);
+  const { data: workshop, isPending, error, refetch } = useWorkshop(providerId);
   const archive = useArchiveWorkshop();
   const remove = useDeleteWorkshop();
   const prefer = useUpdateWorkshop(providerId);
@@ -68,6 +70,19 @@ export function Component() {
           <Skeleton className="h-20 rounded-xl" />
           <Skeleton className="h-72 rounded-xl" />
         </div>
+      </PageContainer>
+    );
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!workshop && error && !isNotFound(error)) {
+    return (
+      <PageContainer>
+        <ErrorState
+          className="rounded-xl border border-dashed"
+          title="Couldn't load this workshop"
+          error={error}
+          onRetry={() => void refetch()}
+        />
       </PageContainer>
     );
   }

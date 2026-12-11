@@ -43,6 +43,13 @@ const envSchema = z
     /** Shared with the optional Cloudflare Pages API proxy, which sends the client's address. */
     PROXY_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
     SWAGGER_ENABLED: flag.optional(),
+    /**
+     * Oldest web build the API serves, as an ISO time (the web sends its build time). Set it when
+     * a deploy changes what a write means, to the time of that deploy; unset, every build is served.
+     */
+    MIN_WEB_CLIENT: z.iso
+      .datetime({ message: "must be an ISO time, e.g. 2026-12-10T00:00:00Z" })
+      .optional(),
 
     // The global auth guard verifies access tokens on every non-public route, so this is always required.
     JWT_ACCESS_SECRET: z.string().min(32, "must be at least 32 characters"),

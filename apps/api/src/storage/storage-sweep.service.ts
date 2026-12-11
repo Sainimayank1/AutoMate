@@ -12,14 +12,17 @@ export const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
  */
 export const DRAIN_AFTER_MS = 15 * 60 * 1000;
 const EVERY_MS = 10 * 60 * 1000;
+/** How long a deleted record's id still answers a replayed create with 410 (`sync_tombstones`). */
+export const TOMBSTONE_DAYS = 90;
 const BATCH = 100;
 
 /**
  * Keeps storage free of objects nothing points to (docs/architecture/backend.md §11). Delete
  * triggers on the file tables queue every removed row's key in `storage_orphans`, whatever
  * removed it (the record, its vehicle, the account). A sweep drops abandoned uploads (which
- * queues them too), then deletes queued objects and their queue rows. No scheduler: it runs at
- * start-up and, at most every ten minutes, after an upload is announced.
+ * queues them too), then deletes queued objects and their queue rows. It also forgets deleted
+ * records' ids older than 90 days (`sync_tombstones`, docs/architecture/offline.md §6). No
+ * scheduler: it runs at start-up and, at most every ten minutes, after an upload is announced.
  */
 @Injectable()
 export class StorageSweepService implements OnApplicationBootstrap {
@@ -60,6 +63,9 @@ export class StorageSweepService implements OnApplicationBootstrap {
       this.prisma.avatarUpload.deleteMany({ where: { ...old, confirmedAt: null } }),
     ]);
     const abandoned = removed.reduce((sum, result) => sum + result.count, 0);
+    await this.prisma.syncTombstone.deleteMany({
+      where: { deletedAt: { lt: new Date(now.getTime() - TOMBSTONE_DAYS * 24 * 60 * 60 * 1000) } },
+    });
 
     let deleted = 0;
     for (;;) {

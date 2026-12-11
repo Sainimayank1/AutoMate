@@ -100,7 +100,8 @@ export function InspectionForm({
   components: PartOption[];
   defaultValues: InspectionFormValues;
   backTo: string;
-  onSave: (values: InspectionFormOutput) => Promise<Inspection>;
+  /** Null when it waits on this device: the list opens instead of the inspection. */
+  onSave: (values: InspectionFormOutput) => Promise<Inspection | null>;
 }) {
   const navigate = useNavigate();
   const form = useForm<InspectionFormValues, unknown, InspectionFormOutput>({
@@ -118,7 +119,7 @@ export function InspectionForm({
   const submit = form.handleSubmit(async (output) => {
     try {
       const saved = await onSave(output);
-      navigate(`/maintenance/inspections/${saved.id}`, {
+      navigate(saved ? `/maintenance/inspections/${saved.id}` : "/maintenance/inspections", {
         replace: true,
         state: { savedChanges: true },
       });

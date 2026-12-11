@@ -14,7 +14,8 @@ Phase 0 foundation. Covers how the frontend is organised and the conventions eve
 
 ```
 apps/web/src/
-├── main.tsx                    # entry: CSS, env validation, <App/>
+├── main.tsx                    # entry: CSS, env validation, offline support, <App/>
+├── sw.ts                       # service worker → /sw.js (push, app shell; offline.md)
 ├── app/
 │   ├── App.tsx                 # global error boundary → providers → router
 │   ├── modules.ts              # module registry: drives routes AND sidebar
@@ -42,8 +43,10 @@ apps/web/src/
 │   ├── api-error.ts            # ApiError + normalizeApiError + isRetryableError
 │   ├── query-client.ts         # QueryClient defaults + global error toasts
 │   ├── forms.ts                # applyServerErrors (API errors → form errors)
+│   ├── offline/                # account registry, kept queries, app worker, startOfflineSupport (offline.md)
 │   └── utils.ts                # shadcn CLI alias for `cn`
-├── stores/                     # session-store (in memory), vehicle-store (persisted id)
+├── stores/                     # session-store (in memory), vehicle-store (persisted id),
+│                               #   connectivity-store (offline.md §3)
 ├── styles/index.css            # Tailwind v4 entry + design tokens
 ├── test/setup.ts
 └── utils/format.ts             # Indian formatters
@@ -138,12 +141,12 @@ Email and password only (no Google or OTP). The API side is described in [backen
 | ----------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Access token                  | `stores/session-store.ts` (memory only)                            | 2-hour JWT, sent as `Authorization: Bearer` by the request interceptor                                                                                                                                                                                                                                               |
 | Refresh token                 | httpOnly cookie `automate_rt`, path `/api/v1/auth`                 | JavaScript never sees it; `apiClient` sends it because of `withCredentials: true`                                                                                                                                                                                                                                    |
-| Session restore               | `refreshSession()` in `lib/api-client.ts`, called by `SessionGate` | One `POST /auth/refresh` per page load; success stores the user and token, failure marks the visitor signed out                                                                                                                                                                                                      |
+| Session restore               | `refreshSession()` in `lib/api-client.ts`, called by `SessionGate` | One `POST /auth/refresh` per page load; success stores the user and token, failure marks the visitor signed out (with `VITE_OFFLINE`, no answer carries a "Keep me signed in" session on as `offline`)                                                                                                               |
 | Expired access token          | Response interceptor                                               | On a 401 from a non-auth route: refresh once, then replay the request. Concurrent 401s in a tab share one refresh; other tabs wait their turn on a Web Lock (`automate:auth-refresh`), because the server rotates the cookie and parallel refreshes from several tabs would sign the user out                        |
 | Sign in / register / sign out | `features/auth/hooks/use-auth.ts` → `services/auth-service.ts`     | Sign-in and email verification store the session and clear the query cache; registration only remembers the address (session storage, `pending-verification.ts`) and opens `/verify-email`. Sign-out (`/auth/logout`) and sign-out everywhere (`/auth/logout-all`) clear the session and cache once the API confirms |
 | Forms                         | `features/auth/*-route.tsx`                                        | Shared zod schemas from `@automate/shared` (confirm-password fields are added in `auth-form-schemas.ts`); API errors are mapped onto the form by `applyServerErrors`, and the code and link errors (`CODE_*`, `LINK_*`, `EMAIL_NOT_VERIFIED`) pick their own field or screen                                         |
 
-The session store has a `status` of `unknown`, `authenticated` or `anonymous`. Never treat `unknown` as signed out; wait for the gate.
+The session store has a `status` of `unknown`, `authenticated`, `anonymous` or `offline` (a "Keep me signed in" session opened without a connection, no access token; only with `VITE_OFFLINE`, [offline.md](offline.md) §2). Never treat `unknown` as signed out; wait for the gate. Use `isSignedIn(status)` for "signed in", which counts `offline`.
 
 ## 5. State management
 
@@ -170,6 +173,10 @@ React Context is used only by libraries (theme, query client, sidebar, tooltip).
   - A failed background refetch while data is shown raises a toast.
   - A failed mutation raises a toast, unless the mutation has its own `onError` (forms do).
 - `Register.defaultError = ApiError`, so `error` is typed everywhere.
+- Not found vs no answer: `isNotFound(error)` (404 or 400) is the only reason to say a record doesn't exist; `isNoAnswer(error)` (no response, 502–504) means the API wasn't reached. Both are in `lib/api-error.ts`.
+- With `VITE_OFFLINE`, `configureOfflineQueries` changes these defaults: queries are kept on the device and restored, retry happens only online, and `onlineManager` follows the connectivity store ([offline.md](offline.md) §5). A page that keeps data on screen through a failed refresh (`isError && !data`) works offline unchanged.
+- Queries that run outside their page (the offline warm-up) take the hook's own `queryOptions` export (`vehiclesQuery`, `fuelEntriesQuery`, …) so the keys stay the same.
+- The fuel, expense, service record, trip and document list hooks carry `meta.offline` (typed in `Register.queryMeta`): their answer from a full copy of the list, used only offline ([offline.md](offline.md) §5).
 
 ## 6. API integration
 
@@ -189,6 +196,7 @@ component → feature hook (useQuery/useMutation) → feature service → reques
   - **Response interceptor:** converts every failure to `ApiError`. On a 401 from a non-auth route it refreshes once and replays the request (§4a).
 - `request<T>(config)` returns the envelope's `data`. For a 204 response use `T = void`. For a raw file download, use `apiClient` directly.
 - List endpoints are paginated (api-conventions.md §2): `requestPage<T>(config)` returns `{ items, meta }`; `requestAllPages<T>(config)` fetches every page, only for small sets the UI needs whole (vehicles). Keep page, filters and search in the query key and send them as params; render `<Pager>` and pass one page to `DataTable` with `paginate={false}`. Tests answer list endpoints with `okPage(items, meta?)`.
+- **Writes that may wait offline** (offline.md §8): a service call in the offline scope uses `saveCreate` / `saveEdit` / `saveDelete` / `saveAction` from `lib/offline/save.ts` instead of `request`, and its hook unwraps the result with `answer()`, which is `null` when the change waits on the device; `keptOnDevice(result)` then says so in place of the success toast. Everything else uses `request`.
 - `ApiError` has:
   - `message`: always safe to show. 5xx and unparseable responses get a generic message.
   - `status`: null when there was no response.
@@ -274,7 +282,7 @@ if (!data.length) return <EmptyState icon={Car} title="No vehicles yet" action={
 | `AppErrorFallback` (react-error-boundary) | Crashes outside the router: full-screen message plus reload                                   |
 | Root `errorElement`                       | Errors outside the shell (login)                                                              |
 | Shell `errorElement`                      | Page render errors and failed lazy chunks, shown inside the shell so navigation keeps working |
-| `ErrorState`                              | Failed queries in a page, with a retry button                                                 |
+| `ErrorState`                              | Failed queries in a page, with a retry button; offline, "Not available offline"               |
 | Toasts (sonner)                           | Mutation failures, background refetch failures, success confirmations                         |
 
 Users only ever see `ApiError.message` or fixed copy; stack traces and raw server text are never shown. Errors are logged with `console.error` until Sentry is added.

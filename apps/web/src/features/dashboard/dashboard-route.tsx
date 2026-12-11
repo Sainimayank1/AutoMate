@@ -12,6 +12,8 @@ import { Fuel, Gauge, Plus, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { FiguresAsOf } from "@/components/common/figures-as-of";
+import { InstallHint } from "@/components/common/install-hint";
 import { PageContainer } from "@/components/common/page-container";
 import { VehicleImage } from "@/components/common/vehicle-image";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -171,6 +173,8 @@ export function Component() {
           </DashboardControls>
         </DashboardTitle>
       )}
+      <InstallHint />
+      {overview.data && <FiguresAsOf updatedAt={overview.dataUpdatedAt} />}
       {overview.isError && !overview.data ? (
         <ErrorState
           title="Couldn't load the dashboard"

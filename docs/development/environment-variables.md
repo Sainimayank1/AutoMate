@@ -31,14 +31,15 @@ Generate secrets with `openssl rand -base64 48`.
 
 ### Security and the web app
 
-| Variable                  | Required | Default                 | Description                                                                                                                                                                                                           |
-| ------------------------- | -------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JWT_ACCESS_SECRET`       | **yes**  |                         | Signs access tokens. At least 32 characters; random, and different per environment.                                                                                                                                   |
-| `FRONTEND_URL`            | no       | `http://localhost:5173` | Allowed browser origins (CORS), comma-separated. `*` is refused in production.                                                                                                                                        |
-| `REFRESH_COOKIE_SAMESITE` | no       | `lax`                   | SameSite of the refresh-token cookie: `lax`, `strict` or `none`. Use `none` (always Secure) only when the web app and API are on different sites. See [`docs/architecture/security.md`](../architecture/security.md). |
-| `TRUST_PROXY`             | no       | `0`                     | Reverse-proxy hops in front of the API, so rate limits see the real client address (`1` behind one proxy).                                                                                                            |
-| `PROXY_SECRET`            | no       | —                       | Only behind a proxy of yours that sends it in `x-proxy-secret` with the client's address in `x-client-ip`. Requests carrying it are rate-limited by that address. Min 32 characters.                                  |
-| `SWAGGER_ENABLED`         | no       | on, except production   | API documentation at `/api/docs`.                                                                                                                                                                                     |
+| Variable                  | Required | Default                 | Description                                                                                                                                                                                                                               |
+| ------------------------- | -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JWT_ACCESS_SECRET`       | **yes**  |                         | Signs access tokens. At least 32 characters; random, and different per environment.                                                                                                                                                       |
+| `FRONTEND_URL`            | no       | `http://localhost:5173` | Allowed browser origins (CORS), comma-separated. `*` is refused in production.                                                                                                                                                            |
+| `REFRESH_COOKIE_SAMESITE` | no       | `lax`                   | SameSite of the refresh-token cookie: `lax`, `strict` or `none`. Use `none` (always Secure) only when the web app and API are on different sites. See [`docs/architecture/security.md`](../architecture/security.md).                     |
+| `TRUST_PROXY`             | no       | `0`                     | Reverse-proxy hops in front of the API, so rate limits see the real client address (`1` behind one proxy).                                                                                                                                |
+| `PROXY_SECRET`            | no       | —                       | Only behind a proxy of yours that sends it in `x-proxy-secret` with the client's address in `x-client-ip`. Requests carrying it are rate-limited by that address. Min 32 characters.                                                      |
+| `SWAGGER_ENABLED`         | no       | on, except production   | API documentation at `/api/docs`.                                                                                                                                                                                                         |
+| `MIN_WEB_CLIENT`          | no       | —                       | Oldest web build served, as an ISO time (`2026-12-10T00:00:00Z`). An older build gets 426 and is asked to reload. Set it to the time of a deploy that changes what a write means. Requests without `X-AutoMate-Client` are never refused. |
 
 ### Files (documents, receipts, photos)
 
@@ -106,10 +107,11 @@ logs at `info` unless told otherwise.
 
 ## Web app (`apps/web/.env`)
 
-| Variable            | Required | Description                                                                                                                                                                                      |
-| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VITE_API_BASE_URL` | **yes**  | The API's base URL including the version, e.g. `http://localhost:3000/api/v1`.                                                                                                                   |
-| `VITE_MAP_TILE_URL` | no       | Map tiles (`{z}/{x}/{y}`) for the fuel station maps and trip routes. Unset uses OpenStreetMap's server, which is for light use only: point production at a self-hosted or free-tier tile server. |
+| Variable            | Required | Description                                                                                                                                                                                                                                                              |
+| ------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VITE_API_BASE_URL` | **yes**  | The API's base URL including the version, e.g. `http://localhost:3000/api/v1`.                                                                                                                                                                                           |
+| `VITE_MAP_TILE_URL` | no       | Map tiles (`{z}/{x}/{y}`) for the fuel station maps and trip routes. Unset uses OpenStreetMap's server, which is for light use only: point production at a self-hosted or free-tier tile server.                                                                         |
+| `VITE_OFFLINE`      | no       | `true` turns on offline support ([offline.md](../architecture/offline.md)): a "Keep me signed in" session opens without a connection, and changes wait on the device until the API answers. Build time; off by default. Self-hosting passes it to the web image's build. |
 
 These are read when the app is built (`pnpm dev` or `pnpm build`); change them, then rebuild.
 

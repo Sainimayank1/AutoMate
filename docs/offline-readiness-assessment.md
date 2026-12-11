@@ -6,7 +6,7 @@
 | Code inspected | `main` at `2b9b543` (Merge pull request #55). Hosted setup read from `production` with `git show`, no checkout                                                                                                                |
 | Method         | Read the code, the Prisma schema, the shared schemas and the architecture docs; listed every API route and every web query and mutation; measured the existing `apps/web/dist` build (dated 09/12/2026, not rebuilt for this) |
 | Changes made   | None to code, configuration, dependencies, schemas or deployment. This file is the only output                                                                                                                                |
-| Status         | **Awaiting review.** Nothing in §10 starts before the decisions in §9.1 are approved                                                                                                                                          |
+| Status         | Approved (D1–D10). **Phase 1 built** (10/12/2026, branch `feat/offline-foundation`): see §10.2 and [architecture/offline.md](architecture/offline.md)                                                                         |
 
 Paths are relative to the repository root; `web/…` means `apps/web/src/…` and `api/…` means `apps/api/src/…`. "Verified" means read in code during this audit. Browser support statements are from memory and must be re-checked against current docs in Phase 1; they are marked as such.
 
@@ -281,7 +281,7 @@ Rollback: the table and its triggers can be dropped without touching business da
 
 ## 7. Browser compatibility considerations
 
-Re-check every line against current MDN, caniuse and WebKit notes in Phase 1; these are from memory.
+Written from memory; checked in Phase 1 (10/12/2026) where it decides the design: Background Sync is still Chromium-only, with Mozilla and WebKit both opposed ([caniuse](https://caniuse.com/background-sync), [web features](https://web-platform-dx.github.io/web-features-explorer/features/background-sync)). Safari's 7-day limit applies in the browser only; home-screen apps count their own days of use, and WebKit grants `persist()` by heuristics such as being a home-screen app ([WebKit: Updates to Storage Policy](https://webkit.org/?p=14403)), though a 2024 report says it always returns `false` in Safari ([bug 271401](https://bugs.webkit.org/show_bug.cgi?id=271401)). The other rows are unchanged and still from memory.
 
 | Capability                                   | Chromium (Chrome, Edge, Samsung, Android)                                | Firefox                                       | Safari / all iOS browsers                                                                                                                            |
 | -------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -515,8 +515,130 @@ The order differs from the brief in one place: backend support (brief phase 5) c
   - service worker update while operations are pending;
   - quota exceeded (stubbed);
   - account switch with pending operations.
-    Two browser contexts act as two devices for conflict tests. Phase 1 must confirm whether `context.setOffline()` also cuts the service worker's network; if it doesn't, block hosts with `route()` instead.
+    Two browser contexts act as two devices for conflict tests. Phase 1 found that `context.setOffline()` cuts the page's requests and the reload is answered from the precache; the worker's own requests weren't exercised (it makes none yet), so phase 4 re-checks before relying on it.
 - **Manual:** iPhone Safari in the browser and from the home screen (needs the proxy deployment), Firefox, Android Chrome.
+
+### 10.2 Phase 1 status
+
+Built as planned, behind `VITE_OFFLINE`; [architecture/offline.md](architecture/offline.md) describes it. Departures from the plan above:
+
+- **`onlineManager` moves to phase 2.** Pausing queries that have nothing cached would show endless skeletons; it's wired with the persisted cache.
+- **Per-account databases start in phase 2**, with their first store. Phase 1 has only the account registry (`automate-offline`).
+- **Who may open offline** comes from the server: `AuthSession` now carries `persistent` ("Keep me signed in"), an additive API change. The registry keeps the profile (id, name, email, created), not a masked email, because the shell shows it.
+- **Sign-out still needs the network**, as before: only the server clears the httpOnly cookie.
+- **Rollback:** a build without the flag deletes the registry at start and the precache on activate.
+- `vite-plugin-pwa` 2.0 supports Vite 8, so D7 uses it (`injectManifest`). The worker moved from `public/sw.js` to `src/sw.ts`.
+
+### 10.3 Phase 2 status
+
+Offline reads are built behind `VITE_OFFLINE` ([architecture/offline.md](architecture/offline.md) §5), with the per-query persister (D1) pinned to the query core's exact version. There are no API or database changes. Departures from the plan above:
+
+- **Restoring a kept copy asks the server too**, however fresh the copy looks, as a reload did. Without that, a record deleted or transferred elsewhere stayed on screen until it went stale; the browser test for vehicle transfers caught it. A 404 drops the copy from the screen and the device.
+- **Offline, a refresh of data on screen waits for the connection** instead of failing, so pages built on `isError && !data` keep their data. Queries with nothing kept fail at once into the shared `ErrorState`, which now says "Not available offline".
+- **Expense details aren't seeded from lists:** their shape differs from the list rows. Seeded: vehicles, fill-ups, maintenance schedules, service records, workshops, trips, trip plans and documents.
+- **Fuel station history is kept** (`fuel-stations`): it's the user's own data. Station candidates and fuel locations are not.
+- **Invalidating doesn't delete stored copies:** a query invalidated while off screen keeps its older copy, dated, until it's next seen online.
+- **The warm-up covers queries with fixed keys only**, through the hooks' shared `queryOptions`. Filtered and later pages come with local filtering (2b, not built).
+- **The REL-5 fix** (detail pages that read any failure as "not found") covers the 15 Trips and Maintenance detail and edit pages.
+
+### 10.4 Phase 2b status
+
+Offline filters are built for the five lists of D8 ([architecture/offline.md](architecture/offline.md) §5). Departures from the plan:
+
+- **Full copies per account, not per vehicle, for expenses, trips and documents**: their pages list every vehicle's at once. Fill-ups and service records are copied per vehicle, as their endpoints are.
+- **The trip and service record summaries** also work offline from the copies, so a filtered history shows its count and totals.
+- **A view kept exactly as seen wins** over one worked out from the copy; answers from the copy are dated like it and never stored.
+- **Copies are capped at 2,000 rows**; a longer list isn't filtered offline rather than filtered from part of it.
+- **API fix found by the parity test:** service record, trip and document searches treated `%` and `_` as wildcards (Prisma's `contains` doesn't escape them), unlike expenses. All four now search literally through `literal()` (`apps/api/src/common/search.ts`). Global search and the workshop list have the same issue and are left as they are.
+- **Fuel's API now filters with the shared function**, and the document state rule (`documentState`) moved to `@automate/shared`; the API re-exports it.
+
+### 10.5 Phase 3 status
+
+The API side of offline writes is built ([architecture/api-conventions.md](architecture/api-conventions.md) §8, [architecture/offline.md](architecture/offline.md) §6). Departures from the plan:
+
+- **Replayed creates must match the parent too.** The eleven existing checks only matched the id and account; they now also match the vehicle (or trip) the create was sent under, where the record has one. The same id under another vehicle is 409, never the other record.
+- **Tombstones on 13 tables**, not just the D3 seven: every table with a client-id create, so a replayed create of a schedule, part or reminder can't bring one back either. Records removed with their account leave nothing (the trigger skips them, and a trigger on `users` clears the account's earlier ones).
+- **The version gate is a guard, not middleware**, so the 426 goes through the error filter like any other error. It runs before the rate limit and the sign-in check. The build id is the web's build time, so `MIN_WEB_CLIENT` is a time.
+- **`If-Match` covers the seven D3 entities.** Other offline-capable records (schedules, parts, inspections, workshops, plans, reminders, scans) keep last-write-wins on edits until they're queued offline.
+
+### 10.6 Phase 4 status
+
+The queue and the sync engine are built, with no form using them yet and no screens ([architecture/offline.md](architecture/offline.md) §7). Departures from the plan:
+
+- **The queue has its own database per account** (`automate-outbox:<userId>`), not a store in the kept-queries database. Ending a session deletes that one; queued changes must survive it (§8).
+- **Merging happens only with changes never sent.** A create or edit sent without an answer may already be on the server, where a merged edit would be lost when the replay returns the existing record.
+- **Deleting a create never sent drops what's queued on it** (its fill-ups, say) rather than holding them as blocked, as the server's own delete would remove them with it. A create that fails or is discarded still blocks what depends on it.
+- **The field comparison is in `apps/web/src/lib/offline/resolve-change.ts`**, not `packages/shared`: only the web uses it, and the shared package has no test runner.
+- **When it runs:** queueing a change doesn't start a sync (it was queued because nothing answers); the connection coming back does. That trigger stands in for "after any successful API response". It skips the backoff at most every 30 seconds, because a connection that answers the health check while dropping every request made the engine loop in testing.
+- **Creates older than 90 days are held** until the person confirms them, in the engine rather than in a later screen, so phase 5 can't send one by accident.
+- **Files** (pending uploads) are phase 6, with the store they need.
+
+### 10.7 Phase 5 status
+
+The D3 forms save on the device when the API doesn't answer ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **The services route through the queue, not the forms.** `fuelService.create` and the rest build the change (`lib/offline/save.ts`), so every caller of an in-scope call gets the same behaviour; the hooks only tell "saved" from "saved on this device".
+- **The document form makes its id too** (documents took an id in phase 3), besides the fill-up form and the vehicle wizard.
+- **Out of D3, kept online:** restoring and deleting a vehicle, a scan's notes (no `If-Match` on the API), and backup restore.
+- **The sign-out dialog is built here**, not in phase 7, as phase 4's limits asked. The notice another account sees stays in phase 7.
+- **No row badges:** the "Waiting to sync" card lists edits and deletes as well as creates; badges on the rows themselves wait for the Stitch designs (phase 7).
+- **To design in Stitch:** "Waiting to Sync — Desktop/Mobile", "Sign Out With Unsynced Changes — Desktop/Mobile" and the quick-add "Needs a connection" state are interim designs from `design-system.md`.
+
+### 10.8 Phase 6 status
+
+Changes that need the person can be reviewed and settled, and files wait on the device ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Fix means the fields the server named**, corrected in the review dialog, rather than the full form pre-filled from the change: every refusal seen in practice (odometer order, a plate already in the garage) names its field, and it works the same for all seven records.
+- **No "Edit" with both versions, and no "keep as new"** for a change deleted on another device: "Keep mine" already sends only this device's fields, and a deleted record's change can be discarded.
+- **Files are kept as `ArrayBuffer`s** in the queue's own database (version 2, store `files`), not `Blob`s: every browser stores those, and test IndexedDB doesn't clone `Blob`s.
+- **A document's files are queued when the document is saved**, not when picked, so they follow its create; a file picked while the API answers uploads at once as before.
+- **The 100 MB cap and the storage warning** move to phase 8 with the rest of the quota work.
+- **To design in Stitch:** "Resolve Change — Desktop/Mobile" (the review dialog), interim from `design-system.md`.
+
+### 10.9 Phase 7 status
+
+The header indicator, the Sync centre, the "as of" line on the dashboard and analytics, the iPhone install hint and the notice about another account's changes are built ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Built before the Stitch screens:** "Sync Centre — Desktop/Mobile", the header indicator, the "as of" line and the install hint are interim designs from `design-system.md`, to design in Stitch and compare.
+- **The Sync centre lives under Settings** (`/settings/sync`, also in the account menu and behind the header indicator), not in the sidebar: it's needed rarely, and the header points to it whenever something's waiting.
+- **No row badges** on the lists: each list's "Waiting to sync" card already names its changes, edits and deletes included.
+- **Another account's changes are counted, not named:** saying whose they are would show one account's details to another.
+- **The install hint shows on iPhone and iPad only**, until dismissed; other browsers don't clear storage after a week.
+
+### 10.10 Phase 8 status
+
+Storage limits, the CSP and the performance checks are done ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **Split in two:** the second write wave (reminders, schedules, inspections, notification actions) is phase 8b. It needs `If-Match` on those records in the API first (§10.6), so it's a change of its own.
+- **The CSP is a meta tag** in the built `index.html`, not a header per host: Caddy, Pages and the test preview all serve it, and the inline theme script's hash is worked out at build time. It applies to every build, not only with `VITE_OFFLINE`. `connect-src`, `img-src` and `frame-src` allow HTTPS, because the storage host is a deployment setting; scripts are limited to the site.
+- **No Background Sync hint** (D9): an open window already syncs when the connection comes back, and with none open the worker can't sync without a token.
+- **No new chunk budget check:** the start-up chunk was over Vite's 700 kB warning before offline support; the offline share (35 kB) is recorded in offline.md §11.
+
+### 10.11 Phase 8b status
+
+Reminders, schedules, inspections and the inbox's read, snooze and dismiss save on the device ([architecture/offline.md](architecture/offline.md) §8). Departures from the plan:
+
+- **A reminder's done carries its date, not a version.** The API takes `{ dueDate }` on `POST /reminders/:id/done` and leaves a repeating reminder that has moved past it as it is. A version would have let a done be dropped silently after a 412 (the engine counts a refused action as applied).
+- **`If-Match` added** to schedule, inspection and reminder edits and deletes; reminders' writes now lock their row in a transaction, like the others.
+- **Notification actions carry no version:** they're the person's own view of an alert, so the latest wins, and one already gone from the server counts as done.
+- **Left online only:** "Mark all as read" (it reads the server's list), a template's schedules added together, and workshops, parts, plans, budgets and recurring payments.
+
+### 10.12 Phase 9 status
+
+The regression, the documentation and the deployment notes are done ([architecture/offline.md](architecture/offline.md) §10, §12–§15; [guides/offline.md](guides/offline.md); [deployment/self-hosting.md](deployment/self-hosting.md)). The regression found five problems, fixed here:
+
+- **An edit sent again after a 412 put back fields it never changed.** Forms send every field; after a change elsewhere to other fields, the engine resent the whole form on the new version, so another device's change to those fields was overwritten without asking. Now only the fields this device changed count, for the comparison and for what's sent ("Keep mine" already did this). The same fault made such fields show as conflicts.
+- **Four first views weren't warmed up:** the maintenance overview (fetched without the page's period), the trips overview, the expenses monthly chart and the documents counts. Each now has its page's own query options and default, shared with the warm-up. The documents counts had stayed loading for good offline.
+- **The self-hosted web image couldn't turn offline support on:** `VITE_OFFLINE` now goes through its build, and a blank value reads as off.
+- **No test for a queue a newer build had upgraded** (after a rollback): it's left as it is, and saving goes online only.
+- **Signing back in waited out the backoff.** Changes that had failed while the account was signed out sent only when their backoff ran out (up to 5 minutes). Signing in now sends them at once, and a forced sync asked for while another is waiting or running is no longer dropped.
+
+Found and not changed, for a decision: **a session refresh cut short signs out.** Coming back online refreshes the session; if the tab closes or the connection drops after the server rotated the refresh token but before the answer arrives, the next refresh presents the old token and reuse detection ends the session. Nothing waiting is lost. A grace period of a few seconds for the previous token would avoid it, but it relaxes a security check, so it's left to you.
+
+Departures from the plan:
+
+- **Browsers:** desktop Chrome and a Pixel 7 profile (Chromium) in Playwright. Firefox, Safari on iPhone (browser and home screen) and Chrome on a real Android phone still need checking by hand; Playwright's WebKit isn't Safari's storage or service worker behaviour.
+- **Desktop only** for the failure, two-device and account tests: they exercise the same engine on any screen. The core scenario runs on both.
 
 ## 11. Risks and rollback
 

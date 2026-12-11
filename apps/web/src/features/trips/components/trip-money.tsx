@@ -244,7 +244,7 @@ export function CostsCard({ trip, readOnly }: { trip: Trip; readOnly: boolean })
         confirmLabel="Delete"
         destructive
         onConfirm={async () => {
-          await remove.mutateAsync(deleting!.id);
+          await remove.mutateAsync(deleting!);
           setDeleting(null);
         }}
       />
