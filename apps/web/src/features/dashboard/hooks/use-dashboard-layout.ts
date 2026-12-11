@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { dashboardService } from "@/features/dashboard/services/dashboard-service";
+import { answer } from "@/lib/offline/save";
 
 /** Not under `dashboardKeys.all`: fuel and expense writes don't change the layout. */
 export const layoutKey = ["dashboard-layout"] as const;
@@ -65,7 +66,11 @@ export function useLayoutEditor(saved: DashboardLayout) {
       unsaved.current = null;
       setStatus("saving");
       try {
-        queryClient.setQueryData(layoutKey, await dashboardService.saveLayout(layout));
+        // Kept on this device (offline): shown as saved until it syncs.
+        queryClient.setQueryData(
+          layoutKey,
+          answer(await dashboardService.saveLayout(layout)) ?? layout,
+        );
       } catch {
         if (unsaved.current) continue; // A newer change replaces the one that failed.
         unsaved.current = layout;

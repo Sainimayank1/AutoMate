@@ -22,6 +22,22 @@ export type OperationStatus =
   /** Changed or deleted on the server too; the person decides. */
   | "conflict";
 
+const isGroup = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+/** `{ a: { x } }` then `{ a: { y } }` is `{ a: { x, y } }`; anything else, the later one wins. */
+export function mergeGroups(
+  earlier: Record<string, unknown> = {},
+  later: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const merged = { ...earlier };
+  for (const [key, value] of Object.entries(later)) {
+    const before = merged[key];
+    merged[key] = isGroup(before) && isGroup(value) ? { ...before, ...value } : value;
+  }
+  return merged;
+}
+
 /** One change, replayed as the request the page would have made. */
 export interface Change {
   /** e.g. "fuel-entry", "vehicle": for messages and the Sync centre. */
@@ -44,6 +60,8 @@ export interface Change {
   verb?: string;
   /** Gone from the server (404) means nothing's left to do: a notification already cleared. */
   goneIsDone?: boolean;
+  /** Grouped fields (settings): edits queued one after another merge inside each group too. */
+  mergeGroups?: boolean;
   /** For an upload: what the file joins, and the storage slot once its bytes are there. */
   upload?: Upload;
 }
@@ -256,7 +274,9 @@ export async function outboxFor(userId: string) {
       ) {
         result = {
           ...latest,
-          body: { ...latest.body, ...change.body },
+          body: change.mergeGroups
+            ? mergeGroups(latest.body, change.body)
+            : { ...latest.body, ...change.body },
           base: latest.kind === "update" ? keepFirst(latest.base, change.base) : latest.base,
           label: change.label,
           // Still a "New" record; otherwise the latest says what it does ("Marked unread").

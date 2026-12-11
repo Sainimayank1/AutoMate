@@ -115,6 +115,17 @@ export async function addVehicle(account: Account) {
 export const visible = (page: Page, text: string | RegExp) =>
   page.getByText(text).filter({ visible: true }).first();
 
+/**
+ * Waits until an async check run in the page (PREPARED, KEPT) holds. Not `waitForFunction`: it
+ * takes the pending promise for a true value and returns at once.
+ */
+export const until = (
+  page: Page,
+  check: (arg: string) => Promise<boolean>,
+  arg = "",
+  timeout = 60_000,
+) => expect.poll(() => page.evaluate(check, arg), { timeout }).toBe(true);
+
 /** The service worker controls the page (it can open offline). */
 export const CONTROLLED = () => navigator.serviceWorker.controller !== null;
 

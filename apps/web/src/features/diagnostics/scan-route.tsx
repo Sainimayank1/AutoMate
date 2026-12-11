@@ -301,7 +301,8 @@ function NotesCard({ scan }: { scan: DiagnosticScanDetail }) {
   const submit = form.handleSubmit(async (values) => {
     try {
       const saved = await update.mutateAsync(values);
-      form.reset({ notes: saved.notes ?? "" });
+      // Kept on this device (offline): what was typed is what will sync.
+      form.reset({ notes: (saved ?? values).notes ?? "" });
     } catch (error) {
       applyServerErrors(form.setError, error);
     }

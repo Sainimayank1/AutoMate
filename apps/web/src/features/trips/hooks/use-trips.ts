@@ -126,8 +126,10 @@ export function useTripSummary(params: TripFilterParams = {}) {
 export function useBulkTrips() {
   const sync = useSyncTrips();
   return useMutation({
-    mutationFn: (values: TripBulkValues) => tripsService.bulk(values),
-    onSuccess: async ({ count }, { action }) => {
+    mutationFn: async (values: TripBulkValues) => answer(await tripsService.bulk(values)),
+    onSuccess: async (result, { action }) => {
+      if (keptOnDevice(result, action === "delete" ? DELETED_ON_DEVICE : undefined)) return;
+      const { count } = result;
       await sync();
       toast.success(
         action === "delete"
@@ -232,8 +234,9 @@ function useSyncCategories() {
 export function useCreateTripCategory() {
   const sync = useSyncCategories();
   return useMutation({
-    mutationFn: (values: TripCategoryValues) => tripsService.createCategory(values),
-    onSuccess: sync,
+    mutationFn: async (values: TripCategoryValues) =>
+      answer(await tripsService.createCategory(values)),
+    onSuccess: (saved) => (keptOnDevice(saved) ? undefined : sync()),
     onError: handledByForm,
   });
 }
@@ -242,8 +245,8 @@ export function useRenameTripCategory() {
   const sync = useSyncCategories();
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: TripCategoryValues }) =>
-      tripsService.renameCategory(id, values),
-    onSuccess: sync,
+      tripsService.renameCategory(id, values).then(answer),
+    onSuccess: (saved) => (keptOnDevice(saved) ? undefined : sync()),
     onError: handledByForm,
   });
 }
@@ -252,8 +255,8 @@ export function useArchiveTripCategory() {
   const sync = useSyncCategories();
   return useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
-      tripsService.setCategoryArchived(id, archived),
-    onSuccess: sync,
+      tripsService.setCategoryArchived(id, archived).then(answer),
+    onSuccess: (saved) => (keptOnDevice(saved) ? undefined : sync()),
   });
 }
 
@@ -367,10 +370,12 @@ export function useLinkFuel(tripId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ fuelEntryId, linked }: { fuelEntryId: string; linked: boolean }) =>
-      linked
+      (linked
         ? tripsService.linkFuel(tripId, fuelEntryId)
-        : tripsService.unlinkFuel(tripId, fuelEntryId),
-    onSuccess: async (_, { linked }) => {
+        : tripsService.unlinkFuel(tripId, fuelEntryId)
+      ).then((saved) => !saved.queued),
+    onSuccess: async (sent, { linked }) => {
+      if (!sent) return void keptOnDevice(null);
       await queryClient.invalidateQueries({ queryKey: tripsKeys.all });
       toast.success(linked ? "Fill-up linked." : "Fill-up unlinked.");
     },
@@ -398,8 +403,9 @@ export function useUploadTripAttachment(tripId: string) {
 export function useDeleteTripAttachment(tripId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => tripsService.removeAttachment(tripId, id),
-    onSuccess: async () => {
+    mutationFn: async (id: string) => answer(await tripsService.removeAttachment(tripId, id)),
+    onSuccess: async (result) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       await queryClient.invalidateQueries({ queryKey: tripsKeys.attachments(tripId) });
       toast.success("File deleted.");
     },

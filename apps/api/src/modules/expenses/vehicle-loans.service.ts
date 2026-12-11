@@ -23,6 +23,8 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertWritten, atVersion } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -101,7 +103,17 @@ export class VehicleLoansService {
   async create(userId: string, values: CreateVehicleLoanValues): Promise<VehicleLoan> {
     const id = await this.prisma.$transaction(async (tx) => {
       await this.activeVehicle(userId, values.vehicleId, tx);
-      const loan = await tx.vehicleLoan.create({ data: { userId, ...loanData(values) } });
+      // A retried save (same client id, same vehicle) returns the loan it already made.
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.vehicleLoan.findFirst({
+          where: { id: clientId, userId, vehicleId: values.vehicleId },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return replayed;
+      const loan = await tx.vehicleLoan.create({
+        data: { id: values.id, userId, ...loanData(values) },
+      });
       const category = await this.emiCategory(tx);
       await tx.recurringExpense.create({
         data: {
@@ -123,7 +135,12 @@ export class VehicleLoansService {
   }
 
   /** Merged onto the stored loan and checked whole; paid EMIs keep their expenses. */
-  async update(userId: string, id: string, input: UpdateVehicleLoanValues): Promise<VehicleLoan> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateVehicleLoanValues,
+    expected?: Date,
+  ): Promise<VehicleLoan> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.owned(userId, id, tx);
       await this.activeVehicle(userId, current.vehicleId, tx);
@@ -137,7 +154,11 @@ export class VehicleLoansService {
           fieldError("method", "A flat-rate loan has no rate changes. Delete them first."),
         );
       }
-      await tx.vehicleLoan.update({ where: { id }, data: loanData(parsed.data) });
+      const { count } = await tx.vehicleLoan.updateMany({
+        where: { id, ...atVersion(expected) },
+        data: loanData(parsed.data),
+      });
+      assertWritten(count, expected);
       await tx.recurringExpense.updateMany({
         where: { loanId: id },
         data: scheduleData(parsed.data),
@@ -148,11 +169,12 @@ export class VehicleLoansService {
   }
 
   /** The loan and its EMI schedule go; EMIs and prepayments already paid stay as expenses. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.owned(userId, id, tx);
       await this.activeVehicle(userId, current.vehicleId, tx);
-      await tx.vehicleLoan.delete({ where: { id } });
+      const { count } = await tx.vehicleLoan.deleteMany({ where: { id, ...atVersion(expected) } });
+      assertWritten(count, expected);
     });
     this.logger.log(`Loan ${id} deleted`);
   }
@@ -196,6 +218,11 @@ export class VehicleLoansService {
     await this.prisma.$transaction(async (tx) => {
       const loan = await this.owned(userId, id, tx);
       await this.activeVehicle(userId, loan.vehicleId, tx);
+      // Sent again with its client id: the change it already added stands.
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.loanRateChange.findFirst({ where: { id: clientId, loanId: id }, select: { id: true } }),
+      );
+      if (replayed) return;
       if (loan.method === LoanMethod.FLAT) {
         throw new ConflictException(
           fieldError("annualRate", "A flat-rate loan's rate is fixed for its whole tenure."),
@@ -213,6 +240,7 @@ export class VehicleLoansService {
       }
       await tx.loanRateChange.create({
         data: {
+          id: values.id,
           loanId: id,
           effectiveFrom: toDbDate(values.effectiveFrom),
           annualRate: values.annualRate,

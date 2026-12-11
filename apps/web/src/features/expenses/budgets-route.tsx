@@ -4,6 +4,7 @@ import { Plus, Target } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ export function Component() {
 
   return (
     <ExpensesLayout tab="budgets">
+      <WaitingToSync entities={["budget"]} />
       <Select value={filters.vehicle} onValueChange={(value) => filters.set("vehicle", value)}>
         <SelectTrigger aria-label="Vehicle scope" className="w-full sm:w-64 max-md:h-10">
           <SelectValue />

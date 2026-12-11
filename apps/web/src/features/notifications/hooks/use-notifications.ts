@@ -97,8 +97,9 @@ export function useDismiss() {
 export function useReadAll() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (category?: NotificationCategory) => notificationsService.readAll(category),
-    onSuccess: refresh,
+    mutationFn: async (category?: NotificationCategory) =>
+      answer(await notificationsService.readAll(category)),
+    onSuccess: (saved) => (keptOnDevice(saved) ? undefined : refresh()),
   });
 }
 

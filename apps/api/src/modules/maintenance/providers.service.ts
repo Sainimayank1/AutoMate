@@ -10,6 +10,7 @@ import {
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertWritten, atVersion } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type ServiceProvider } from "@/generated/prisma/client";
@@ -83,10 +84,19 @@ export class ProvidersService {
     return this.get(userId, row.id);
   }
 
-  async update(userId: string, id: string, input: UpdateProviderValues): Promise<ProviderProfile> {
+  async update(
+    userId: string,
+    id: string,
+    input: UpdateProviderValues,
+    expected?: Date,
+  ): Promise<ProviderProfile> {
     await this.owned(userId, id);
     if (input.name) await this.assertNameFree(userId, input.name, id);
-    await this.prisma.serviceProvider.update({ where: { id }, data: columns(input) });
+    const { count } = await this.prisma.serviceProvider.updateMany({
+      where: { id, ...atVersion(expected) },
+      data: columns(input),
+    });
+    assertWritten(count, expected);
     this.logger.log(`Workshop ${id} updated`);
     return this.get(userId, id);
   }
@@ -105,7 +115,7 @@ export class ProvidersService {
   }
 
   /** Only a workshop nothing mentions; one with history is archived instead. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.owned(userId, id);
     const [records, components, inspections] = await this.prisma.$transaction([
       this.prisma.serviceRecord.count({ where: { providerId: id } }),
@@ -119,7 +129,10 @@ export class ProvidersService {
     }
     // shortcut: a record saved with this name between the count and the delete loses its
     // workshop link (onDelete SetNull); lock the row if workshops get busy enough to matter.
-    await this.prisma.serviceProvider.delete({ where: { id } });
+    const { count } = await this.prisma.serviceProvider.deleteMany({
+      where: { id, ...atVersion(expected) },
+    });
+    assertWritten(count, expected);
     this.logger.log(`Workshop ${id} deleted`);
   }
 

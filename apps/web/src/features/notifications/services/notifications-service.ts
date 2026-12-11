@@ -46,12 +46,18 @@ export const notificationsService = {
   snooze: (item: NotificationItem, until: string) =>
     saveAction<NotificationItem>(notice(item, "Snoozed", "/snooze"), { until }),
   dismiss: (item: NotificationItem) => saveDelete(notice(item, "Dismissed")),
+  /** Sent twice, nothing more changes. Replayed later, it also reads notices that came since. */
   readAll: (category?: NotificationCategory) =>
-    request<{ updated: number }>({
-      method: "POST",
-      url: "/notifications/read-all",
-      data: category ? { category } : {},
-    }),
+    saveAction<{ updated: number }>(
+      {
+        entity: "notification",
+        id: `read-all:${category ?? "all"}`,
+        url: "/notifications/read-all",
+        label: "All notifications",
+        verb: "Marked read",
+      },
+      category ? { category } : {},
+    ),
 
   pushConfig: () => request<PushConfig>({ url: "/notifications/push/config" }),
   subscribePush: (subscription: PushSubscriptionValues) =>

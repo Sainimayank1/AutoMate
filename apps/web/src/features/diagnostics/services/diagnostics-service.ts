@@ -9,10 +9,18 @@ import type {
 } from "@automate/shared";
 
 import { request, requestPage } from "@/lib/api-client";
-import { saveCreate } from "@/lib/offline/save";
+import { saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
 import { formatDate } from "@/utils/format";
 
 const scans = (vehicleId: string) => `/vehicles/${vehicleId}/diagnostic-scans`;
+/** How a queued change to a saved scan is listed in "Waiting to sync". */
+const scan = (vehicleId: string, id: string, scannedAt?: string) => ({
+  entity: "diagnostic-scan",
+  id,
+  url: `${scans(vehicleId)}/${id}`,
+  label: scannedAt ? `Fault code scan · ${formatDate(scannedAt)}` : "Fault code scan",
+  refs: [vehicleId],
+});
 
 export type ScanListParams = Partial<DiagnosticScanListQuery>;
 export type CodeListParams = Partial<PaginationQuery>;
@@ -34,14 +42,10 @@ export const diagnosticsService = {
       },
       values,
     ),
-  update: (vehicleId: string, id: string, values: UpdateDiagnosticScanValues) =>
-    request<DiagnosticScanDetail>({
-      method: "PATCH",
-      url: `${scans(vehicleId)}/${id}`,
-      data: values,
-    }),
-  remove: (vehicleId: string, id: string) =>
-    request<void>({ method: "DELETE", url: `${scans(vehicleId)}/${id}` }),
+  /** Notes only, and scans carry no version: the latest notes win. */
+  update: (vehicleId: string, id: string, values: UpdateDiagnosticScanValues, scannedAt?: string) =>
+    saveEdit<DiagnosticScanDetail>(scan(vehicleId, id, scannedAt), values),
+  remove: (seen: DiagnosticScan) => saveDelete(scan(seen.vehicleId, seen.id, seen.scannedAt)),
   codes: (vehicleId: string, params: CodeListParams = {}) =>
     requestPage<DiagnosticCodeHistory>({ url: `/vehicles/${vehicleId}/diagnostic-codes`, params }),
 };

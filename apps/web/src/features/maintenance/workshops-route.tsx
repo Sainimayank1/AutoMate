@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -79,6 +80,7 @@ export function Component() {
       description={vehicle && `${vehicleName(vehicle)} · ${formatDistance(vehicle.odometerKm)}`}
       actions={addButton}
     >
+      <WaitingToSync entities={["workshop"]} />
       <section className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter workshops">

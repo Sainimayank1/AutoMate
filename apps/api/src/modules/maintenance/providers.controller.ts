@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -73,12 +74,14 @@ export class ProvidersController {
   @ApiOperation({ summary: "Change a workshop's profile" })
   @ApiEnvelopeResponse(PROVIDER_PROFILE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
+  @Preconditioned()
   update(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateProviderDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<ProviderProfile> {
-    return this.providers.update(user.id, id, body);
+    return this.providers.update(user.id, id, body, expected);
   }
 
   @Post(":id/archive")
@@ -109,8 +112,13 @@ export class ProvidersController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a workshop nothing mentions" })
   @ApiErrorResponses(400, 401, 404, 409)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.providers.remove(user.id, id);
+  @Preconditioned()
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.providers.remove(user.id, id, expected);
   }
 
   @Get(":id/service-records")

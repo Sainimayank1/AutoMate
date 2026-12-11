@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -31,6 +32,7 @@ export function Component() {
 
   return (
     <ExpensesLayout tab="recurring">
+      <WaitingToSync entities={["recurring", "loan", "rate-change"]} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Select value={filters.vehicle} onValueChange={(value) => filters.set("vehicle", value)}>
           <SelectTrigger aria-label="Vehicle scope" className="w-full sm:w-64 max-md:h-10">

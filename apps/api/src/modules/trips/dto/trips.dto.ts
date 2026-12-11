@@ -1,5 +1,6 @@
 import {
   completeTripPlanSchema,
+  createTripCategorySchema,
   createTripCostSchema,
   createTripPlanSchema,
   createTripSchema,
@@ -28,6 +29,7 @@ export class UpdateTripDto extends createZodDto(updateTripSchema) {}
 export class TripListQueryDto extends createZodDto(tripListQuerySchema) {}
 export class TripOverviewQueryDto extends createZodDto(tripOverviewQuerySchema) {}
 export class TripCategoryDto extends createZodDto(tripCategoryFieldsSchema) {}
+export class CreateTripCategoryDto extends createZodDto(createTripCategorySchema) {}
 export class TripCategoryListQueryDto extends createZodDto(paginationQuerySchema) {}
 export class TripFiltersDto extends createZodDto(tripFiltersSchema) {}
 export class TripBulkDto extends createZodDto(tripBulkSchema) {}

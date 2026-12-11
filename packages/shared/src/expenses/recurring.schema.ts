@@ -93,10 +93,12 @@ export const recurringExpenseFieldsSchema = z.object({
 const endsAfterStart = (value: { startDate?: string; endDate?: string | null }) =>
   !value.startDate || !value.endDate || value.endDate >= value.startDate;
 
-export const createRecurringExpenseSchema = recurringExpenseFieldsSchema.refine(endsAfterStart, {
-  path: ["endDate"],
-  message: "Ends before it starts",
-});
+export const createRecurringExpenseSchema = recurringExpenseFieldsSchema
+  .extend({ id: z.uuid("Invalid id").optional() })
+  .refine(endsAfterStart, {
+    path: ["endDate"],
+    message: "Ends before it starts",
+  });
 /** Merged onto the stored schedule and checked whole; the vehicle can't change. */
 export const updateRecurringExpenseSchema = recurringExpenseFieldsSchema
   .omit({ vehicleId: true })
@@ -200,10 +202,15 @@ export const vehicleLoanFieldsSchema = z.object({
   reminderDays,
 });
 
-export const createVehicleLoanSchema = vehicleLoanFieldsSchema;
+/** `id`: made on the device, so a replayed create returns the loan it made. */
+export const createVehicleLoanSchema = vehicleLoanFieldsSchema.extend({
+  id: z.uuid("Invalid id").optional(),
+});
 export const updateVehicleLoanSchema = vehicleLoanFieldsSchema.omit({ vehicleId: true }).partial();
 
 export const loanRateChangeSchema = z.object({
+  /** Made on the device, so a replayed create returns the record it made (api-conventions.md §8). */
+  id: z.uuid("Invalid id").optional(),
   effectiveFrom: day,
   annualRate,
   /** Keep the EMI and change the tenure (the usual bank default), or the reverse. */

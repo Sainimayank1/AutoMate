@@ -9,6 +9,8 @@ import {
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertWritten, atVersion } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -66,6 +68,14 @@ export class ExpenseBudgetsService {
   async create(userId: string, values: CreateBudgetValues): Promise<Budget> {
     const id = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, values.vehicleId, tx);
+      // A retried save (same client id, same vehicle) returns the budget it already made.
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.expenseBudget.findFirst({
+          where: { id: clientId, userId, vehicleId: values.vehicleId },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return replayed;
       if (vehicle.archivedAt) {
         throw new ConflictException(
           `${vehicle.make} ${vehicle.model} is archived. Restore it to set a budget.`,
@@ -92,6 +102,7 @@ export class ExpenseBudgetsService {
       }
       const created = await tx.expenseBudget.create({
         data: {
+          id: values.id,
           userId,
           vehicleId: values.vehicleId,
           categoryId: values.categoryId,
@@ -106,23 +117,32 @@ export class ExpenseBudgetsService {
     return this.get(userId, id);
   }
 
-  async update(userId: string, id: string, values: UpdateBudgetValues): Promise<Budget> {
+  async update(
+    userId: string,
+    id: string,
+    values: UpdateBudgetValues,
+    expected?: Date,
+  ): Promise<Budget> {
     await this.owned(userId, id);
-    await this.prisma.expenseBudget.update({
-      where: { id },
+    const { count } = await this.prisma.expenseBudget.updateMany({
+      where: { id, ...atVersion(expected) },
       data: {
         period: values.period,
         amount: values.amount,
         alertPercent: values.alertPercent,
       },
     });
+    assertWritten(count, expected);
     this.logger.log(`Budget ${id} updated`);
     return this.get(userId, id);
   }
 
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.owned(userId, id);
-    await this.prisma.expenseBudget.delete({ where: { id } });
+    const { count } = await this.prisma.expenseBudget.deleteMany({
+      where: { id, ...atVersion(expected) },
+    });
+    assertWritten(count, expected);
     this.logger.log(`Budget ${id} deleted`);
   }
 

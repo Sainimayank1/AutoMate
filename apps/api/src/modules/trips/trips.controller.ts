@@ -34,6 +34,7 @@ import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
 import {
+  CreateTripCategoryDto,
   CreateTripDto,
   RouteCalculateDto,
   TripAnalyticsQueryDto,
@@ -210,7 +211,7 @@ export class TripsController {
   @ApiErrorResponses(400, 401, 409)
   createCategory(
     @CurrentUser() user: AuthUser,
-    @Body() body: TripCategoryDto,
+    @Body() body: CreateTripCategoryDto,
   ): Promise<TripCategory> {
     return this.trips.createCategory(user.id, body);
   }

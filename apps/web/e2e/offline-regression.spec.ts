@@ -9,6 +9,7 @@ import {
   PREPARED,
   signIn,
   signUp,
+  until,
   visible,
 } from "./helpers";
 
@@ -61,7 +62,7 @@ async function logExpense(page: Page, title: string, amount: string) {
 async function prepared(page: Page, path = "/") {
   await page.goto(path);
   await page.waitForFunction(CONTROLLED);
-  await page.waitForFunction(PREPARED);
+  await until(page, PREPARED);
 }
 
 test("the core scenario: offline creates, edits and deletes survive a restart and sync once", async ({
@@ -79,7 +80,7 @@ test("the core scenario: offline creates, edits and deletes survive a restart an
   for (const expense of [edited, deleted]) {
     await page.goto(`/expenses/transactions/${expense.id}`);
     await expect(visible(page, expense.title!)).toBeVisible();
-    await page.waitForFunction(KEPT, `"detail","${expense.id}"`);
+    await until(page, KEPT, `"detail","${expense.id}"`);
   }
 
   // 3–5. No connection: a reload still opens AutoMate, and the modules open with their data.

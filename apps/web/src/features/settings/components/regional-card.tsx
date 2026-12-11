@@ -238,6 +238,8 @@ export function RegionalCard() {
 
   const submit = () =>
     update.mutateAsync({ regional: draft }).then((result) => {
+      // Null: kept on this device, which said so; the draft is what's shown as saved.
+      if (!result) return;
       setDraft(result.regional);
       toast.success("Regional format saved.");
     });

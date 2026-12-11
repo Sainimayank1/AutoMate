@@ -7,6 +7,7 @@ import type {
 } from "@automate/shared";
 
 import { request, requestAllPages } from "@/lib/api-client";
+import { saveDelete } from "@/lib/offline/save";
 import { shrinkImage } from "@/utils/image";
 
 /** Files on expenses, service records, tracked parts and inspections (`/attachments`). */
@@ -17,7 +18,9 @@ export const attachmentsService = {
   /** `thumb`: the small preview the API made of a photo (the original when there's none). */
   link: (id: string, size?: "thumb") =>
     request<FileLink>({ url: `/attachments/${id}/link`, params: size ? { size } : undefined }),
-  remove: (id: string) => request<void>({ method: "DELETE", url: `/attachments/${id}` }),
+  /** Waits on the device when the API doesn't answer; gone already is done. */
+  remove: (id: string) =>
+    saveDelete({ entity: "attachment", id, url: `/attachments/${id}`, label: "File" }),
   /** Announce, PUT straight to storage, confirm. */
   async upload(owner: AttachmentOwner, ownerId: string, original: File): Promise<Attachment> {
     const file = await shrinkImage(original);

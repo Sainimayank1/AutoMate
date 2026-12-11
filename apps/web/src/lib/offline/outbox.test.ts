@@ -107,6 +107,26 @@ describe("the outbox", () => {
     ]);
   });
 
+  it("merges queued settings inside each group, so two switches in one group both go", async () => {
+    const outbox = await fresh();
+    const settings = (body: Record<string, unknown>): Change => ({
+      entity: "preferences",
+      entityId: "preferences",
+      kind: "update",
+      method: "PATCH",
+      url: "/users/me/preferences",
+      body,
+      label: "Settings",
+      mergeGroups: true,
+    });
+    await outbox.add(settings({ notifications: { fuel: false }, theme: "LIGHT" }));
+    await outbox.add(settings({ notifications: { email: true }, quietHours: { start: "22:00" } }));
+    await outbox.add(settings({ quietHours: null, theme: "DARK" }));
+    expect(await outbox.all()).toMatchObject([
+      { body: { notifications: { fuel: false, email: true }, quietHours: null, theme: "DARK" } },
+    ]);
+  });
+
   it("turns an edit followed by a delete into the delete, on the edit's base", async () => {
     const outbox = await fresh();
     await outbox.add(edit({ colour: "Blue" }, { colour: "Red" }));

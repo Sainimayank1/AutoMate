@@ -285,9 +285,10 @@ export function useCreateSchedule(vehicleId: string) {
 export function useCreateSchedules(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: BulkCreateSchedulesValues) =>
-      maintenanceService.createMany(vehicleId, values),
+    mutationFn: async (values: BulkCreateSchedulesValues) =>
+      answer(await maintenanceService.createMany(vehicleId, values)),
     onSuccess: async (made) => {
+      if (keptOnDevice(made)) return;
       await sync(vehicleId);
       toast.success(`${made.length} schedule${made.length === 1 ? "" : "s"} added.`);
     },
@@ -367,9 +368,10 @@ export function useComponent(vehicleId: string, id: string) {
 export function useCreateComponent(vehicleId: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: CreateComponentValues) =>
-      maintenanceService.createComponent(vehicleId, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateComponentValues) =>
+      answer(await maintenanceService.createComponent(vehicleId, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync(vehicleId);
       toast.success("Component added.");
     },
@@ -380,9 +382,10 @@ export function useCreateComponent(vehicleId: string) {
 export function useUpdateComponent(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: UpdateComponentValues) =>
-      maintenanceService.updateComponent(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateComponentValues) =>
+      answer(await maintenanceService.updateComponent(vehicleId, id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync(vehicleId);
       toast.success("Component updated.");
     },
@@ -393,9 +396,10 @@ export function useUpdateComponent(vehicleId: string, id: string) {
 export function useInspectComponent(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: InspectComponentValues) =>
-      maintenanceService.inspectComponent(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: InspectComponentValues) =>
+      answer(await maintenanceService.inspectComponent(vehicleId, id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync(vehicleId);
       toast.success("Inspection recorded.");
     },
@@ -407,9 +411,10 @@ export function useInspectComponent(vehicleId: string, id: string) {
 export function useReplaceComponent(vehicleId: string, id: string) {
   const sync = useSyncRecords();
   return useMutation({
-    mutationFn: (values: ReplaceComponentValues) =>
-      maintenanceService.replaceComponent(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: ReplaceComponentValues) =>
+      answer(await maintenanceService.replaceComponent(vehicleId, id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync(vehicleId);
       toast.success("Component replaced.");
     },
@@ -420,9 +425,10 @@ export function useReplaceComponent(vehicleId: string, id: string) {
 export function useRetireComponent(vehicleId: string, id: string) {
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (values: RemoveComponentValues) =>
-      maintenanceService.retireComponent(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: RemoveComponentValues) =>
+      answer(await maintenanceService.retireComponent(vehicleId, id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync(vehicleId);
       toast.success("Component marked removed.");
     },
@@ -434,9 +440,10 @@ export function useDeleteComponent() {
   const queryClient = useQueryClient();
   const sync = useSyncMaintenance();
   return useMutation({
-    mutationFn: (part: VehicleComponent) =>
-      maintenanceService.removeComponent(part.vehicleId, part.id),
-    onSuccess: async (_, part) => {
+    mutationFn: async (part: VehicleComponent) =>
+      answer(await maintenanceService.removeComponent(part)),
+    onSuccess: async (result, part) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: maintenanceKeys.component(part.vehicleId, part.id) });
       await sync(part.vehicleId);
       toast.success("Component deleted.");
@@ -559,8 +566,10 @@ function useSyncWorkshops() {
 export function useCreateWorkshop() {
   const sync = useSyncWorkshops();
   return useMutation({
-    mutationFn: (values: CreateProviderValues) => maintenanceService.createWorkshop(values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateProviderValues) =>
+      answer(await maintenanceService.createWorkshop(values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success("Workshop added.");
     },
@@ -571,8 +580,10 @@ export function useCreateWorkshop() {
 export function useUpdateWorkshop(id: string) {
   const sync = useSyncWorkshops();
   return useMutation({
-    mutationFn: (values: UpdateProviderValues) => maintenanceService.updateWorkshop(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateProviderValues) =>
+      answer(await maintenanceService.updateWorkshop(id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success("Workshop updated.");
     },
@@ -584,8 +595,9 @@ export function useArchiveWorkshop() {
   const sync = useSyncWorkshops();
   return useMutation({
     mutationFn: ({ workshop, archived }: { workshop: ProviderProfile; archived: boolean }) =>
-      maintenanceService.setWorkshopArchived(workshop.id, archived),
-    onSuccess: async (_, { archived }) => {
+      maintenanceService.setWorkshopArchived(workshop, archived).then(answer),
+    onSuccess: async (saved, { archived }) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success(archived ? "Workshop archived." : "Workshop restored.");
     },
@@ -596,8 +608,10 @@ export function useDeleteWorkshop() {
   const queryClient = useQueryClient();
   const sync = useSyncWorkshops();
   return useMutation({
-    mutationFn: (workshop: ProviderProfile) => maintenanceService.removeWorkshop(workshop.id),
-    onSuccess: async (_, workshop) => {
+    mutationFn: async (workshop: ProviderProfile) =>
+      answer(await maintenanceService.removeWorkshop(workshop)),
+    onSuccess: async (result, workshop) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: maintenanceKeys.workshop(workshop.id) });
       await sync();
       toast.success("Workshop deleted.");

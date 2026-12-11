@@ -32,4 +32,4 @@ export const useUpdateBudget = () =>
   );
 
 export const useDeleteBudget = () =>
-  useWrite((id: string) => budgetService.remove(id), "Budget removed.");
+  useWrite((id: string) => budgetService.remove(id), "Budget removed.", { removes: true });
