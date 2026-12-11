@@ -15,7 +15,9 @@ import {
 import type { ComponentType } from "react";
 import type { RouteObject } from "react-router";
 
+import type { RouteHandle } from "@/app/router/route-handle";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
+import { settingsCategory, type SettingsCategoryId } from "@/features/settings/settings-catalog";
 
 export type NavGroup = "overview" | "vehicles" | "management" | "intelligence" | "personal";
 
@@ -33,6 +35,16 @@ export type AppModule = {
   /** Full-page task flows outside the shell, with absolute paths (e.g. `/garage/new`). */
   taskRoutes?: RouteObject[];
 };
+
+/** A Settings category page at /settings/<id>, titled from the catalogue (breadcrumbs, tab title). */
+const settingsPage = (
+  id: SettingsCategoryId,
+  lazy: () => Promise<{ Component: ComponentType }>,
+): RouteObject => ({
+  path: id,
+  lazy,
+  handle: { title: settingsCategory(id).title } satisfies RouteHandle,
+});
 
 /** Sidebar groups, in display order (Stitch dashboard). */
 export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
@@ -444,6 +456,27 @@ export const appModules = [
     icon: Settings,
     navGroup: "personal",
     lazy: () => import("@/features/settings/route"),
+    // Category pages share the layout (its category list); titles come from the catalogue.
+    children: [
+      {
+        lazy: () => import("@/features/settings/settings-layout"),
+        children: [
+          settingsPage("account", () => import("@/features/settings/pages/account-route")),
+          settingsPage("security", () => import("@/features/settings/pages/security-route")),
+          settingsPage("region", () => import("@/features/settings/pages/region-route")),
+          settingsPage("appearance", () => import("@/features/settings/pages/appearance-route")),
+          settingsPage("vehicles", () => import("@/features/settings/pages/vehicles-route")),
+          settingsPage(
+            "notifications",
+            () => import("@/features/settings/pages/notifications-route"),
+          ),
+          settingsPage("reminders", () => import("@/features/settings/pages/reminders-route")),
+          settingsPage("sync", () => import("@/features/settings/sync-route")),
+          settingsPage("data", () => import("@/features/settings/pages/data-route")),
+          settingsPage("about", () => import("@/features/settings/pages/about-route")),
+        ],
+      },
+    ],
   },
   {
     id: "backup",

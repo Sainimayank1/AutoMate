@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -93,6 +94,7 @@ export class ServiceRecordsController {
   }
 
   @Patch(`${RECORDS}/:id`)
+  @Preconditioned()
   @ApiOperation({
     summary: "Change a service record (null clears a field; items replace the list)",
   })
@@ -103,11 +105,13 @@ export class ServiceRecordsController {
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateServiceRecordDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<ServiceRecord> {
-    return this.records.update(user.id, vehicleId, id, body);
+    return this.records.update(user.id, vehicleId, id, body, expected);
   }
 
   @Delete(`${RECORDS}/:id`)
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a service record and its expense" })
   @ApiErrorResponses(400, 401, 404, 409)
@@ -115,7 +119,8 @@ export class ServiceRecordsController {
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.records.remove(user.id, vehicleId, id);
+    return this.records.remove(user.id, vehicleId, id, expected);
   }
 }

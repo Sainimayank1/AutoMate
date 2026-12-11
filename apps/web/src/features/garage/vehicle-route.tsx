@@ -384,7 +384,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
         title={`Archive ${name}?`}
         description="It will be hidden from the switcher and dashboard. Records are kept and you can restore it anytime."
         confirmLabel="Archive vehicle"
-        onConfirm={() => archive.mutateAsync(vehicle.id).then(() => undefined)}
+        onConfirm={() => archive.mutateAsync(vehicle).then(() => undefined)}
       />
       <DeleteVehicleDialog
         vehicle={vehicle}

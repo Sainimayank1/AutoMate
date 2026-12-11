@@ -2,12 +2,14 @@ import { SearchX } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { Button } from "@/components/ui/button";
 import { ScheduleForm } from "@/features/maintenance/components/schedule-form";
 import { editScheduleForm } from "@/features/maintenance/components/schedule-form-model";
 import { useSchedule, useUpdateSchedule } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { isNotFound } from "@/lib/api-error";
 
 /**
  * `/maintenance/schedules/:scheduleId/edit`: a schedule of the active vehicle. The whole form is
@@ -22,6 +24,17 @@ export function Component() {
 
   if (garage.isPending || (vehicle && schedule.isPending)) {
     return <LoadingState fullScreen label="Loading…" />;
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!schedule.data && schedule.error && !isNotFound(schedule.error)) {
+    return (
+      <ErrorState
+        className="min-h-svh"
+        title="Couldn't load this schedule"
+        error={schedule.error}
+        onRetry={() => void schedule.refetch()}
+      />
+    );
   }
   if (!vehicle || !schedule.data) {
     return (

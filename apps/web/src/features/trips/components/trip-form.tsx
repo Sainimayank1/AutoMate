@@ -81,7 +81,8 @@ export function TripForm({
   /** Editing a route trip: the route it was measured on. */
   storedRoute?: Trip["route"];
   backTo: string;
-  onSave: (values: TripFormOutput) => Promise<Trip>;
+  /** Resolves null when the trip waits on this device (offline.md §7). */
+  onSave: (values: TripFormOutput) => Promise<Trip | null>;
   /** Shown above the fields: what the link opening the form asked for and couldn't get. */
   notice?: ReactNode;
 }) {
@@ -103,7 +104,10 @@ export function TripForm({
   const submit = form.handleSubmit(async (output) => {
     try {
       const saved = await onSave(output);
-      navigate(`/trips/${saved.id}`, { replace: true, state: { savedChanges: true } });
+      navigate(saved ? `/trips/${saved.id}` : "/trips", {
+        replace: true,
+        state: { savedChanges: true },
+      });
     } catch (error) {
       applyServerErrors(form.setError, error);
       const field = Object.keys(normalizeApiError(error).fieldErrors)[0];

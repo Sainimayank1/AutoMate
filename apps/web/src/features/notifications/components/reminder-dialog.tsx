@@ -104,7 +104,7 @@ export function ReminderDialog({
 
   const submit = form.handleSubmit(async (values) => {
     try {
-      await save.mutateAsync({ id: editing?.id, values });
+      await save.mutateAsync({ editing: editing ?? undefined, values });
       setClosing(true);
       onOpenChange(false);
     } catch (error) {

@@ -63,6 +63,8 @@ const STEP_FIELDS = [
 export function Component() {
   const navigate = useNavigate();
   const create = useCreateVehicle();
+  // Made here so a save retried (or queued offline) can't add the vehicle twice.
+  const [id] = useState(() => crypto.randomUUID());
   const [step, setStep] = useState(0);
   const form = useForm<VehicleFormValues, unknown, CreateVehicleValues>({
     resolver: zodResolver(createVehicleSchema) as unknown as Resolver<
@@ -90,8 +92,11 @@ export function Component() {
   const submit = form.handleSubmit(
     async (values) => {
       try {
-        const vehicle = await create.mutateAsync(toVehiclePayload(values));
-        navigate(`/garage/${vehicle.id}`, { replace: true, state: { savedChanges: true } });
+        const vehicle = await create.mutateAsync({ ...toVehiclePayload(values), id });
+        navigate(vehicle ? `/garage/${vehicle.id}` : "/garage", {
+          replace: true,
+          state: { savedChanges: true },
+        });
       } catch (error) {
         applyServerErrors(form.setError, error);
         // formState isn't updated yet inside this handler; read the fields from the API error.

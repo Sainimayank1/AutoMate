@@ -6,7 +6,14 @@ import type {
   StationSort,
   UpdateFuelEntryValues,
 } from "@automate/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fuelEntryListQuerySchema, matchesFuelEntry, pageOf } from "@automate/shared";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { dashboardKeys } from "@/features/dashboard/hooks/use-dashboard";
@@ -18,6 +25,9 @@ import {
 } from "@/features/fuel/services/fuel-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
+import { seedOffline } from "@/lib/offline/seed";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 
 export const fuelKeys = {
@@ -133,22 +143,42 @@ export function useFuelLocations(params: FuelLocationParams, enabled = true) {
  * while the garage loads. Paging or filtering keeps the last page on screen until the next one
  * arrives, but never shows another vehicle's.
  */
+/** Every fill-up of the vehicle's, kept for filtering offline (warm-up). */
+export const fuelCopyQuery = (vehicleId: string) =>
+  offlineCopyQuery(["fuel", vehicleId], (page) => fuelService.list(vehicleId, page));
+
+export const fuelEntriesQuery = (vehicleId: string, params: FuelListParams = {}) =>
+  queryOptions({
+    queryKey: fuelKeys.list(vehicleId, params),
+    queryFn: () => fuelService.list(vehicleId, params),
+    meta: {
+      offline: answerFrom(fuelCopyQuery(vehicleId), (rows) => {
+        const query = fuelEntryListQuerySchema.parse(params);
+        return pageOf(
+          rows.filter((entry) => matchesFuelEntry(entry, query)),
+          query,
+        );
+      }),
+    },
+  });
+
 export function useFuelEntries(vehicleId: string | undefined, params: FuelListParams = {}) {
   return useQuery({
-    queryKey: fuelKeys.list(vehicleId ?? "", params),
-    queryFn: () => fuelService.list(vehicleId!, params),
+    ...fuelEntriesQuery(vehicleId ?? "", params),
     enabled: !!vehicleId,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === vehicleId ? previous : undefined,
   });
 }
 
-export function useFuelSummary(vehicleId: string | undefined) {
-  return useQuery({
-    queryKey: fuelKeys.summary(vehicleId ?? ""),
-    queryFn: () => fuelService.summary(vehicleId!),
-    enabled: !!vehicleId,
+export const fuelSummaryQuery = (vehicleId: string) =>
+  queryOptions({
+    queryKey: fuelKeys.summary(vehicleId),
+    queryFn: () => fuelService.summary(vehicleId),
   });
+
+export function useFuelSummary(vehicleId: string | undefined) {
+  return useQuery({ ...fuelSummaryQuery(vehicleId ?? ""), enabled: !!vehicleId });
 }
 
 export function useFuelEntry(vehicleId: string, id: string) {
@@ -156,6 +186,7 @@ export function useFuelEntry(vehicleId: string, id: string) {
   return useQuery({
     queryKey: fuelKeys.detail(vehicleId, id),
     queryFn: () => fuelService.get(vehicleId, id),
+    ...seedOffline<FuelEntry>(queryClient, fuelKeys.lists(vehicleId), id),
     // Instant when coming from the history list.
     placeholderData: () =>
       queryClient
@@ -192,12 +223,18 @@ const handledByForm = () => {};
 export function useCreateFuelEntry() {
   const sync = useSyncFuel();
   return useMutation({
-    mutationFn: ({ vehicleId, values }: { vehicleId: string; values: CreateFuelEntryValues }) =>
-      fuelService.create(vehicleId, values),
-    onSuccess: async (entry) => {
+    mutationFn: async ({
+      vehicleId,
+      values,
+    }: {
+      vehicleId: string;
+      values: CreateFuelEntryValues;
+    }) => answer(await fuelService.create(vehicleId, values)),
+    onSuccess: async (entry, { vehicleId }) => {
       // The fuel page shows the active vehicle: make it the one just logged.
-      useActiveVehicleStore.getState().setActiveVehicleId(entry.vehicleId);
-      await sync(entry.vehicleId);
+      useActiveVehicleStore.getState().setActiveVehicleId(vehicleId);
+      if (keptOnDevice(entry)) return;
+      await sync(vehicleId);
       toast.success("Fill-up saved.");
     },
     onError: handledByForm,
@@ -206,9 +243,19 @@ export function useCreateFuelEntry() {
 
 export function useUpdateFuelEntry(vehicleId: string, id: string) {
   const sync = useSyncFuel();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (values: UpdateFuelEntryValues) => fuelService.update(vehicleId, id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateFuelEntryValues) =>
+      answer(
+        await fuelService.update(
+          vehicleId,
+          id,
+          values,
+          queryClient.getQueryData<FuelEntry>(fuelKeys.detail(vehicleId, id)),
+        ),
+      ),
+    onSuccess: async (entry) => {
+      if (keptOnDevice(entry)) return;
       await sync(vehicleId);
       toast.success("Fill-up updated.");
     },
@@ -248,8 +295,9 @@ export function useDeleteFuelEntry() {
   const queryClient = useQueryClient();
   const sync = useSyncFuel();
   return useMutation({
-    mutationFn: (entry: FuelEntry) => fuelService.remove(entry.vehicleId, entry.id),
-    onSuccess: async (_, entry) => {
+    mutationFn: async (entry: FuelEntry) => answer(await fuelService.remove(entry)),
+    onSuccess: async (result, entry) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: fuelKeys.detail(entry.vehicleId, entry.id) });
       await sync(entry.vehicleId);
       toast.success("Fill-up deleted.");

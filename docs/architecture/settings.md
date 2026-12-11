@@ -2,6 +2,27 @@
 
 The profile, preferences that follow the account, reminder switches, password, signed-in devices and deleting the account. Product scope: [MODULES.md M11](../MODULES.md#module-11--settings--personalization).
 
+## Structure
+
+`/settings` is an overview (Stitch "Settings — Overview"): a search field, the account summary, then the categories in three groups, each a row leading to its own page. The list lives once, in `features/settings/settings-catalog.ts`: each category's title, description, icon, group and its settings (title, description, search keywords and the id of the element it lives in). The overview, its search, Ctrl K, the category list beside each page and the breadcrumbs all read it. Category pages share one layout (Stitch "Settings — Category"): the category list on the left from `lg`, sticky; on phones the header's back arrow returns to the overview. Inside a page, settings are rows (name and description on the left, control on the right) in titled sections (`settings-rows.tsx`).
+
+**Search** (Stitch "Settings — Search") looks only through the catalogue, on the device: never the user's data, and no request. A setting matches when every word typed appears in its title, description, keywords or its category's title. Matches replace the overview, grouped by category; nothing found says so. The query is kept in `?q=`, so Back returns to it. From the field, ↓ moves into the results, ↑/↓ between them, Enter opens the first and Escape clears. A match opens `/settings/<category>#<setting>`: the layout scrolls to that element once it's on the page (waiting up to 5 s for preferences to load) and moves focus to it. Ctrl K lists up to 5 matching settings under "Settings", from the same catalogue. Adding a setting means adding its catalogue entry and its element id.
+
+| Group | Category             | Address                   | Holds                                                                 |
+| ----- | -------------------- | ------------------------- | --------------------------------------------------------------------- |
+| You   | Account              | `/settings/account`       | Profile and photo, email change, sign out, delete account             |
+| You   | Security & devices   | `/settings/security`      | Change password, signed-in devices, sign out everywhere               |
+| App   | Region & units       | `/settings/region`        | The Regional format card                                              |
+| App   | Appearance           | `/settings/appearance`    | Theme                                                                 |
+| App   | Vehicles & shortcuts | `/settings/vehicles`      | Default vehicle, fill-up locations, quick-add links                   |
+| App   | Notifications        | `/settings/notifications` | Reminder switches, push, the daily email, quiet hours                 |
+| App   | Reminders & calendar | `/settings/reminders`     | Reminder timing defaults, the calendar feed                           |
+| Data  | Sync centre          | `/settings/sync`          | Offline use and the queue on this device (only with `VITE_OFFLINE`)   |
+| Data  | Data & privacy       | `/settings/data`          | Backup and export, what's kept where, the way to deleting the account |
+| Data  | About                | `/settings/about`         | When this copy was built, the licence                                 |
+
+Links into Settings name the page they mean: the unsubscribe page, the notifications inbox and the daily email lead to Notifications; Backup's "Delete your account" to Account. The assessment behind the structure is `docs/settings-redesign-assessment.md`.
+
 ## 1. Rules
 
 - **Profile:** the name, and the email with a "Verified" badge (signing in needs a verified address). Changing the email takes the current password, then a 6-digit code sent to the new address (`409` if it's taken); it changes only when the code is confirmed, and the old address is told ([authentication.md](authentication.md#in-settings)). The photo goes straight to storage like documents (JPEG, PNG or WebP up to 5 MB, magic bytes checked on confirm); the user row keeps only its key (`users.avatar_key`) and every profile response signs a 1-hour link (`avatarUrl`, null without one). Replacing or removing a photo deletes the old object. Every photo slot gets an `avatar_uploads` row before it is signed (one pending slot per user), so an unconfirmed upload is swept and confirm only accepts a slot this user was given.
@@ -12,7 +33,7 @@ The profile, preferences that follow the account, reminder switches, password, s
 - **Calendar feed:** preferences return its status (`calendarFeed`: on, made, last fetched); the link itself is only in the answer that makes it. Rules in [notifications.md](notifications.md).
 - **Dashboard preferences** are the dashboard's own "Customise" layout (`dashboard.md`), not repeated here.
 - **Password:** the current one is checked; the new one follows the sign-up rule, can't be the same and can't be a known breached password. Changing it signs every other device out (their refresh sessions are deleted, so their access tokens fail on the next request) and emails a notice.
-- **Devices:** one row per refresh session, named from the user agent (`modules/auth/device.ts`: "Chrome on Windows", "Safari on iPhone", "Unknown device"), with "This device" for the caller's. Sign out one (`404` if it isn't the user's) or every other one. "Sign out everywhere" (Account card, after a confirmation) ends every session, this one included.
+- **Devices:** one row per refresh session, named from the user agent (`modules/auth/device.ts`: "Chrome on Windows", "Safari on iPhone", "Unknown device"), with "This device" for the caller's. Sign out one (`404` if it isn't the user's) or every other one. "Sign out everywhere" (Security & devices, after a confirmation) ends every session, this one included.
 - **Delete account:** the password plus the word `DELETE`. The user row is deleted with everything that cascades from it, then its stored files (documents and the photo), then the refresh cookie is cleared. There is no undo.
 
 ## 2. API
@@ -38,7 +59,7 @@ Tested in `test/settings.e2e-spec.ts`, `device.spec.ts` and `settings.test.tsx`.
 
 ## 3. Quick-add links
 
-Links that open a new-record form directly, for an iPhone Shortcut ("Hey Siri, Log fuel"), a Home Screen icon or a bookmark. Settings → **Quick-add links** (Stitch "Settings — Quick-add Links", `quick-add-card.tsx`) lists them for one vehicle at a time, with Copy buttons and the Siri steps. They are built from the address the app is served from (`location.origin`), so they follow each deployment, and carry only the form, a vehicle id and a category: never a token or session.
+Links that open a new-record form directly, for an iPhone Shortcut ("Hey Siri, Log fuel"), a Home Screen icon or a bookmark. Settings → Vehicles & shortcuts → **Quick-add links** (Stitch "Settings — Quick-add Links", `quick-add-card.tsx`) lists them for one vehicle at a time, with Copy buttons and the Siri steps. They are built from the address the app is served from (`location.origin`), so they follow each deployment, and carry only the form, a vehicle id and a category: never a token or session.
 
 | Form           | Link                       | Parameters                                       |
 | -------------- | -------------------------- | ------------------------------------------------ |

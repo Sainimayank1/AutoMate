@@ -97,7 +97,10 @@ const checkDocument = (
   }
 };
 
-export const createDocumentSchema = documentFieldsSchema.superRefine(checkDocument);
+/** Optional client-generated id (offline-sync ready): sent again, it returns the document already made. */
+export const createDocumentSchema = documentFieldsSchema
+  .extend({ id: z.uuid("Invalid id").optional() })
+  .superRefine(checkDocument);
 export type CreateDocumentValues = z.output<typeof createDocumentSchema>;
 /** Merged onto the stored document and checked whole. `fileIds` replaces the attached files. */
 export const updateDocumentSchema = documentFieldsSchema.partial();

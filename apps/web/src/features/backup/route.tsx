@@ -112,7 +112,7 @@ export function Component() {
             Archive or delete a vehicle (Garage) <ArrowRight className="size-4" aria-hidden />
           </Link>
           <Link
-            to="/settings"
+            to="/settings/account"
             className="inline-flex items-center gap-1.5 text-destructive hover:underline max-md:min-h-10"
           >
             Delete your account (Settings) <ArrowRight className="size-4" aria-hidden />

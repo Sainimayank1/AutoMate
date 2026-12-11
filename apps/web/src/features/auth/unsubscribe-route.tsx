@@ -44,7 +44,7 @@ export function Component() {
 
   const settings = (
     <Button asChild>
-      <Link to="/settings">Open Settings</Link>
+      <Link to="/settings/notifications">Open Settings</Link>
     </Button>
   );
 
@@ -77,7 +77,7 @@ export function Component() {
       {outcome === "done" && (
         <AuthNotice icon={CircleCheck} title="You're unsubscribed" actions={settings}>
           You won&apos;t get daily reminder emails any more. You can turn them back on in Settings,
-          under Reminders &amp; alerts.
+          under Notifications.
         </AuthNotice>
       )}
       {outcome === "invalid" && (
@@ -88,7 +88,7 @@ export function Component() {
           actions={settings}
         >
           It may have been copied only in part. You can turn the daily email off in Settings, under
-          Reminders &amp; alerts.
+          Notifications.
         </AuthNotice>
       )}
       {outcome === "error" && (

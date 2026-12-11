@@ -29,6 +29,7 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import { createsRoute, editsRoute, UsesRouting } from "@/common/decorators/uses-routing.decorator";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -165,6 +166,7 @@ export class TripsController {
   }
 
   @Patch("trips/:id")
+  @Preconditioned()
   @UsesRouting(editsRoute)
   @ApiOperation({ summary: "Change a trip (merged and re-checked whole)" })
   @ApiEnvelopeResponse(TRIP_SCHEMA)
@@ -173,16 +175,22 @@ export class TripsController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateTripDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<Trip> {
-    return this.trips.update(user.id, id, body);
+    return this.trips.update(user.id, id, body, expected);
   }
 
   @Delete("trips/:id")
+  @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a trip" })
   @ApiErrorResponses(400, 401, 404, 409)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.trips.remove(user.id, id);
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.trips.remove(user.id, id, expected);
   }
 
   @Get("trip-categories")

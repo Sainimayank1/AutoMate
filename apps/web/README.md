@@ -35,7 +35,7 @@ Formatting is repository-wide: `pnpm format` / `pnpm format:check` from the root
 
 ## Environment variables
 
-`VITE_API_BASE_URL` (required) and `VITE_MAP_TILE_URL` (optional), validated at startup by
+`VITE_API_BASE_URL` (required), `VITE_MAP_TILE_URL` and `VITE_OFFLINE` (optional), validated at startup by
 `src/lib/env.ts`; see [environment variables](../../docs/development/environment-variables.md#web-app-appswebenv).
 Vite bakes `VITE_*` values into the bundle at build time, so they are public: never put a secret in
 one, and set them in the build environment when deploying.

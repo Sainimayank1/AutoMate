@@ -92,6 +92,7 @@ export const testSession = (accessToken = "access-1"): AuthSession => ({
   user: testUser,
   accessToken,
   expiresIn: 900,
+  persistent: true,
 });
 
 /** The canonical sample vehicle (localization-and-sample-data.md), as the API returns it. */

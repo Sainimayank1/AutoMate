@@ -4,6 +4,7 @@ import { CalendarClock, Car, ChevronRight, ClipboardCheck } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
 import { Pager } from "@/components/common/pager";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -98,6 +99,7 @@ export function Component() {
       description={vehicle && `${vehicleName(vehicle)} · ${formatDistance(vehicle.odometerKm)}`}
       actions={vehicle && <StartButton />}
     >
+      {vehicle && <WaitingToSync entities={["inspection"]} recordId={vehicle.id} />}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter inspections by kind">
         {FILTERS.map(([value, label]) => (
           <Button

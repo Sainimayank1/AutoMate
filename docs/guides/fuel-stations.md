@@ -13,7 +13,7 @@ up the address. Your browser asks your permission the first time.
 - If you allow nothing, or your browser can't find you, the fill-up still saves without a location.
 - Logging a fill-up later, somewhere else? The form warns that the location is where you are now, not
   the pump. Remove it if it's wrong.
-- **Turn it off:** Settings → Preferences → **Record fill-up locations**. Off, the form asks for your
+- **Turn it off:** Settings → Vehicles & shortcuts → **Record fill-up locations**. Off, the form asks for your
   position only when you tap **Record location** for that fill-up.
 
 A location is only where your device was. It is never treated as a petrol pump until you say which

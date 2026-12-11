@@ -105,6 +105,7 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_OFFLINE: ${VITE_OFFLINE:-}
     restart: unless-stopped
     environment:
       # What Caddy serves; defaults to PUBLIC_URL (see .env.example for the port escape hatch).

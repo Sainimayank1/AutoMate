@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
+import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +138,7 @@ export function Component() {
         </>
       }
     >
+      <WaitingToSync entities={["trip", "trip-cost"]} />
       <section className="flex flex-wrap items-center gap-2" aria-label="Find trips">
         <SearchInput
           value={history.search}

@@ -20,6 +20,7 @@ import {
 import { ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma, type Vehicle } from "@/generated/prisma/client";
 import { ServiceRecordsService } from "@/modules/maintenance/service-records.service";
@@ -152,14 +153,14 @@ export class DiagnosticScansService {
   ): Promise<DiagnosticScanDetail> {
     const id = await this.prisma.$transaction(async (tx) => {
       assertActive(await this.vehicles.lockOwned(userId, vehicleId, tx));
-      // A retried save (same client id) returns the scan it already made.
-      if (input.id) {
-        const existing = await tx.diagnosticScan.findFirst({
-          where: { id: input.id, userId },
+      // A retried save (same client id, same parent) returns the scan it already made.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.diagnosticScan.findFirst({
+          where: { id: clientId, userId, vehicleId },
           select: { id: true },
-        });
-        if (existing) return existing.id;
-      }
+        }),
+      );
+      if (replayed) return replayed;
       const { codes, statuses, freezeFrame, scannedAt, ...rest } = input;
       const row = await tx.diagnosticScan.create({
         data: {

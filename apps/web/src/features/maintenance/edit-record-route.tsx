@@ -2,6 +2,7 @@ import { SearchX } from "lucide-react";
 import { Link, useParams } from "react-router";
 
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { LoadingState } from "@/components/feedback/loading-state";
 import { Button } from "@/components/ui/button";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
@@ -13,6 +14,7 @@ import {
   useServiceRecord,
   useUpdateServiceRecord,
 } from "@/features/maintenance/hooks/use-maintenance";
+import { isNotFound } from "@/lib/api-error";
 
 /**
  * `/maintenance/records/:vehicleId/:recordId/edit`. The whole form is sent (items replace the
@@ -30,6 +32,17 @@ export function Component() {
 
   if (vehicles.isPending || record.isPending || schedules.isPending) {
     return <LoadingState fullScreen label="Loading…" />;
+  }
+  // Not found only when the server says so: offline or failing, the record may well exist.
+  if (!record.data && record.error && !isNotFound(record.error)) {
+    return (
+      <ErrorState
+        className="min-h-svh"
+        title="Couldn't load this service record"
+        error={record.error}
+        onRetry={() => void record.refetch()}
+      />
+    );
   }
   if (!vehicle || !record.data) {
     return (

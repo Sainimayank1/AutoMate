@@ -33,7 +33,10 @@ import { ScanCodesCard } from "@/features/maintenance/components/scan-codes-card
 import { DueSummary, ScheduleStatusBadge } from "@/features/maintenance/components/schedule-due";
 import { SpendChart } from "@/features/maintenance/components/spend-chart";
 import { GROUP_ICONS, GROUP_NAMES, STATE_META, TONE_TEXT } from "@/features/maintenance/constants";
-import { useMaintenanceOverview } from "@/features/maintenance/hooks/use-maintenance";
+import {
+  OVERVIEW_PERIOD,
+  useMaintenanceOverview,
+} from "@/features/maintenance/hooks/use-maintenance";
 import { dueShort, overdueBy } from "@/features/maintenance/utils/schedule-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
@@ -65,7 +68,7 @@ const PREVIOUS_LABEL: Record<Period, string> = {
 export function Component() {
   const garage = useActiveVehicle();
   const vehicle = garage.activeVehicle;
-  const [period, setPeriod] = useState<Period>(ReportingPeriod.LAST_12_MONTHS);
+  const [period, setPeriod] = useState<Period>(OVERVIEW_PERIOD);
   const overview = useMaintenanceOverview(vehicle?.id, { period });
   const data = overview.data;
 

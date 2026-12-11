@@ -102,7 +102,7 @@ export function NotificationCard({
             asChild
             size="sm"
             className="max-md:h-10"
-            onClick={() => unread && setRead.mutate({ id: item.id, read: true })}
+            onClick={() => unread && setRead.mutate({ item, read: true })}
           >
             <Link to={item.action.href}>{item.action.label}</Link>
           </Button>
@@ -113,7 +113,7 @@ export function NotificationCard({
             variant="outline"
             size="sm"
             className="max-md:h-10"
-            onClick={() => unread && setRead.mutate({ id: item.id, read: true })}
+            onClick={() => unread && setRead.mutate({ item, read: true })}
           >
             <Link to={item.href}>Open</Link>
           </Button>
@@ -130,7 +130,7 @@ export function NotificationCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setRead.mutate({ id: item.id, read: unread })}>
+            <DropdownMenuItem onSelect={() => setRead.mutate({ item, read: unread })}>
               {unread ? <Check /> : <Mail />}
               {unread ? "Mark as read" : "Mark as unread"}
             </DropdownMenuItem>
@@ -143,7 +143,7 @@ export function NotificationCard({
                 key={choice.days}
                 onSelect={() =>
                   snooze.mutate({
-                    id: item.id,
+                    item,
                     until: addDays(new Date(), choice.days).toISOString(),
                   })
                 }
@@ -152,7 +152,7 @@ export function NotificationCard({
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => dismiss.mutate(item.id)}>
+            <DropdownMenuItem onSelect={() => dismiss.mutate(item)}>
               <X /> Dismiss
             </DropdownMenuItem>
           </DropdownMenuContent>
