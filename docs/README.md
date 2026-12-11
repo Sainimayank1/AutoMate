@@ -29,14 +29,27 @@ Start with the [project README](../README.md). This folder holds everything deep
 How the code is organised and why:
 
 - [Backend](architecture/backend.md), [API conventions](architecture/api-conventions.md),
-  [Database](architecture/database.md), [Security](architecture/security.md)
+  [Database](architecture/database.md), [Security](architecture/security.md),
+  [Authentication](architecture/authentication.md)
 - [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md)
 - Modules: [Dashboard](architecture/dashboard.md), [Fuel stations](architecture/fuel-stations.md),
   [Expenses](architecture/expenses.md),
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),
   [Trips](architecture/trips.md), [Analytics](architecture/analytics.md),
   [Notifications](architecture/notifications.md), [Settings](architecture/settings.md),
-  [Backup & Export](architecture/backup.md)
+  [Backup & Export](architecture/backup.md), [Diagnostics](architecture/diagnostics.md)
+- Plans not built yet: [Translation](architecture/i18n.md)
+
+## Audits and assessments
+
+Read-only reviews of the code at a point in time; each records the commit it read.
+
+- [Production-readiness audit](production-readiness-audit.md) (09/12/2026): findings, scores and the
+  P0–P3 lists before a public launch.
+- [Offline readiness assessment](offline-readiness-assessment.md) (10/12/2026): what offline use
+  needs, module by module, and the proposed outbox and cache design. Awaiting review.
+- [SSR migration assessment](ssr-migration-assessment.md) (10/12/2026): why the signed-in app stays
+  client-rendered, and prerendering the public pages instead. Awaiting review.
 
 ## Assets
 
