@@ -35,13 +35,15 @@ import type {
   VehicleComponentDetail,
 } from "@automate/shared";
 import {
+  updateComponentSchema,
   updateInspectionSchema,
+  updateProviderSchema,
   updateScheduleSchema,
   updateServiceRecordSchema,
 } from "@automate/shared";
 
 import { request, requestAllPages, requestPage } from "@/lib/api-client";
-import { editable, saveAction, saveCreate, saveDelete, saveEdit } from "@/lib/offline/save";
+import { editable, saveAction, saveCreate, saveDelete, saveEdit, seenIn } from "@/lib/offline/save";
 
 const schedules = (vehicleId: string) => `/vehicles/${vehicleId}/maintenance-schedules`;
 
@@ -69,6 +71,26 @@ const inspection = (vehicleId: string, title: string | undefined, id?: string) =
   refs: [vehicleId],
 });
 const PROVIDERS = "/maintenance-providers";
+const part = (vehicleId: string, name: string | undefined, id?: string) => ({
+  entity: "part",
+  url: id ? `${components(vehicleId)}/${id}` : components(vehicleId),
+  label: name ?? "Component",
+  refs: id ? [vehicleId, id] : [vehicleId],
+});
+/** An action on a part (inspect, replace, remove): its own URL under the part. */
+const onPart = (vehicleId: string, id: string, action: string, verb: string) => {
+  const seen = seenIn<VehicleComponent>(["maintenance", vehicleId], id);
+  return {
+    ...part(vehicleId, seen?.name, id),
+    url: `${components(vehicleId)}/${id}/${action}`,
+    verb,
+  };
+};
+const workshop = (name: string | undefined, id?: string) => ({
+  entity: "workshop",
+  url: id ? `${PROVIDERS}/${id}` : PROVIDERS,
+  label: name ?? "Workshop",
+});
 
 export type ScheduleListParams = Partial<ScheduleListQuery>;
 export type RecordListParams = Partial<ServiceRecordListQuery>;
@@ -95,12 +117,19 @@ export const maintenanceService = {
     }),
   plan: (vehicleId: string) =>
     request<MaintenancePlanSummary>({ url: `/vehicles/${vehicleId}/maintenance-plan` }),
-  createMany: (vehicleId: string, values: BulkCreateSchedulesValues) =>
-    request<MaintenanceSchedule[]>({
-      method: "POST",
-      url: `/vehicles/${vehicleId}/maintenance-schedules/bulk`,
-      data: values,
-    }),
+  /** All or none: each gets its id here, so a replayed set is added once (the first id says). */
+  createMany: (vehicleId: string, { schedules: list }: BulkCreateSchedulesValues) => {
+    const withIds = list.map((item) => ({ ...item, id: item.id ?? crypto.randomUUID() }));
+    return saveAction<MaintenanceSchedule[]>(
+      {
+        ...schedule(vehicleId, `${withIds.length} schedule${withIds.length === 1 ? "" : "s"}`),
+        id: withIds[0]!.id,
+        url: `${schedules(vehicleId)}/bulk`,
+        verb: "New",
+      },
+      { schedules: withIds },
+    );
+  },
   /** Schedules and inspections wait on the device when the API doesn't answer (offline.md §8). */
   create: (vehicleId: string, values: CreateScheduleValues) =>
     saveCreate<MaintenanceSchedule>(schedule(vehicleId, values.name), values),
@@ -163,34 +192,37 @@ export const maintenanceService = {
     requestPage<VehicleComponent>({ url: components(vehicleId), params }),
   component: (vehicleId: string, id: string) =>
     request<VehicleComponentDetail>({ url: `${components(vehicleId)}/${id}` }),
+  // Parts and workshops wait on the device too; inspect and replace carry their new record's id.
   createComponent: (vehicleId: string, values: CreateComponentValues) =>
-    request<VehicleComponentDetail>({ method: "POST", url: components(vehicleId), data: values }),
-  updateComponent: (vehicleId: string, id: string, values: UpdateComponentValues) =>
-    request<VehicleComponentDetail>({
-      method: "PATCH",
-      url: `${components(vehicleId)}/${id}`,
-      data: values,
-    }),
+    saveCreate<VehicleComponentDetail>(part(vehicleId, values.name), values),
+  updateComponent: (
+    vehicleId: string,
+    id: string,
+    values: UpdateComponentValues,
+    seen = seenIn<VehicleComponent>(["maintenance", vehicleId], id),
+  ) =>
+    saveEdit<VehicleComponentDetail>(
+      { ...part(vehicleId, values.name ?? seen?.name, id), id },
+      values,
+      seen,
+    ),
   inspectComponent: (vehicleId: string, id: string, values: InspectComponentValues) =>
-    request<VehicleComponentDetail>({
-      method: "POST",
-      url: `${components(vehicleId)}/${id}/inspect`,
-      data: values,
-    }),
+    saveCreate<VehicleComponentDetail>(onPart(vehicleId, id, "inspect", "Inspected"), values),
   replaceComponent: (vehicleId: string, id: string, values: ReplaceComponentValues) =>
-    request<VehicleComponentDetail>({
-      method: "POST",
-      url: `${components(vehicleId)}/${id}/replace`,
-      data: values,
-    }),
+    saveCreate<VehicleComponentDetail>(onPart(vehicleId, id, "replace", "Replaced"), values),
   retireComponent: (vehicleId: string, id: string, values: RemoveComponentValues) =>
-    request<VehicleComponentDetail>({
-      method: "POST",
-      url: `${components(vehicleId)}/${id}/remove`,
-      data: values,
-    }),
-  removeComponent: (vehicleId: string, id: string) =>
-    request<void>({ method: "DELETE", url: `${components(vehicleId)}/${id}` }),
+    saveAction<VehicleComponentDetail>(
+      { ...onPart(vehicleId, id, "remove", "Marked removed"), id },
+      {
+        ...values,
+      },
+    ),
+  removeComponent: (seen: VehicleComponent) =>
+    saveDelete(
+      { ...part(seen.vehicleId, seen.name, seen.id), id: seen.id },
+      seen,
+      editable(updateComponentSchema),
+    ),
   inspections: (vehicleId: string, params: InspectionListParams = {}) =>
     requestPage<Inspection>({ url: inspections(vehicleId), params }),
   inspection: (vehicleId: string, id: string) =>
@@ -220,15 +252,28 @@ export const maintenanceService = {
     requestPage<ProviderProfile>({ url: PROVIDERS, params }),
   workshop: (id: string) => request<ProviderProfile>({ url: `${PROVIDERS}/${id}` }),
   createWorkshop: (values: CreateProviderValues) =>
-    request<ProviderProfile>({ method: "POST", url: PROVIDERS, data: values }),
-  updateWorkshop: (id: string, values: UpdateProviderValues) =>
-    request<ProviderProfile>({ method: "PATCH", url: `${PROVIDERS}/${id}`, data: values }),
-  setWorkshopArchived: (id: string, archived: boolean) =>
-    request<ProviderProfile>({
-      method: "POST",
-      url: `${PROVIDERS}/${id}/${archived ? "archive" : "restore"}`,
+    saveCreate<ProviderProfile>(workshop(values.name), values),
+  updateWorkshop: (id: string, values: UpdateProviderValues) => {
+    const seen = seenIn<ProviderProfile>(["maintenance", "providers"], id);
+    return saveEdit<ProviderProfile>(
+      { ...workshop(values.name ?? seen?.name, id), id },
+      values,
+      seen,
+    );
+  },
+  setWorkshopArchived: (seen: ProviderProfile, archived: boolean) =>
+    saveAction<ProviderProfile>({
+      ...workshop(seen.name, seen.id),
+      id: seen.id,
+      url: `${PROVIDERS}/${seen.id}/${archived ? "archive" : "restore"}`,
+      verb: archived ? "Archived" : "Restored",
     }),
-  removeWorkshop: (id: string) => request<void>({ method: "DELETE", url: `${PROVIDERS}/${id}` }),
+  removeWorkshop: (seen: ProviderProfile) =>
+    saveDelete(
+      { ...workshop(seen.name, seen.id), id: seen.id },
+      seen,
+      editable(updateProviderSchema),
+    ),
   /** A workshop's visits across the user's vehicles, newest first. */
   workshopVisits: (id: string, params: PageParams = {}) =>
     requestPage<ServiceRecord>({ url: `${PROVIDERS}/${id}/service-records`, params }),

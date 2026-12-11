@@ -64,3 +64,20 @@ export function assertUnchanged(
     });
   }
 }
+
+/**
+ * For a service that reads the record, checks it, then writes without a row lock: filter the
+ * write itself (`updateMany`/`deleteMany`) on the version the client saw, so a change landing in
+ * between still gets 412. Without `If-Match` it filters nothing.
+ */
+export const atVersion = (expected: Date | undefined) => (expected ? { updatedAt: expected } : {});
+
+/** After a write filtered with `atVersion`: nothing written means the record moved on (412). */
+export function assertWritten(count: number, expected: Date | undefined) {
+  if (expected && count === 0) {
+    throw new PreconditionFailedException({
+      code: ErrorCode.RECORD_CHANGED,
+      message: RECORD_CHANGED_MESSAGE,
+    });
+  }
+}

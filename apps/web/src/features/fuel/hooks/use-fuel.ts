@@ -94,8 +94,9 @@ export function useStationFillUps(id: string, params: FuelLocationParams & { pag
 export function useRenameStation(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (name: string) => fuelService.renameStation(id, name),
-    onSuccess: async () => {
+    mutationFn: async (name: string) => answer(await fuelService.renameStation(id, name)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await Promise.all(
         [
           ["fuel"],
@@ -277,8 +278,9 @@ export function useSetFuelStation() {
     }) =>
       link
         ? fuelService.setStation(fill.vehicleId, fill.id, link)
-        : fuelService.removeStation(fill.vehicleId, fill.id),
+        : fuelService.removeStation(fill.vehicleId, fill.id).then(answer),
     onSuccess: async (entry, { link }) => {
+      if (keptOnDevice(entry, DELETED_ON_DEVICE)) return;
       // A new station shows up among the candidates of nearby fill-ups.
       await Promise.all([
         sync(entry.vehicleId),

@@ -150,6 +150,7 @@ describe("budgets", () => {
       await dialog.findByText("This category already has a budget for this vehicle."),
     ).toBeInTheDocument();
     expect(bodyOf(calls.find((call) => call.method === "post"))).toEqual({
+      id: expect.any(String),
       vehicleId: victoris.id,
       categoryId: daily.id,
       period: "YEAR",

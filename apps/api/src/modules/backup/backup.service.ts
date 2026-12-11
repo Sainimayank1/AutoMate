@@ -129,6 +129,9 @@ const fileRefs = (value: unknown): BackupFileRef[] =>
     : [];
 const day = (value: Date | null) => value?.toISOString().slice(0, 10) ?? null;
 const LINK_SECONDS = 15 * 60;
+/** A row's values without an `id` a hand-edited backup may carry: restored rows get new ids. */
+const withoutId = <T extends { id?: string }>({ id: _id, ...values }: T): Omit<T, "id"> => values;
+
 const backupIdOf = (row: Record<string, unknown>) =>
   typeof row.backupId === "string" ? row.backupId : null;
 
@@ -977,7 +980,8 @@ export class BackupService {
       const changes = entry.loans[item.index]!.rateChanges;
       const rateChanges = (Array.isArray(changes) ? changes : []).flatMap((change) => {
         const parsed = loanRateChangeSchema.safeParse(change);
-        if (parsed.success) return [parsed.data];
+        // A backup's ids are never reused, as for every other row (validRows).
+        if (parsed.success) return [withoutId(parsed.data)];
         issues.push({
           section: "loans",
           index: item.index,
@@ -1007,7 +1011,7 @@ export class BackupService {
       return [
         {
           index: rowIndex,
-          values: result.data,
+          values: withoutId(result.data),
           category: category.data,
           subcategory: subcategory.data,
           paused: row.paused === true,
@@ -1032,7 +1036,7 @@ export class BackupService {
         });
         return [];
       }
-      return [{ index: rowIndex, values: result.data, category: category.data }];
+      return [{ index: rowIndex, values: withoutId(result.data), category: category.data }];
     });
     outcome.counts = {
       fuel: plan.fuel.length,
@@ -1081,7 +1085,7 @@ export class BackupService {
       values,
       category: category.data,
       subcategory: subcategory.data,
-      refunds: parsedRefunds.flatMap((refund) => (refund.success ? [refund.data] : [])),
+      refunds: parsedRefunds.flatMap((refund) => (refund.success ? [withoutId(refund.data)] : [])),
       loanBackupId: typeof row.loanBackupId === "string" ? row.loanBackupId : null,
       files: fileRefs(row.files),
     };

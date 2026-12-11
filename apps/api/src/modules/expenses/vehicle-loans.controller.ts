@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -70,20 +71,27 @@ export class VehicleLoansController {
   @ApiOperation({ summary: "Update a loan's terms (paid EMIs stay as recorded)" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
+  @Preconditioned()
   update(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateVehicleLoanDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<VehicleLoan> {
-    return this.loans.update(user.id, id, body);
+    return this.loans.update(user.id, id, body, expected);
   }
 
   @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a loan and its EMI schedule (paid EMIs stay as expenses)" })
   @ApiErrorResponses(400, 401, 404, 409)
-  remove(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<void> {
-    return this.loans.remove(user.id, id);
+  @Preconditioned()
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
+  ): Promise<void> {
+    return this.loans.remove(user.id, id, expected);
   }
 
   @Get(":id/schedule")

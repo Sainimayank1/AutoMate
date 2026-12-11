@@ -381,6 +381,11 @@ export class ExpensesService {
   async refund(userId: string, id: string, input: CreateRefundValues): Promise<ExpenseDetail> {
     await this.prisma.$transaction(async (tx) => {
       const { current } = await this.lockedGroup(tx, userId, id);
+      // Sent again (an offline replay): recorded once.
+      const replayed = await alreadyCreated(tx, userId, input.id, (clientId) =>
+        tx.expense.findFirst({ where: { id: clientId, userId, refundOfId: id } }),
+      );
+      if (replayed) return;
       const original = { ...current, category: await this.categoryOf(tx, current.categoryId) };
       if (original.kind === ExpenseKind.REFUND) {
         throw new BadRequestException("A refund can't be refunded");
@@ -407,6 +412,7 @@ export class ExpensesService {
       }
       await tx.expense.create({
         data: {
+          id: input.id,
           userId,
           vehicleId: original.vehicleId,
           kind: ExpenseKind.REFUND,

@@ -192,6 +192,30 @@ export function saveAction<T>(
   return requestOrQueue<T>({ ...target, entityId: id, kind: "action", method: "POST", body });
 }
 
+/**
+ * The record as this device last saw it, from any cached query under `key` (one record, a list or
+ * a page of one): its version goes with an edit or delete, so a replay can't overwrite a change
+ * made elsewhere meanwhile. Undefined when it isn't cached: the change then goes without one.
+ */
+export function seenIn<T extends { id: string; updatedAt: string }>(
+  key: readonly unknown[],
+  id: string,
+): T | undefined {
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: key })) {
+    const data = query.state.data;
+    const rows: unknown[] = Array.isArray(data)
+      ? data
+      : data && typeof data === "object" && "items" in data
+        ? ((data as { items?: unknown[] }).items ?? [])
+        : [data];
+    const found = rows.find(
+      (row): row is T => !!row && (row as T).id === id && typeof (row as T).updatedAt === "string",
+    );
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /** The fields a delete checks: those the person can edit (the update schema's). */
 export const editable = (schema: { shape?: object }) => Object.keys(schema.shape ?? {});
 

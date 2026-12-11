@@ -26,6 +26,8 @@ import {
 import { ZodValidationException } from "nestjs-zod";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
+import { assertWritten, atVersion } from "@/common/sync/preconditions";
+import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -107,9 +109,18 @@ export class RecurringExpensesService {
   async create(userId: string, values: CreateRecurringExpenseValues): Promise<RecurringExpense> {
     const id = await this.prisma.$transaction(async (tx) => {
       await this.activeVehicle(userId, values.vehicleId, tx);
+      // A retried save (same client id, same vehicle) returns the schedule it already made.
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.recurringExpense.findFirst({
+          where: { id: clientId, userId, vehicleId: values.vehicleId },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return replayed;
       await this.checkCategory(userId, values, true, tx);
       const created = await tx.recurringExpense.create({
         data: {
+          id: values.id,
           userId,
           ...scheduleData(values),
           activeFrom: toDbDate(trackedFrom(values.startDate, await this.regional.today(userId))),
@@ -126,6 +137,7 @@ export class RecurringExpensesService {
     userId: string,
     id: string,
     input: UpdateRecurringExpenseValues,
+    expected?: Date,
   ): Promise<RecurringExpense> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.owned(userId, id, tx);
@@ -140,7 +152,11 @@ export class RecurringExpensesService {
         parsed.data.categoryId !== current.categoryId ||
         (parsed.data.subcategoryId ?? null) !== current.subcategoryId;
       await this.checkCategory(userId, parsed.data, changed, tx);
-      await tx.recurringExpense.update({ where: { id }, data: scheduleData(parsed.data) });
+      const { count } = await tx.recurringExpense.updateMany({
+        where: { id, ...atVersion(expected) },
+        data: scheduleData(parsed.data),
+      });
+      assertWritten(count, expected);
     });
     this.logger.log(`Recurring payment ${id} updated`);
     return this.get(userId, id);
@@ -155,6 +171,8 @@ export class RecurringExpensesService {
       const current = await this.owned(userId, id, tx);
       await this.activeVehicle(userId, current.vehicleId, tx);
       if (current.status === RecurringStatus.CANCELLED) {
+        // Cancelled twice (a replayed cancel) is done; anything else can't undo it.
+        if (status === RecurringStatus.CANCELLED) return;
         throw new ConflictException("This recurring payment was cancelled. Add it again instead.");
       }
       const resumed =
@@ -172,12 +190,15 @@ export class RecurringExpensesService {
   }
 
   /** The schedule goes; payments already recorded stay as expenses. */
-  async remove(userId: string, id: string): Promise<void> {
+  async remove(userId: string, id: string, expected?: Date): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const current = await this.owned(userId, id, tx);
       notALoan(current, "Delete the loan to remove its EMI schedule.");
       await this.activeVehicle(userId, current.vehicleId, tx);
-      await tx.recurringExpense.delete({ where: { id } });
+      const { count } = await tx.recurringExpense.deleteMany({
+        where: { id, ...atVersion(expected) },
+      });
+      assertWritten(count, expected);
     });
     this.logger.log(`Recurring payment ${id} deleted`);
   }
@@ -221,7 +242,8 @@ export class RecurringExpensesService {
     await this.prisma.$transaction(async (tx) => {
       const { schedule, plan, row } = await this.dueDateOf(userId, id, dueDate, tx);
       const existing = schedule.occurrences.find((item) => day(item.dueDate) === dueDate);
-      if (existing?.expenseId) throw new ConflictException("This payment is already recorded.");
+      // Paid once already (a replayed pay, or another device): the one payment stands.
+      if (existing?.expenseId) return;
       const occurrence = existing
         ? await tx.recurringOccurrence.update({
             where: { id: existing.id },

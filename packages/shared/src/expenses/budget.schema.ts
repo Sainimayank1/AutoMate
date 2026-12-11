@@ -28,7 +28,10 @@ export const budgetFieldsSchema = z.object({
   alertPercent: requiredInt(1, 100, "Warn at 1 to 100%").default(80),
 });
 
-export const createBudgetSchema = budgetFieldsSchema;
+/** `id`: made on the device, so a replayed create returns the budget it made. */
+export const createBudgetSchema = budgetFieldsSchema.extend({
+  id: z.uuid("Invalid id").optional(),
+});
 export type CreateBudgetValues = z.output<typeof createBudgetSchema>;
 
 /** The vehicle and category can't change: add another budget instead. */

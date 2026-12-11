@@ -16,12 +16,17 @@ import type {
 } from "@automate/shared";
 
 import { request, requestPage } from "@/lib/api-client";
+import { requestOrQueue, saveEdit } from "@/lib/offline/save";
 import { shrinkImage } from "@/utils/image";
 
 /** Settings (M11): profile, photo, preferences, password, devices, the account. */
 export const settingsService = {
+  /** The name waits on the device when the API doesn't answer (offline.md §8); the latest wins. */
   updateProfile: (values: UpdateProfileValues) =>
-    request<UserProfile>({ method: "PATCH", url: "/users/me", data: values }),
+    saveEdit<UserProfile>(
+      { entity: "profile", id: "me", url: "/users/me", label: "Profile name" },
+      values,
+    ),
   /** Sends a code to the new address; the email stays the same until it's confirmed. */
   requestEmailChange: (values: ChangeEmailValues) =>
     request<VerificationSent>({ method: "POST", url: "/users/me/email", data: values }),
@@ -46,10 +51,29 @@ export const settingsService = {
       url: `/users/me/avatar/uploads/${slot.fileId}/confirm`,
     });
   },
-  removeAvatar: () => request<UserProfile>({ method: "DELETE", url: "/users/me/avatar" }),
+  /** Waits on the device too; removing it twice is done. */
+  removeAvatar: () =>
+    requestOrQueue<UserProfile>({
+      entity: "profile",
+      entityId: "me:avatar",
+      kind: "delete",
+      method: "DELETE",
+      url: "/users/me/avatar",
+      label: "Profile photo",
+    }),
   preferences: () => request<UserPreferences>({ url: "/users/me/preferences" }),
+  /** Waits on the device too; changes queued offline add up into one, and the latest wins. */
   updatePreferences: (values: UpdatePreferencesValues) =>
-    request<UserPreferences>({ method: "PATCH", url: "/users/me/preferences", data: values }),
+    requestOrQueue<UserPreferences>({
+      entity: "preferences",
+      entityId: "preferences",
+      kind: "update",
+      method: "PATCH",
+      url: "/users/me/preferences",
+      label: "Settings",
+      body: values,
+      mergeGroups: true,
+    }),
   /** Turns the calendar feed on or replaces its link: the token is only in this answer. */
   createCalendarFeed: () =>
     request<CalendarFeedLink>({ method: "POST", url: "/users/me/calendar-feed" }),

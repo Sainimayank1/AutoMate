@@ -19,6 +19,7 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
+import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 
@@ -79,13 +80,15 @@ export class ComponentsController {
   @ApiOperation({ summary: "Change a part's details (not its condition or state)" })
   @ApiEnvelopeResponse(COMPONENT_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
+  @Preconditioned()
   update(
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateComponentDto,
+    @IfMatch() expected: Date | undefined,
   ): Promise<VehicleComponentDetail> {
-    return this.components.update(user.id, vehicleId, id, body);
+    return this.components.update(user.id, vehicleId, id, body, expected);
   }
 
   @Post(":id/inspect")
@@ -136,11 +139,13 @@ export class ComponentsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a part and its lifecycle (records and schedules are kept)" })
   @ApiErrorResponses(400, 401, 404, 409)
+  @Preconditioned()
   remove(
     @CurrentUser() user: AuthUser,
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
+    @IfMatch() expected: Date | undefined,
   ): Promise<void> {
-    return this.components.remove(user.id, vehicleId, id);
+    return this.components.remove(user.id, vehicleId, id, expected);
   }
 }

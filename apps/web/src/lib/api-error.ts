@@ -4,6 +4,8 @@ import { isAxiosError } from "axios";
 const GENERIC_MESSAGE = "Something went wrong. Please try again.";
 const OFFLINE_MESSAGE = "Can't reach the server. Check your connection and try again.";
 const TIMEOUT_MESSAGE = "The request timed out. Please try again.";
+const NEEDS_CONNECTION_MESSAGE =
+  "You're offline. This needs a connection: try again once you're back online.";
 
 /** The only error type UI code should see. `message` is always safe to show to users. */
 export class ApiError extends Error {
@@ -46,7 +48,13 @@ export function normalizeApiError(error: unknown): ApiError {
   if (!isAxiosError(error)) return new ApiError(GENERIC_MESSAGE, { cause: error });
 
   if (!error.response) {
-    const message = error.code === "ECONNABORTED" ? TIMEOUT_MESSAGE : OFFLINE_MESSAGE;
+    const message =
+      error.code === "ECONNABORTED"
+        ? TIMEOUT_MESSAGE
+        : // Saves wait on the device without asking; what reaches here is server-only.
+          typeof navigator !== "undefined" && !navigator.onLine
+          ? NEEDS_CONNECTION_MESSAGE
+          : OFFLINE_MESSAGE;
     return new ApiError(message, { cause: error });
   }
 

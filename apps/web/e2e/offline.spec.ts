@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addVehicle, CONTROLLED, PREPARED, signUp, visible } from "./helpers";
+import { addVehicle, CONTROLLED, KEPT, PREPARED, signUp, until, visible } from "./helpers";
 
 /**
  * Opening AutoMate without a connection (docs/architecture/offline.md). Needs a production build
@@ -54,8 +54,9 @@ test("pages seen online open offline with their data; others say they aren't sav
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
   await expect(page.getByText(/^Offline · updated /)).toBeVisible();
 
-  // Never opened (and not prepared ahead): said plainly, and it loads once back online.
-  await page.goto("/maintenance/workshops");
+  // Never opened, and not a first view the warm-up prepares: said plainly, and it loads once
+  // back online.
+  await page.goto("/maintenance/workshops?search=bosch");
   await expect(page.getByText("Not available offline")).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByText("Not available offline")).toBeHidden({ timeout: 30_000 });
@@ -70,7 +71,7 @@ test("lists filter offline, with filters never used online", async ({ page, cont
   await page.goto("/garage");
   await expect(page.getByRole("heading", { level: 2, name: /Victoris/ })).toBeVisible();
   await page.waitForFunction(CONTROLLED);
-  await page.waitForFunction(PREPARED);
+  await until(page, PREPARED);
 
   await context.setOffline(true);
   await page.goto("/expenses/transactions?vehicle=all&source=FUEL");
@@ -78,6 +79,38 @@ test("lists filter offline, with filters never used online", async ({ page, cont
   await expect(page.getByText(/^Offline · updated /)).toBeVisible();
   await page.goto("/expenses/transactions?vehicle=all&source=MANUAL");
   await expect(page.getByText("No expenses match these filters")).toBeVisible();
+});
+
+test("every page opens offline after the warm-up, even ones never opened online", async ({
+  page,
+  context,
+}) => {
+  const account = await signUp(page.request, "Arjun Mehta");
+  await addVehicle(account);
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForFunction(CONTROLLED);
+  await until(page, PREPARED);
+  const pages = [
+    ["/notifications/reminders", "Notifications", '["reminders",'],
+    ["/maintenance/workshops", "Maintenance", '"providers","list",{"page":1}'],
+    ["/maintenance/planner", "Maintenance", '"plan"]'],
+    ["/expenses/budgets", "Expenses", '"expenses","budgets"'],
+    ["/expenses/recurring", "Expenses", '"expenses","payments"'],
+    ["/trips/costs", "Trips", '"trips","all-costs"'],
+    ["/diagnostics/history", "Diagnostics", '"scans",{"page":1}'],
+    ["/analytics", "Total cost of ownership", '"expenses","analytics"'],
+  ];
+  // The other pages come a second apart after the warm-up.
+  for (const [, , key] of pages) await until(page, KEPT, key, 90_000);
+
+  await context.setOffline(true);
+  for (const [path, heading] of pages) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    await expect(page.getByText(/^Offline · updated /).first()).toBeVisible();
+    await expect(page.getByText("Not available offline"), path).toBeHidden();
+  }
 });
 
 test("a fill-up saved offline waits on this device, then syncs once the connection is back", async ({
@@ -89,7 +122,7 @@ test("a fill-up saved offline waits on this device, then syncs once the connecti
   await page.goto("/fuel");
   await expect(page.getByText(/Full-tank mileage tracking/)).toBeVisible();
   await page.waitForFunction(CONTROLLED);
-  await page.waitForFunction(PREPARED);
+  await until(page, PREPARED);
 
   await context.setOffline(true);
   await page.goto("/fuel/new");
@@ -161,7 +194,7 @@ test("a document saved offline with a file is created, then gets the file, once 
   await addVehicle(account);
   await page.goto("/documents");
   await page.waitForFunction(CONTROLLED);
-  await page.waitForFunction(PREPARED);
+  await until(page, PREPARED);
   await page.goto("/documents/new");
   await expect(page.getByLabel("Document name")).toBeVisible();
 

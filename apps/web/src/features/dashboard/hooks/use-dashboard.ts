@@ -2,6 +2,7 @@ import type { DashboardActivityQuery, DashboardOverviewQuery } from "@automate/s
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { dashboardService } from "@/features/dashboard/services/dashboard-service";
+import { keptOnDevice } from "@/lib/offline/save";
 
 export const dashboardKeys = {
   /** Every dashboard query: fuel, expense and vehicle writes invalidate it. */
@@ -42,7 +43,9 @@ export function useDashboardActivity(params: DashboardActivityQuery) {
 export function useDismissStatusItem() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: dashboardService.dismiss,
-    onSuccess: () => client.invalidateQueries({ queryKey: dashboardKeys.all }),
+    mutationFn: async (values: Parameters<typeof dashboardService.dismiss>[0]) =>
+      (await dashboardService.dismiss(values)).queued,
+    onSuccess: (queued) =>
+      queued ? void keptOnDevice(null) : client.invalidateQueries({ queryKey: dashboardKeys.all }),
   });
 }

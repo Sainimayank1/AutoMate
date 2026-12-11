@@ -156,7 +156,11 @@ function LoanFormPage({
             ),
           )
         : await create.mutateAsync(output);
-      navigate(`/expenses/loans/${saved.id}`, { replace: true, state: { savedChanges: true } });
+      // Saved on this device only (offline): its page is the server's, so back to the list.
+      navigate(saved ? `/expenses/loans/${saved.id}` : "/expenses/recurring", {
+        replace: true,
+        state: { savedChanges: true },
+      });
     } catch (error) {
       applyServerErrors(form.setError, error);
     }

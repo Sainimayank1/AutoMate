@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { tripsKeys } from "@/features/trips/hooks/trips-keys";
 import { handledByForm, useSyncTrips } from "@/features/trips/hooks/use-trips";
 import { type TripPlanListParams, tripsService } from "@/features/trips/services/trips-service";
+import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
 
 export function useTripPlans(params: TripPlanListParams) {
@@ -45,8 +46,10 @@ function useSyncPlans() {
 export function useCreateTripPlan() {
   const sync = useSyncPlans();
   return useMutation({
-    mutationFn: (values: CreateTripPlanValues) => tripsService.createPlan(values),
-    onSuccess: async () => {
+    mutationFn: async (values: CreateTripPlanValues) =>
+      answer(await tripsService.createPlan(values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success("Trip planned.");
     },
@@ -57,8 +60,10 @@ export function useCreateTripPlan() {
 export function useUpdateTripPlan(id: string) {
   const sync = useSyncPlans();
   return useMutation({
-    mutationFn: (values: UpdateTripPlanValues) => tripsService.updatePlan(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: UpdateTripPlanValues) =>
+      answer(await tripsService.updatePlan(id, values)),
+    onSuccess: async (saved) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success("Plan updated.");
     },
@@ -70,8 +75,9 @@ export function useCancelTripPlan() {
   const sync = useSyncPlans();
   return useMutation({
     mutationFn: ({ id, cancelled }: { id: string; cancelled: boolean }) =>
-      tripsService.setPlanCancelled(id, cancelled),
-    onSuccess: async (_, { cancelled }) => {
+      tripsService.setPlanCancelled(id, cancelled).then(answer),
+    onSuccess: async (saved, { cancelled }) => {
+      if (keptOnDevice(saved)) return;
       await sync();
       toast.success(cancelled ? "Plan cancelled." : "Plan restored.");
     },
@@ -82,8 +88,9 @@ export function useDeleteTripPlan() {
   const queryClient = useQueryClient();
   const sync = useSyncPlans();
   return useMutation({
-    mutationFn: (id: string) => tripsService.removePlan(id),
-    onSuccess: async (_, id) => {
+    mutationFn: async (id: string) => answer(await tripsService.removePlan(id)),
+    onSuccess: async (result, id) => {
+      if (keptOnDevice(result, DELETED_ON_DEVICE)) return;
       queryClient.removeQueries({ queryKey: tripsKeys.plan(id) });
       await sync();
       toast.success("Plan deleted.");
@@ -96,8 +103,10 @@ export function useCompleteTripPlan(id: string) {
   const queryClient = useQueryClient();
   const sync = useSyncTrips();
   return useMutation({
-    mutationFn: (values: CompleteTripPlanValues) => tripsService.completePlan(id, values),
-    onSuccess: async () => {
+    mutationFn: async (values: CompleteTripPlanValues) =>
+      answer(await tripsService.completePlan(id, values)),
+    onSuccess: async (trip) => {
+      if (keptOnDevice(trip)) return;
       queryClient.removeQueries({ queryKey: tripsKeys.plan(id) });
       await sync();
       toast.success("Trip done and added to your history.");

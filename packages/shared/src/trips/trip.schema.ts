@@ -290,6 +290,10 @@ export const tripOverviewQuerySchema = z
 export const tripCategoryFieldsSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(40, "Use 40 characters or fewer"),
 });
+/** Optional client-generated id: sent again (offline replay), the same type comes back. */
+export const createTripCategorySchema = tripCategoryFieldsSchema.extend({
+  id: z.uuid("Invalid id").optional(),
+});
 
 // ---- trip costs
 
@@ -500,6 +504,7 @@ export type TripFilters = z.output<typeof tripFiltersSchema>;
 export type TripBulkValues = z.output<typeof tripBulkSchema>;
 export type TripOverviewQuery = z.output<typeof tripOverviewQuerySchema>;
 export type TripCategoryValues = z.output<typeof tripCategoryFieldsSchema>;
+export type CreateTripCategoryValues = z.output<typeof createTripCategorySchema>;
 
 // ---- responses
 

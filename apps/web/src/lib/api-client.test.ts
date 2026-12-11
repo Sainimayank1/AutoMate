@@ -1,3 +1,4 @@
+import { AxiosError } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refreshSession, request } from "@/lib/api-client";
@@ -223,5 +224,17 @@ describe("normalizeApiError", () => {
     const error = normalizeApiError(new TypeError("x is undefined"));
     expect(error.message).toBe("Something went wrong. Please try again.");
     expect(error.status).toBeNull();
+  });
+
+  it("says a server-only action needs a connection when the device is offline", () => {
+    const noAnswer = new AxiosError("Network Error", "ERR_NETWORK");
+    expect(normalizeApiError(noAnswer).message).toBe(
+      "Can't reach the server. Check your connection and try again.",
+    );
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(normalizeApiError(noAnswer).message).toBe(
+      "You're offline. This needs a connection: try again once you're back online.",
+    );
+    onLine.mockRestore();
   });
 });

@@ -258,12 +258,26 @@ export class MaintenanceService {
     const ids = await this.prisma.$transaction(async (tx) => {
       const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
       assertActive(vehicle);
+      // All or none, so the first one's client id says whether this set was already added.
+      const replayed = await alreadyCreated(tx, userId, schedules[0]?.id, (clientId) =>
+        tx.maintenanceSchedule.findFirst({
+          where: { id: clientId, userId, vehicleId },
+          select: { id: true },
+        }),
+      );
+      if (replayed) return schedules.map((input) => input.id!);
       const made: string[] = [];
       for (const input of schedules) {
         await assertLastDoneKm(input.lastDoneKm, vehicle, this.regional);
         await assertComponent(tx, vehicle, input.componentId);
         const row = await tx.maintenanceSchedule.create({
-          data: { ...rowData(input), userId, vehicleId, addedOdometerKm: vehicle.odometerKm },
+          data: {
+            ...rowData(input),
+            ...(input.id && { id: input.id }),
+            userId,
+            vehicleId,
+            addedOdometerKm: vehicle.odometerKm,
+          },
         });
         made.push(row.id);
       }

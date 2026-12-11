@@ -76,7 +76,7 @@ export function WorkshopDialog({
         : await create.mutateAsync({ ...values, id });
       if (!workshop) setId(crypto.randomUUID());
       onOpenChange(false);
-      onSaved?.(saved);
+      if (saved) onSaved?.(saved);
     } catch (error) {
       applyServerErrors(form.setError, error);
     }

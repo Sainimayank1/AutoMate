@@ -765,6 +765,7 @@ describe("categories", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add category" }));
     await waitFor(() =>
       expect(bodyOf(calls.find((call) => call.method === "post"))).toEqual({
+        id: expect.any(String),
         name: "Chauffeur",
         icon: "car",
         costClass: "OPERATING",

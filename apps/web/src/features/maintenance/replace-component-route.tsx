@@ -144,7 +144,8 @@ function ReplaceForm({
   const submit = form.handleSubmit(async (output) => {
     try {
       const fresh = await replace.mutateAsync({ ...output, id });
-      navigate(`/maintenance/components/${fresh.id}`, {
+      // Kept on this device (offline): the new part has no page yet, so back to the old one.
+      navigate(`/maintenance/components/${fresh?.id ?? part.id}`, {
         replace: true,
         state: { savedChanges: true },
       });
