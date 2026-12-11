@@ -8,8 +8,11 @@ services:
     region: singapore
     autoDeploy: true
     # Dev dependencies (Nest CLI, Prisma CLI) are needed to build and to migrate on start.
+    # Render's /usr/bin is read-only, so `corepack enable` can't replace its pnpm there: put the
+    # shims in a writable folder first on PATH (nested `pnpm` calls in scripts find them too).
     buildCommand: >-
-      corepack enable &&
+      mkdir -p .corepack && corepack enable --install-directory "$PWD/.corepack" &&
+      export PATH="$PWD/.corepack:$PATH" &&
       CI=true NODE_ENV=development pnpm install --frozen-lockfile &&
       pnpm --filter @automate/api build
     # Migrations and the reference-data seed (system expense categories, which linked expenses need)
