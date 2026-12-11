@@ -53,20 +53,23 @@ Everything below is implemented and in use.
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Dashboard**       | See the active vehicle, what needs attention next (overdue service, expiring documents, due payments), this period's spending, running cost per km, mileage, upcoming EMIs and recent activity. Customise which cards show.                                                                                                 |
 | **Garage**          | Add vehicles with a guided wizard, switch the active vehicle, archive and restore, and transfer a vehicle with all its records to another account.                                                                                                                                                                          |
-| **Fuel**            | Log fill-ups (full or partial), with mileage from full-tank sequences, a mileage trend, cost per km, best and worst tanks, and station search.                                                                                                                                                                              |
+| **Fuel**            | Log fill-ups (full or partial), with mileage from full-tank sequences, a mileage trend, cost per km and best and worst tanks. A map of where you filled up, the petrol pump behind each fill-up, and a page per station with what you spent there. Location recording can be switched off.                                  |
 | **Expenses**        | Categories you can extend, refunds, splitting across vehicles, receipts, recurring payments, loans with EMIs and rate changes, budgets, total cost of ownership, insights, CSV import and export, and a printable report.                                                                                                   |
 | **Maintenance**     | Schedules by km and/or time, service and repair records with parts and a linked expense, a service history timeline, tracked parts with warranty and lifespan, inspection checklists, workshops, analytics (spend trends, service vs repair, frequency, part life) and a planner with cost estimates and generic templates. |
 | **Documents**       | A vault for RC, insurance, PUC, licence and more, with files (PDF or photos) kept in private storage and expiry reminders.                                                                                                                                                                                                  |
 | **Trips**           | Log trips by odometer or distance, with costs, linked fill-ups, routes on a map, a trip planner, multi-day road trips, analytics, photos, and CSV import and export.                                                                                                                                                        |
 | **Diagnostics**     | Read live engine data and fault codes from the car's OBD-II port through a Bluetooth or USB adapter, save scans and compare them over time, and log a repair from a code in Maintenance. Read-only: it never clears codes.                                                                                                  |
 | **Analytics**       | Total cost of ownership across all your vehicles.                                                                                                                                                                                                                                                                           |
-| **Notifications**   | An inbox raised from your records (due, overdue, expiring), with snooze and dismiss, your own repeating reminders, per-category timing, "Renew" straight from an expiring document, and optional Web Push with quiet hours.                                                                                                 |
+| **Notifications**   | An inbox raised from your records (due, overdue, expiring), with snooze and dismiss, your own repeating reminders, per-category timing, "Renew" straight from an expiring document, optional Web Push with quiet hours, a daily reminder email and a private calendar feed.                                                 |
 | **Settings**        | Profile and photo, email change with a code, theme (dark or light), default vehicle, reminder preferences, password change, signed-in devices, sign out everywhere and account deletion.                                                                                                                                    |
 | **Backup & Export** | CSV exports, and a full ZIP backup (records and files) that restores into any account.                                                                                                                                                                                                                                      |
 
 Accounts verify their email with a 6-digit code, can reset a forgotten password by email, and get
 security notices (new sign-in, password or email changed). Sessions rotate their refresh token and
 end if a stolen one is replayed. Details: [docs/architecture/authentication.md](docs/architecture/authentication.md).
+
+How the fuel station map, station identification and location privacy work: the
+[fuel stations guide](docs/guides/fuel-stations.md).
 
 Search vehicles, expenses, fill-ups, services, documents, trips and reminders with
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>. The app can be added
@@ -354,14 +357,17 @@ and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 ## Roadmap
 
 - [x] Garage, Fuel, Expenses, Dashboard
+- [x] Fuel station history: the fill-up map, station identification and spend per station
 - [x] Maintenance, Documents, Notifications
 - [x] Trips, Analytics
 - [x] Settings, Backup & Export, vehicle transfer between accounts
 - [x] Diagnostics: live OBD-II data, fault codes, saved scans and repairs linked to codes
 - [x] Self-hosting with Docker Compose and automatic HTTPS
+- [ ] Offline use: built behind `VITE_OFFLINE`, off by default ([design](docs/architecture/offline.md))
+- [ ] Prerendered public pages ([SSR assessment](docs/ssr-migration-assessment.md))
 - [ ] Versioned releases with a changelog and upgrade notes
 - [x] Email verification, password reset and security emails (Resend)
-- [ ] Email reminders and digests
+- [x] Daily reminder email and a private calendar feed
 - [ ] Thumbnails for trip photos
 - [ ] Restoring a backup into an existing vehicle (merge)
 
@@ -395,11 +401,11 @@ AutoMate stands on many open-source projects, among them [React](https://react.d
 [NestJS](https://nestjs.com), [Prisma](https://www.prisma.io), [PostgreSQL](https://www.postgresql.org),
 [shadcn/ui](https://ui.shadcn.com), [Radix UI](https://www.radix-ui.com),
 [Tailwind CSS](https://tailwindcss.com), [TanStack](https://tanstack.com),
-[Recharts](https://recharts.org), [Leaflet](https://leafletjs.com) and
+[Recharts](https://recharts.org), [Leaflet](https://leafletjs.com) with Leaflet.markercluster, and
 [Lucide](https://lucide.dev) icons. Fonts: Geist and Geist Mono (SIL Open Font License),
 via Fontsource.
 
 Maps and places use [OpenStreetMap](https://www.openstreetmap.org/copyright) data
-(© OpenStreetMap contributors), with Nominatim and OSRM as the default development services;
-their usage policies apply. The Code of Conduct is adapted from the
+(© OpenStreetMap contributors), with Nominatim, OSRM and the Overpass API (fuel station search) as
+the default development services; their usage policies apply. The Code of Conduct is adapted from the
 [Contributor Covenant](https://www.contributor-covenant.org).

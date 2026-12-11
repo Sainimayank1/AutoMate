@@ -13,7 +13,10 @@ release.
 
 - **Garage:** vehicles with a guided setup, an active vehicle, archive and restore, and transfer of a
   vehicle with all its records to another account.
-- **Fuel:** fill-up log with mileage from full-tank sequences, trends, cost per km and station search.
+- **Fuel:** fill-up log with mileage from full-tank sequences, trends and cost per km; a map of
+  fill-up locations, identifying the petrol pump behind a fill-up (your own stations or an
+  OpenStreetMap search), a ranking of your stations with a page each (spend by month, visits,
+  mileage), and a setting to stop recording fill-up locations.
 - **Expenses:** categories (system and custom), refunds, splitting across vehicles, receipts,
   recurring payments, loans with EMIs and rate changes, budgets, total cost of ownership, insights,
   CSV import and export, and a printable report.
@@ -27,7 +30,12 @@ release.
 - **Dashboard and Analytics:** an overview of what needs attention and what it costs, and total cost
   of ownership across vehicles.
 - **Notifications:** an inbox raised from records, snooze and dismiss, repeating reminders,
-  per-category timing, renewal actions, and optional Web Push with quiet hours.
+  per-category timing, renewal actions, optional Web Push with quiet hours, an opt-in daily
+  reminder email and a private calendar feed.
+- **Diagnostics:** OBD-II live data and fault codes through Bluetooth or USB adapters, saved scans
+  with comparison, and repairs linked to codes in Maintenance. Read-only.
+- **Accounts:** email verification with a 6-digit code, password reset by email and security
+  notices.
 - **Settings and Backup & Export:** profile, preferences, password, devices and account deletion;
   quick-add links that open a new-record form from a Siri Shortcut or Home Screen icon;
   CSV exports and a full ZIP backup that restores into any account.
