@@ -1,3 +1,4 @@
+import { splitServerSentEvents } from "@automate/shared";
 import { ServiceUnavailableException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,5 +74,82 @@ describe("RagClient", () => {
     await expect(client.ask(DOCUMENT_ID, "Fuel tank?")).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
+  });
+});
+
+describe("splitServerSentEvents", () => {
+  it("returns whole events and keeps an unfinished one", () => {
+    const { events, rest } = splitServerSentEvents(
+      'event: token\ndata: {"text":"45"}\n\nevent: token\r\ndata: {"text":" L"}\r\n\nevent: do',
+    );
+    expect(events).toEqual([
+      { event: "token", data: { text: "45" } },
+      { event: "token", data: { text: " L" } },
+    ]);
+    expect(rest).toBe("event: do");
+  });
+});
+
+describe("RagClient.stream", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A response whose body arrives in these pieces, split anywhere. */
+  const streamed = (...pieces: string[]) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const piece of pieces) controller.enqueue(new TextEncoder().encode(piece));
+          controller.close();
+        },
+      }),
+    );
+
+  it("yields the passages, then the answer piece by piece", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        streamed(
+          `event: sources\ndata: ${JSON.stringify({ promptVersion: "v1", sources: [source] })}\n\nevent: tok`,
+          'en\ndata: {"text":"45"}\n\nevent: token\ndata: {"text":" L [1]."}\n\n',
+          'event: done\ndata: {"model":"m"}\n\n',
+        ),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const client = new RagClient(config(settings));
+
+    const events = [];
+    for await (const event of await client.stream(
+      DOCUMENT_ID,
+      "Fuel tank?",
+      new AbortController().signal,
+    )) {
+      events.push(event);
+    }
+    expect(events).toEqual([
+      { event: "sources", sources: [expect.objectContaining({ citation: 1, page: 636 })] },
+      { event: "token", text: "45" },
+      { event: "token", text: " L [1]." },
+    ]);
+    expect((fetch.mock.calls[0] as [URL])[0].href).toBe(
+      "https://rag.example.test/v1/rag/query/stream",
+    );
+  });
+
+  it("fails with 503 when the service reports an error part-way", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          streamed(
+            'event: token\ndata: {"text":"45"}\n\nevent: error\ndata: {"statusCode":503}\n\n',
+          ),
+        ),
+    );
+    const client = new RagClient(config(settings));
+    const events = await client.stream(DOCUMENT_ID, "Fuel tank?", new AbortController().signal);
+    await expect(async () => {
+      for await (const _ of events) void _;
+    }).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

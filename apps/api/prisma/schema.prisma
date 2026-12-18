@@ -40,6 +40,7 @@ model User {
   components           VehicleComponent[]
   inspections          Inspection[]
   diagnosticScans      DiagnosticScan[]
+  assistantQuestions   AssistantQuestion[]
   preference           UserPreference?
   recurringExpenses    RecurringExpense[]
   vehicleLoans         VehicleLoan[]
@@ -292,6 +293,7 @@ model Vehicle {
   inspections          Inspection[]
   trips                Trip[]
   diagnosticScans      DiagnosticScan[]
+  assistantQuestions   AssistantQuestion[]
   /// Its photo (one; a new one replaces it).
   attachments          Attachment[]
 
@@ -1577,4 +1579,25 @@ model VehicleManual {
 
   @@index([make])
   @@map("vehicle_manuals")
+}
+
+/// Questions asked about a vehicle and the assistant's answers (M9): the vehicle's history, kept
+/// until the owner clears it or deletes the vehicle or account. Not in backups or transfers.
+model AssistantQuestion {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  question  String
+  answer    String
+  /// False when the manual didn't cover the question.
+  answered  Boolean
+  /// AssistantSource[] as shown with the answer.
+  sources   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([userId, vehicleId, createdAt])
+  @@map("assistant_questions")
 }
