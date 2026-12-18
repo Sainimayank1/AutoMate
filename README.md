@@ -371,7 +371,9 @@ and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 - [ ] Thumbnails for trip photos
 - [ ] Restoring a backup into an existing vehicle (merge)
 
-An AI assistant module was considered and dropped. Ideas and requests are welcome as
+- [ ] Assistant: answers from the owner's manual through the RAG service ([design](docs/architecture/assistant.md))
+
+Ideas and requests are welcome as
 [issues](https://github.com/Sainimayank1/AutoMate/issues).
 
 ## Contributing

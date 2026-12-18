@@ -16,6 +16,7 @@ import { DatabaseModule } from "./database/database.module";
 import { EmailModule } from "./email/email.module";
 import { HealthModule } from "./health/health.module";
 import { AnalyticsModule } from "./modules/analytics/analytics.module";
+import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AttachmentsModule } from "./modules/attachments/attachments.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { JwtAuthGuard } from "./modules/auth/guards/jwt-auth.guard";
@@ -64,6 +65,7 @@ import { StorageModule } from "./storage/storage.module";
     DiagnosticsModule,
     DocumentsModule,
     AnalyticsModule,
+    AssistantModule,
     BackupModule,
     TransfersModule,
     NotificationsModule,
