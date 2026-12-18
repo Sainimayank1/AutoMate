@@ -87,6 +87,16 @@ const envSchema = z
     STATION_SEARCH_URL: z
       .url({ protocol: /^https?$/ })
       .default("https://overpass-api.de/api/interpreter"),
+    /**
+     * The assistant (M9): the RAG service that answers questions from owner's manuals, without a
+     * path (e.g. http://localhost:3000). Unset, the assistant is off and the rest of the app works.
+     */
+    RAG_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /** A RAG app key with the `query` scope (sent as x-api-key); none for a RAG service in local mode. */
+    RAG_API_KEY: z.string().optional(),
+    RAG_MANUALS_COLLECTION: z.string().default("manuals"),
+    /** Answers are written by an LLM: a slow CPU model can take minutes. */
+    RAG_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
 
     /**
      * Where document files live. `local` (the default outside production) keeps them on disk under

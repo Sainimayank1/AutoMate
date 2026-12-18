@@ -6,7 +6,7 @@ Product requirements document · Modules, features, and functional scope
 
 **Objective:** Build a comprehensive car ownership application that helps users manage their vehicles, fuel consumption, maintenance, expenses, documents, trips, and overall cost of ownership from one platform.
 
-This document contains the 11 product modules and their functional requirements, plus cross-module requirements and development priority. (Module 9, an AI car assistant, was dropped from scope; the other modules keep their numbers.)
+This document contains the product modules and their functional requirements, plus cross-module requirements and development priority. (Module 9, first planned as a general AI car assistant, was dropped, then brought back narrower: answers from the vehicle's owner's manual only.)
 
 ## Contents
 
@@ -18,12 +18,13 @@ This document contains the 11 product modules and their functional requirements,
 6. [Documents & Reminders](#module-6--documents--reminders)
 7. [Trips & Journey Tracking](#module-7--trips--journey-tracking)
 8. [Analytics & Cost of Ownership](#module-8--analytics--cost-of-ownership)
-9. [Notifications Center](#module-10--notifications-center)
-10. [Settings & Personalization](#module-11--settings--personalization)
-11. [Backup, Import & Export](#module-12--backup-import--export)
-12. [Diagnostics (OBD-II)](#module-13--diagnostics-obd-ii)
-13. [Cross-module requirements](#13-cross-module-requirements)
-14. [Product development priority](#14-product-development-priority)
+9. [Assistant (owner's manual)](#module-9--assistant-owners-manual)
+10. [Notifications Center](#module-10--notifications-center)
+11. [Settings & Personalization](#module-11--settings--personalization)
+12. [Backup, Import & Export](#module-12--backup-import--export)
+13. [Diagnostics (OBD-II)](#module-13--diagnostics-obd-ii)
+14. [Cross-module requirements](#13-cross-module-requirements)
+15. [Product development priority](#14-product-development-priority)
 
 ---
 
@@ -580,6 +581,27 @@ Provide a complete understanding of the cost, usage, and ownership economics of 
 
 ---
 
+## Module 9 — Assistant (owner's manual)
+
+Ask a question about your car in plain words and get an answer from its owner's manual, with the manual pages it came from. Brought back after the general AI assistant was dropped, limited to the manual; design, decisions and API in [architecture/assistant.md](architecture/assistant.md).
+
+### Features
+
+- Ask about the active vehicle: fuel, oil, tyres, warning lights, controls, maintenance intervals, anything the manual covers
+- Each answer cites the manual's passages and shows them with their page numbers
+- Suggested questions to start with
+- Say clearly when there is no manual for the car yet, when the manual doesn't cover the question, and when the assistant isn't set up on the server
+
+### Rules
+
+- Answer from the manual only; when it doesn't hold the answer, say so instead of guessing
+- Label answers as AI-written, keep them apart from recorded data, and point safety matters to a workshop
+- Manuals are added by the operator, once per model, and shared by its owners; users don't upload them
+- Questions aren't saved or logged; the RAG service's key stays on the server
+- Optional: without the RAG service the rest of the app works unchanged
+
+---
+
 ## Module 10 — Notifications Center
 
 > **Dashboard:** when this module is built, add custom reminders and dismissal of informational items to the dashboard's action centre in the same change: [docs/architecture/dashboard.md §6](architecture/dashboard.md#6-pending-integrations-do-these-when-the-module-is-built).
@@ -769,3 +791,4 @@ Do not implement all modules at once. Follow this priority.
 | P2       | Trips           | Journey tracking                  |
 | P3       | Settings        | Advanced personalization          |
 | P3       | Backup & Export | Portability and ownership reports |
+| P4       | Assistant       | Answers from the owner's manual   |

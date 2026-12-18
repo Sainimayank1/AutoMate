@@ -1,6 +1,7 @@
 export * from "./analytics/analytics.schema.js";
 export * from "./api/pagination.js";
 export * from "./api/response.js";
+export * from "./assistant/assistant.schema.js";
 export * from "./attachments/attachment.schema.js";
 export * from "./auth/auth.schema.js";
 export * from "./backup/backup.schema.js";

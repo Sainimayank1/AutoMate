@@ -62,7 +62,7 @@ Opacity modifiers on tokens are fine (`bg-success/15`, `border-plate-foreground/
 
 Never use cyan for buttons, headings, links, labels, card borders, icon tiles or status. `primary` (neutral) may fill **one** button per view region (the main action); it also marks selected segmented/tab states and progress fills.
 
-**Insight (neutral grey)** is reserved for insights: the lightbulb tile of the rule-based insight cards and their labels. There are no AI features (the AI assistant module was dropped), so never use Sparkles or "AI" labels.
+**Insight (neutral grey)** is reserved for insights: the lightbulb tile of the rule-based insight cards and their labels. The one AI feature, the assistant's answers from the owner's manual, is labelled with a plain outline "AI answer" badge; never use Sparkles, and never put an "AI" label on rule-based insights.
 
 **Status colours** are always paired with an icon and a text label, never colour alone. They live on badges, icon tiles, a progress fill and the 2px left accent of an insight tile or flagged inspection finding. Cards and rows keep neutral hairline borders: no coloured card borders, no tinted row, banner or card fills.
 

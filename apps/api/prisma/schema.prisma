@@ -1555,3 +1555,26 @@ model DiagnosticScanCode {
   @@unique([scanId, code, kind, ecu])
   @@map("diagnostic_scan_codes")
 }
+
+/// Owner's manuals the assistant (M9) answers from: reference data an operator adds with
+/// `pnpm --filter @automate/api manuals:add`, shared by every owner of the model. The text lives in
+/// the RAG service; this row says which vehicles a manual covers and where it is there.
+model VehicleManual {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// As the garage's manufacturer picker spells it ("Maruti Suzuki"); matched ignoring case.
+  make       String
+  /// Lower-case model words ("victoris"): a vehicle whose model starts with them matches.
+  model      String
+  yearFrom   Int?     @map("year_from") @db.SmallInt
+  yearTo     Int?     @map("year_to") @db.SmallInt
+  title      String
+  /// The document's externalId in the RAG manuals collection.
+  externalId String   @unique @map("external_id")
+  /// Its id there: questions are searched in this document only.
+  documentId String   @map("document_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([make])
+  @@map("vehicle_manuals")
+}
