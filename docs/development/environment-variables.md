@@ -72,11 +72,11 @@ The assistant (M9) answers questions from owner's manuals through a separate RAG
 
 | Variable                 | Required | Default   | Description                                                                                                                      |
 | ------------------------ | -------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `RAG_API_URL`            | no       | none      | The RAG service, without a path (e.g. `http://localhost:3000`). Use https unless it runs on the same machine or private network. |
+| `RAG_API_URL`            | no       | none      | The RAG service, without a path (e.g. `http://localhost:3300`). Use https unless it runs on the same machine or private network. |
 | `RAG_API_KEY`            | no       | none      | A RAG app key with the `query` scope, sent as `x-api-key`. Server-side only; none for a RAG service in local mode.               |
 | `RAG_MANUALS_COLLECTION` | no       | `manuals` | The RAG collection that holds the manuals.                                                                                       |
 | `RAG_TIMEOUT_MS`         | no       | `120000`  | How long an answer may take (1 s to 10 min). An LLM on a CPU can take minutes.                                                   |
-| `RAG_INGEST_KEY`         | script   | none      | Only for `pnpm manuals:add`: a RAG key with `collections:write` and `documents:write`. Not read by the API.                      |
+| `RAG_INGEST_KEY`         | script   | none      | Only for `pnpm manuals:add` and `manuals:remove`: a RAG key with `collections:write` and `documents:write`. Not read by the API. |
 
 ### Web Push and scheduled jobs (optional)
 

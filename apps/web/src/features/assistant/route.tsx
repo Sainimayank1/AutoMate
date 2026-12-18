@@ -18,8 +18,8 @@ import { useAssistantStatus } from "./hooks/use-assistant";
 
 /**
  * Assistant (M9): questions about the active vehicle, answered from its owner's manual with the
- * pages they came from. To design in Stitch ("Assistant — Desktop / Mobile"): built from the
- * Diagnostics layout and the design skill until then.
+ * pages they came from. Stitch: "Assistant — Desktop / Mobile" and "Assistant — Empty — Desktop /
+ * Mobile".
  */
 export function Component() {
   const garage = useActiveVehicle();

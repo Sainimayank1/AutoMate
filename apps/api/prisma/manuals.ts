@@ -1,14 +1,18 @@
 /**
- * Adds or replaces an owner's manual for the assistant (docs/architecture/assistant.md §3): uploads
- * the file to the RAG service's manuals collection, waits until it is searchable, then records which
- * vehicles it covers. An operator tool, run from apps/api:
+ * Operator tool for the assistant's owner's manuals (docs/architecture/assistant.md §3). Run from
+ * apps/api:
  *
  *   pnpm manuals:add --file ~/victoris.pdf --make "Maruti Suzuki" --model Victoris --from 2025 \
  *     --title "Maruti Suzuki Victoris owner's manual"
+ *   pnpm manuals:list
+ *   pnpm manuals:remove --id maruti-suzuki-victoris-2025
  *
- * Reads DATABASE_URL, RAG_API_URL and RAG_MANUALS_COLLECTION like the API, plus RAG_INGEST_KEY: a
- * RAG key with the collections:write and documents:write scopes (none for a RAG service in local
- * mode). The same --id (default: make, model and first year) replaces the manual's earlier version.
+ * `add` uploads the file to the RAG service's manuals collection, waits until it is searchable,
+ * then records which vehicles it covers; the same --id (default: make, model and first year)
+ * replaces the manual's earlier version. `remove` takes the manual away from AutoMate, then deletes
+ * it from the RAG service (askers' history stays). Reads DATABASE_URL, RAG_API_URL and
+ * RAG_MANUALS_COLLECTION like the API, plus RAG_INGEST_KEY: a RAG key with the collections:write
+ * and documents:write scopes (none for a RAG service in local mode).
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -25,7 +29,8 @@ const WAIT_MAX_MS = 60 * 60_000;
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
-const { values } = parseArgs({
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
   options: {
     file: { type: "string" },
     make: { type: "string" },
@@ -46,13 +51,44 @@ function year(value: string | undefined, name: string): number | null {
   return parsed;
 }
 
-async function main() {
+const USAGE = `Usage:
+  pnpm manuals:add --file <pdf> --make "Maruti Suzuki" --model Victoris --title <title> [--from 2025] [--to 2027] [--id <slug>]
+  pnpm manuals:list
+  pnpm manuals:remove --id <slug>`;
+
+const collection = process.env.RAG_MANUALS_COLLECTION || "manuals";
+const documentPath = (externalId: string) =>
+  `/v1/collections/${collection}/documents/${encodeURIComponent(externalId)}`;
+
+/** The RAG service, with the ingest key when there is one. */
+async function rag(path: string, init: RequestInit = {}) {
+  const base = process.env.RAG_API_URL;
+  if (!base) throw new Error("Set RAG_API_URL (the RAG service, e.g. http://localhost:3300)");
+  const key = process.env.RAG_INGEST_KEY;
+  const response = await fetch(new URL(path, base), {
+    ...init,
+    headers: { ...(key ? { "x-api-key": key } : {}), ...init.headers },
+  });
+  const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  return { status: response.status, body };
+}
+
+async function withPrisma<T>(run: (prisma: PrismaClient) => Promise<T>): Promise<T> {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  });
+  try {
+    return await run(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+async function add() {
   const { file, make, title } = values;
   const model = modelWords(values.model ?? "");
   if (!file || !make?.trim() || !model || !title?.trim()) {
-    throw new Error(
-      'Usage: pnpm manuals:add --file <pdf> --make "Maruti Suzuki" --model Victoris --title <title> [--from 2025] [--to 2027] [--id <slug>]',
-    );
+    throw new Error(USAGE);
   }
   const yearFrom = year(values.from, "from");
   const yearTo = year(values.to, "to");
@@ -65,20 +101,6 @@ async function main() {
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9]+/g, "-");
-
-  const base = process.env.RAG_API_URL;
-  if (!base) throw new Error("Set RAG_API_URL (the RAG service, e.g. http://localhost:3000)");
-  const collection = process.env.RAG_MANUALS_COLLECTION || "manuals";
-  const key = process.env.RAG_INGEST_KEY;
-  const headers: Record<string, string> = key ? { "x-api-key": key } : {};
-  const rag = async (path: string, init: RequestInit = {}) => {
-    const response = await fetch(new URL(path, base), {
-      ...init,
-      headers: { ...headers, ...init.headers },
-    });
-    const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    return { status: response.status, body };
-  };
 
   // Creating is idempotent (200 when it exists; 409 on older RAG versions).
   const created = await rag("/v1/collections", {
@@ -95,7 +117,7 @@ async function main() {
   const form = new FormData();
   form.set("file", new Blob([await readFile(file)]), basename(file));
   form.set("title", title.trim());
-  const path = `/v1/collections/${collection}/documents/${externalId}`;
+  const path = documentPath(externalId);
   console.log(`Uploading ${basename(file)} as ${collection}/${externalId}…`);
   const upload = await rag(path, { method: "PUT", body: form });
   if (upload.status !== 200 && upload.status !== 202) {
@@ -126,10 +148,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-  });
-  try {
+  await withPrisma(async (prisma) => {
     const data = {
       make: make.trim(),
       model,
@@ -145,9 +164,51 @@ async function main() {
     });
     const years = yearFrom || yearTo ? ` (${yearFrom ?? "…"}–${yearTo ?? "…"})` : "";
     console.log(`Ready: "${manual.title}" for ${manual.make} ${model}${years}.`);
-  } finally {
-    await prisma.$disconnect();
+  });
+}
+
+async function list() {
+  const manuals = await withPrisma((prisma) =>
+    prisma.vehicleManual.findMany({ orderBy: [{ make: "asc" }, { model: "asc" }] }),
+  );
+  if (!manuals.length) return console.log("No manuals yet. Add one with pnpm manuals:add.");
+  console.table(
+    manuals.map((manual) => ({
+      id: manual.externalId,
+      make: manual.make,
+      model: manual.model,
+      years: `${manual.yearFrom ?? "…"}–${manual.yearTo ?? "…"}`,
+      title: manual.title,
+    })),
+  );
+}
+
+/**
+ * AutoMate's row first: a manual still listed without its RAG document would answer nothing,
+ * while a RAG document left behind is harmless, and running remove again deletes it.
+ */
+async function remove() {
+  const externalId = values.id?.trim();
+  if (!externalId) throw new Error(USAGE);
+  const removed = await withPrisma((prisma) =>
+    prisma.vehicleManual.deleteMany({ where: { externalId } }),
+  );
+  const deleted = await rag(documentPath(externalId), { method: "DELETE" });
+  if (deleted.status >= 300 && deleted.status !== 404) {
+    throw new Error(
+      `Removed from AutoMate, but deleting it from the RAG service failed: HTTP ${deleted.status}. Run remove again.`,
+    );
   }
+  if (!removed.count && deleted.status === 404) throw new Error(`No manual with id ${externalId}`);
+  console.log(`Removed ${externalId}.`);
+}
+
+const COMMANDS: Record<string, () => Promise<void>> = { add, list, remove };
+
+async function main() {
+  const command = COMMANDS[positionals[0] ?? ""];
+  if (!command) throw new Error(USAGE);
+  await command();
 }
 
 main().catch((error: unknown) => {

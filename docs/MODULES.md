@@ -589,6 +589,8 @@ Ask a question about your car in plain words and get an answer from its owner's 
 
 - Ask about the active vehicle: fuel, oil, tyres, warning lights, controls, maintenance intervals, anything the manual covers
 - Each answer cites the manual's passages and shows them with their page numbers
+- The answer appears as it is written
+- A history of questions and answers per vehicle, which the owner can clear
 - Suggested questions to start with
 - Say clearly when there is no manual for the car yet, when the manual doesn't cover the question, and when the assistant isn't set up on the server
 
@@ -597,7 +599,7 @@ Ask a question about your car in plain words and get an answer from its owner's 
 - Answer from the manual only; when it doesn't hold the answer, say so instead of guessing
 - Label answers as AI-written, keep them apart from recorded data, and point safety matters to a workshop
 - Manuals are added by the operator, once per model, and shared by its owners; users don't upload them
-- Questions aren't saved or logged; the RAG service's key stays on the server
+- Questions are kept only in the vehicle's history, visible to its owner and never logged; the RAG service's key stays on the server
 - Optional: without the RAG service the rest of the app works unchanged
 
 ---
