@@ -60,6 +60,8 @@ services:
       TRUST_PROXY: "1"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      PERF_DASHBOARD_USER: ${PERF_DASHBOARD_USER:-}
+      PERF_DASHBOARD_PASSWORD: ${PERF_DASHBOARD_PASSWORD:-}
       # Files on the api-storage volume by default; set STORAGE_PROVIDER=r2|s3 and its keys to use a bucket.
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_LOCAL_DIR: /data/storage

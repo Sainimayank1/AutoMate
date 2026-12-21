@@ -103,4 +103,25 @@ describe("validateEnv", () => {
     });
     expect(env.EMAIL_PROVIDER).toBe("resend");
   });
+
+  it("takes the performance dashboard sign-in as a pair, with a long password it never echoes", () => {
+    const password = "p".repeat(16);
+    expect(() => validateEnv({ ...base, PERF_DASHBOARD_USER: "ops" })).toThrow(/go together/);
+    expect(() => validateEnv({ ...base, PERF_DASHBOARD_PASSWORD: password })).toThrow(
+      /go together/,
+    );
+    expect(() =>
+      validateEnv({ ...base, PERF_DASHBOARD_USER: "ops", PERF_DASHBOARD_PASSWORD: "too-short" }),
+    ).toThrow(/PERF_DASHBOARD_PASSWORD/);
+    expect(() =>
+      validateEnv({ ...base, PERF_DASHBOARD_USER: "ops", PERF_DASHBOARD_PASSWORD: "too-short" }),
+    ).not.toThrow(/too-short/);
+    const env = validateEnv({
+      ...base,
+      PERF_DASHBOARD_USER: "ops",
+      PERF_DASHBOARD_PASSWORD: password,
+    });
+    expect(env.PERF_DASHBOARD_USER).toBe("ops");
+    expect(validateEnv(base).PERF_DASHBOARD_USER).toBeUndefined();
+  });
 });

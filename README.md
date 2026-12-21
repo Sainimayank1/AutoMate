@@ -306,7 +306,9 @@ AutoMate/
 
 The REST API lives under `/api/v1`. With the API running in development, interactive
 documentation (Swagger UI) is at **http://localhost:3000/api/docs** and the OpenAPI JSON at
-`/api/docs/json`. Swagger is off in production unless `SWAGGER_ENABLED=true`.
+`/api/docs/json`. Swagger is off in production unless `SWAGGER_ENABLED=true`. With
+`PERF_DASHBOARD_USER` and `PERF_DASHBOARD_PASSWORD` set, a performance dashboard is at `/api/ept`, with
+every express-performance-toolkit feature on ([what that adds](docs/development/environment-variables.md)).
 
 - **Authentication:** `POST /api/v1/auth/register` emails a 6-digit code; `/auth/verify-email` (or,
   once verified, `/auth/login`) returns an access token; send it as `Authorization: Bearer <token>`.
