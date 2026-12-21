@@ -60,7 +60,7 @@ const PRISMA_ERRORS: Partial<Record<string, ErrorShape>> = {
  * The single place errors become HTTP responses. 4xx messages are safe to show users;
  * 5xx responses are always generic and the real error is only logged.
  */
-const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a minute and try again.";
+export const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a minute and try again.";
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {

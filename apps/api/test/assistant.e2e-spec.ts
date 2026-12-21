@@ -204,6 +204,7 @@ describe("Assistant (e2e)", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toMatch(/^text\/event-stream/);
+    expect(res.headers["cache-control"]).toContain("no-transform"); // never held back by compression
     expect(events.map((item) => item.event)).toEqual(["sources", "token", "token", "done"]);
     expect(events[0]?.data).toMatchObject({ sources: [SOURCE], manual: { model: "victoris" } });
     const done = events[3]?.data as AssistantExchange;

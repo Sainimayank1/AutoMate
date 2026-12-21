@@ -11,7 +11,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import { createZodDto } from "nestjs-zod";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { AppModule } from "@/app.module";
@@ -23,6 +23,12 @@ import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
 import { Public } from "@/modules/auth/decorators/public.decorator";
 
 import { signUp as registerAndVerify } from "./support/accounts";
+
+// Blank wins over apps/api/.env (blank means unset), so the performance dashboard stays off here.
+vi.hoisted(() => {
+  process.env.PERF_DASHBOARD_USER = "";
+  process.env.PERF_DASHBOARD_PASSWORD = "";
+});
 
 class OdometerDto extends createZodDto(z.object({ odometer: z.number().positive() })) {}
 
@@ -96,6 +102,10 @@ describe("API (e2e)", () => {
       message: expect.any(String) as string,
       error: { code: "NOT_FOUND", details: [], requestId: "e2e-trace-1" },
     });
+  });
+
+  it("has no performance dashboard unless its sign-in is configured", async () => {
+    await http().get("/api/ept/").expect(404);
   });
 
   it("routes are protected by default", async () => {
