@@ -21,7 +21,7 @@ const REDACT_PATHS = [
 ];
 
 /** Secret links carry their token in the path, so the logged URL has it masked too. */
-const SECRET_PATH = /(\/(?:calendar|email\/unsubscribe)\/)[^/?#]+/;
+export const SECRET_PATH = /(\/(?:calendar|email\/unsubscribe)\/)[^/?#]+/;
 export const maskSecretPath = (url: string) => url.replace(SECRET_PATH, "$1[REDACTED]");
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;

@@ -136,7 +136,7 @@ export class AssistantController {
     const events = await this.assistant.askStream(user.id, vehicleId, body.question, abort.signal);
     res.status(HttpStatus.OK).set({
       "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache",
+      "Cache-Control": "no-cache, no-transform", // no-transform: never compressed, which would hold it back
       "X-Accel-Buffering": "no", // proxies must not hold the stream back
     });
     res.flushHeaders();

@@ -44,3 +44,8 @@ release.
 - **Project:** AGPL-3.0 licence, contribution guidelines, code of conduct, security and support
   policies, issue and pull request templates, a synthetic demo dataset, and CI with unit,
   end-to-end, browser, Docker and security checks.
+- **Performance dashboard:** express-performance-toolkit with every feature on. At `/api/ept`: response
+  times, slow and failing routes, database queries per request, memory and CPU. It also adds response
+  compression, a short cache for public GET responses, a ceiling of 600 requests a minute per IP, a
+  health check at `/api/ept-health` and alerts in the log. Off unless `PERF_DASHBOARD_USER` and
+  `PERF_DASHBOARD_PASSWORD` are set, with its own sign-in.
