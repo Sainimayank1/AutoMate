@@ -16,6 +16,7 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
   const id =
     typeof incoming === "string" && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();
   req.id = id;
+  req.headers[REQUEST_ID_HEADER] = id; // so the performance dashboard's tracing reuses it
   res.setHeader(REQUEST_ID_HEADER, id);
   next();
 }

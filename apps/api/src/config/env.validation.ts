@@ -154,6 +154,13 @@ const envSchema = z
     APP_API_URL: z.url({ protocol: /^https?$/ }).optional(),
     /** Refuse new passwords known from data breaches (Have I Been Pwned). Default: on, except tests. */
     PASSWORD_BREACH_CHECK: flag.optional(),
+
+    /**
+     * The performance dashboard (express-performance-toolkit) at /<API_PREFIX>/ept: response times,
+     * slow and failing routes, memory and CPU. Both or neither: unset, it isn't installed at all.
+     */
+    PERF_DASHBOARD_USER: z.string().max(64).optional(),
+    PERF_DASHBOARD_PASSWORD: z.string().min(16, "must be at least 16 characters").optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && env.FRONTEND_URL.includes("*")) {
@@ -199,6 +206,13 @@ const envSchema = z
         code: "custom",
         path: ["PUSH_VAPID_PUBLIC_KEY"],
         message: "PUSH_VAPID_PUBLIC_KEY, PUSH_VAPID_PRIVATE_KEY and PUSH_CONTACT go together",
+      });
+    }
+    if (!env.PERF_DASHBOARD_USER !== !env.PERF_DASHBOARD_PASSWORD) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PERF_DASHBOARD_USER"],
+        message: "PERF_DASHBOARD_USER and PERF_DASHBOARD_PASSWORD go together",
       });
     }
     if (env.STORAGE_PROVIDER === "r2" || env.STORAGE_PROVIDER === "s3") {

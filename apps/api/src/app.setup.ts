@@ -1,21 +1,31 @@
 import type { IncomingMessage } from "node:http";
 
-import { BACKUP_MAX_BYTES } from "@automate/shared";
+import { BACKUP_MAX_BYTES, ErrorCode } from "@automate/shared";
 import { HttpStatus, VersioningType } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
+import type { NextFunction, Request, Response } from "express";
+import { performanceToolkit } from "express-performance-toolkit";
 import helmet from "helmet";
 import { Logger } from "nestjs-pino";
 import { cleanupOpenApiDoc } from "nestjs-zod";
 
-import { JSON_BODY_LIMIT, REQUEST_ID_HEADER } from "./common/constants/http.constants";
+import {
+  FLOOD_RATE_LIMIT,
+  JSON_BODY_LIMIT,
+  REQUEST_ID_HEADER,
+} from "./common/constants/http.constants";
+import { currentRequest } from "./common/current-request";
 import { ERROR_RESPONSE_SCHEMA } from "./common/decorators/api-response.decorators";
+import { RATE_LIMITED_MESSAGE } from "./common/filters/all-exceptions.filter";
 import { proxyClientIpMiddleware } from "./common/middleware/proxy-client-ip.middleware";
 import { requestIdMiddleware } from "./common/middleware/request-id.middleware";
 import type { Env } from "./config/env.validation";
+import { SECRET_PATH } from "./config/logger.config";
+import { PrismaService } from "./database/prisma.service";
 
 /**
  * HTTP-level setup shared by main.ts and the e2e tests, so tests exercise the real pipeline.
@@ -33,6 +43,11 @@ export function configureApp(app: NestExpressApplication): void {
   const proxySecret = config.get("PROXY_SECRET", { infer: true });
   if (proxySecret) app.use(proxyClientIpMiddleware(proxySecret));
   app.use(helmet());
+  const perfUser = config.get("PERF_DASHBOARD_USER", { infer: true });
+  const perfPassword = config.get("PERF_DASHBOARD_PASSWORD", { infer: true });
+  if (perfUser && perfPassword) {
+    setupPerformanceDashboard(app, prefix, version, { username: perfUser, password: perfPassword });
+  }
   app.use(cookieParser());
   // Restoring a backup posts the whole file, so only those two routes take a larger body, and
   // only for a caller with a valid access token: body parsing runs before the guards.
@@ -74,6 +89,73 @@ export function configureApp(app: NestExpressApplication): void {
   if (config.get("SWAGGER_ENABLED", { infer: true })) {
     setupSwagger(app, `${prefix}/docs`, version);
   }
+}
+
+/**
+ * Every feature of the toolkit, fitted to AutoMate:
+ * - per-user data is never cached: the toolkit skips bearer requests, and the auth routes carry
+ *   the refresh cookie;
+ * - the assistant's stream opts out of compression (no-transform);
+ * - secret links (calendar feed, unsubscribe) stay off the dashboard, as they stay out of the logs.
+ */
+function setupPerformanceDashboard(
+  app: NestExpressApplication,
+  prefix: string,
+  version: string,
+  auth: { username: string; password: string },
+): void {
+  const health = `/${prefix}/${version}/health`;
+  const prisma = app.get(PrismaService);
+  const logger = app.get(Logger);
+  const toolkit = performanceToolkit({
+    dashboard: {
+      path: `/${prefix}/ept`,
+      auth,
+      // Prometheus text at /api/ept/metrics, for a signed-in dashboard session.
+      exporter: { enabled: true, requireAuth: true },
+    },
+    // pino already logs to the console; health checks would drown out real traffic.
+    logging: { console: false, exclude: [health] },
+    tracing: true,
+    compression: true,
+    cache: { exclude: [health, `/${prefix}/${version}/auth`] },
+    rateLimit: {
+      ...FLOOD_RATE_LIMIT,
+      exclude: [health],
+      message: {
+        success: false,
+        message: RATE_LIMITED_MESSAGE,
+        error: { code: ErrorCode.RATE_LIMITED },
+      },
+    },
+    queryHelper: true,
+    health: {
+      path: `/${prefix}/ept-health`,
+      checks: { database: () => prisma.$queryRaw`SELECT 1` },
+    },
+    alerts: {
+      rules: [
+        {
+          metric: "memoryUsage.heapPressure",
+          threshold: 85,
+          message: "Heap above 85% of its limit",
+        },
+        { metric: "eventLoopLag", threshold: 200, message: "Event loop lag above 200 ms" },
+        {
+          metric: "responseTimePercentiles.p95",
+          threshold: 2000,
+          message: "p95 response time above 2 s",
+        },
+      ],
+      onAlert: (rule, value) =>
+        logger.warn(`${rule.message} (now ${Math.round(value)})`, "PerformanceDashboard"),
+    },
+  });
+  app.use((req: Request, res: Response, next: NextFunction) =>
+    SECRET_PATH.test(req.url) ? next() : toolkit.middleware(req, res, next),
+  );
+  app.use((req: Request, _res: Response, next: NextFunction) => currentRequest.run(req, next));
+  app.getHttpServer().on("close", () => void toolkit.close());
 }
 
 function setupSwagger(app: NestExpressApplication, path: string, version: string): void {

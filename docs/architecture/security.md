@@ -52,5 +52,6 @@ Built with Documents (M6): [documents.md §2](documents.md#2-files-and-storage).
 - [ ] `TRUST_PROXY=1` on Render
 - [ ] `DATABASE_URL` uses TLS (`sslmode=require`) and a least-privilege role
 - [ ] `SWAGGER_ENABLED` unset (or behind auth)
+- [ ] `PERF_DASHBOARD_USER` / `PERF_DASHBOARD_PASSWORD` unset, or a long random password: the dashboard at `/api/ept` shows every route, its timings, client IPs and recent error responses. It also adds a public `/api/ept-health` (database state, memory, uptime) and a ceiling of 600 requests a minute per IP
 - [ ] Health check path `/api/v1/health`
 - [ ] Rate-limit storage moved to Redis before running more than one instance
