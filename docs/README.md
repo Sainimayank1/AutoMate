@@ -38,7 +38,8 @@ How the code is organised and why:
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),
   [Trips](architecture/trips.md), [Analytics](architecture/analytics.md),
   [Notifications](architecture/notifications.md), [Settings](architecture/settings.md),
-  [Backup & Export](architecture/backup.md), [Diagnostics](architecture/diagnostics.md)
+  [Backup & Export](architecture/backup.md), [Diagnostics](architecture/diagnostics.md),
+  [Assistant](architecture/assistant.md)
 - Plans not built yet: [Translation](architecture/i18n.md)
 
 ## Audits and assessments

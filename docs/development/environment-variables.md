@@ -66,6 +66,18 @@ Without any working storage, the app runs and uploads answer "storage isn't set 
 | `ROUTER_URL`         | no       | `https://router.project-osrm.org`             | An OSRM-compatible routing server for trip routes. The public demo is for development only.                                                                                                                                                                          |
 | `STATION_SEARCH_URL` | no       | `https://overpass-api.de/api/interpreter`     | An Overpass API endpoint, for finding fuel stations near a fill-up (only when the user taps "Search OpenStreetMap"; 10 searches a minute per client). The public instance is for development and light use; self-host Overpass (free, open source) for real traffic. |
 
+### Assistant (optional)
+
+The assistant (M9) answers questions from owner's manuals through a separate RAG service ([assistant.md](../architecture/assistant.md)). Without `RAG_API_URL` it is off and the rest of the app works.
+
+| Variable                 | Required | Default   | Description                                                                                                                      |
+| ------------------------ | -------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `RAG_API_URL`            | no       | none      | The RAG service, without a path (e.g. `http://localhost:3300`). Use https unless it runs on the same machine or private network. |
+| `RAG_API_KEY`            | no       | none      | A RAG app key with the `query` scope, sent as `x-api-key`. Server-side only; none for a RAG service in local mode.               |
+| `RAG_MANUALS_COLLECTION` | no       | `manuals` | The RAG collection that holds the manuals.                                                                                       |
+| `RAG_TIMEOUT_MS`         | no       | `120000`  | How long an answer may take (1 s to 10 min). An LLM on a CPU can take minutes.                                                   |
+| `RAG_INGEST_KEY`         | script   | none      | Only for `pnpm manuals:add` and `manuals:remove`: a RAG key with `collections:write` and `documents:write`. Not read by the API. |
+
 ### Web Push and scheduled jobs (optional)
 
 | Variable                 | Required          | Description                                                                                                                                                                                              |

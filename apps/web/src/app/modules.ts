@@ -1,5 +1,6 @@
 import {
   Bell,
+  BookOpenText,
   Car,
   ChartNoAxesCombined,
   DatabaseBackup,
@@ -431,6 +432,15 @@ export const appModules = [
     icon: ChartNoAxesCombined,
     navGroup: "intelligence",
     lazy: () => import("@/features/analytics/route"),
+  },
+  {
+    id: "assistant",
+    title: "Assistant",
+    description: "Answers about your car from its owner's manual.",
+    path: "/assistant",
+    icon: BookOpenText,
+    navGroup: "intelligence",
+    lazy: () => import("@/features/assistant/route"),
   },
   {
     id: "notifications",

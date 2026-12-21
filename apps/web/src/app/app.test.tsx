@@ -77,7 +77,7 @@ describe("app shell", () => {
         appModule.path,
       );
     }
-    expect(appModules).toHaveLength(12);
+    expect(appModules).toHaveLength(13);
   });
 
   it("redirects / to the dashboard and shows a not-found page for unknown paths", async () => {
