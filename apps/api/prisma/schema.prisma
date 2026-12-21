@@ -40,6 +40,7 @@ model User {
   components           VehicleComponent[]
   inspections          Inspection[]
   diagnosticScans      DiagnosticScan[]
+  assistantQuestions   AssistantQuestion[]
   preference           UserPreference?
   recurringExpenses    RecurringExpense[]
   vehicleLoans         VehicleLoan[]
@@ -292,6 +293,7 @@ model Vehicle {
   inspections          Inspection[]
   trips                Trip[]
   diagnosticScans      DiagnosticScan[]
+  assistantQuestions   AssistantQuestion[]
   /// Its photo (one; a new one replaces it).
   attachments          Attachment[]
 
@@ -1554,4 +1556,48 @@ model DiagnosticScanCode {
 
   @@unique([scanId, code, kind, ecu])
   @@map("diagnostic_scan_codes")
+}
+
+/// Owner's manuals the assistant (M9) answers from: reference data an operator adds with
+/// `pnpm --filter @automate/api manuals:add`, shared by every owner of the model. The text lives in
+/// the RAG service; this row says which vehicles a manual covers and where it is there.
+model VehicleManual {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// As the garage's manufacturer picker spells it ("Maruti Suzuki"); matched ignoring case.
+  make       String
+  /// Lower-case model words ("victoris"): a vehicle whose model starts with them matches.
+  model      String
+  yearFrom   Int?     @map("year_from") @db.SmallInt
+  yearTo     Int?     @map("year_to") @db.SmallInt
+  title      String
+  /// The document's externalId in the RAG manuals collection.
+  externalId String   @unique @map("external_id")
+  /// Its id there: questions are searched in this document only.
+  documentId String   @map("document_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([make])
+  @@map("vehicle_manuals")
+}
+
+/// Questions asked about a vehicle and the assistant's answers (M9): the vehicle's history, kept
+/// until the owner clears it or deletes the vehicle or account. Not in backups or transfers.
+model AssistantQuestion {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  question  String
+  answer    String
+  /// False when the manual didn't cover the question.
+  answered  Boolean
+  /// AssistantSource[] as shown with the answer.
+  sources   Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([userId, vehicleId, createdAt])
+  @@map("assistant_questions")
 }

@@ -26,6 +26,9 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
     "prisma:seed:demo": "tsx prisma/seed-demo.ts",
+    "manuals:add": "tsx prisma/manuals.ts add",
+    "manuals:list": "tsx prisma/manuals.ts list",
+    "manuals:remove": "tsx prisma/manuals.ts remove",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
