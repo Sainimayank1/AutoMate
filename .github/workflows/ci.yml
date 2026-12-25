@@ -176,6 +176,8 @@ jobs:
           {
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
             echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            # The checks below use HTTP only, and 443 is sometimes taken on GitHub's runners.
+            echo "HTTPS_PORT=8443"
           } > .env
       - name: Build and start the stack
         run: docker compose -f docker-compose.prod.yml up -d --build
