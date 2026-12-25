@@ -170,8 +170,9 @@ describe("maintenance overview", () => {
     api({ "GET /vehicles": () => okPage([victoris]), [`GET ${OVERVIEW}`]: () => ok(overview()) });
     renderApp("/maintenance");
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Overdue maintenance · 1 item overdue",
+    // The start-up loader is a status too.
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Overdue maintenance · 1 item overdue"),
     );
     expect(screen.getByText("₹14,250.00")).toBeInTheDocument();
     expect(screen.getByText(/₹6,850\.00 the 12 months before/)).toBeInTheDocument();
@@ -199,7 +200,10 @@ describe("maintenance overview", () => {
         ),
     });
     renderApp("/maintenance");
-    expect(await screen.findByRole("status")).toHaveTextContent("Maintenance data incomplete");
+    // The start-up loader is a status too.
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Maintenance data incomplete"),
+    );
     expect(screen.getByText("No maintenance schedules")).toBeInTheDocument();
   });
 
