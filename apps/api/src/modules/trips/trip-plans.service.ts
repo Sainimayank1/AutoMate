@@ -465,6 +465,8 @@ function toPlan(row: TripRow): TripPlan {
     estOther: estimates.estOther,
     budget: planBudget(estimates),
     notes: row.notes,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

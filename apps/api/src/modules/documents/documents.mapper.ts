@@ -38,6 +38,8 @@ export function toDocument(row: DocumentRow, today: string): VehicleDocument {
     remindOn: day(row.remindOn),
     ...documentState(expiryDate, today),
     files: row.files.map(toDocumentFile),
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

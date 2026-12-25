@@ -247,7 +247,8 @@ export const maintenanceService = {
       editable(updateInspectionSchema),
     ),
   /** The user's workshops in use (suggestions for the forms; small, read whole). */
-  providers: () => requestAllPages<MaintenanceProvider>({ url: PROVIDERS }),
+  providers: (vehicleId?: string) =>
+    requestAllPages<MaintenanceProvider>({ url: PROVIDERS, params: { vehicleId } }),
   workshops: (params: WorkshopListParams = {}) =>
     requestPage<ProviderProfile>({ url: PROVIDERS, params }),
   workshop: (id: string) => request<ProviderProfile>({ url: `${PROVIDERS}/${id}` }),

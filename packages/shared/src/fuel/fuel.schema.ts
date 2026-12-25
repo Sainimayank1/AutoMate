@@ -5,6 +5,7 @@ import { blankToNull, optionalText, positiveDecimal, requiredInt } from "../comm
 import { PaymentMethod } from "../common/payment-method.js";
 import { exactMulDiv } from "../settings/regional-units.js";
 import { FuelType, ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Fuel contract (module 3) shared by apps/api (validation) and apps/web (forms). */
 
@@ -228,7 +229,7 @@ export type CreateFuelEntryValues = z.output<typeof createFuelEntrySchema>;
 export type UpdateFuelEntryValues = z.output<typeof updateFuelEntrySchema>;
 
 /** A fill-up as the API returns it. Money and quantities are decimal strings. */
-export interface FuelEntry {
+export interface FuelEntry extends Authored {
   id: string;
   vehicleId: string;
   /** ISO instant. */

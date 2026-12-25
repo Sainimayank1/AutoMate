@@ -20,8 +20,8 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inBody, inQuery, ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import { BudgetListQueryDto, CreateBudgetDto, UpdateBudgetDto } from "./dto/recurring.dto";
 import { ExpenseBudgetsService } from "./expense-budgets.service";
@@ -35,39 +35,46 @@ export class ExpenseBudgetsController {
   constructor(private readonly budgets: ExpenseBudgetsService) {}
 
   @Get()
+  @VehicleAccess("finance.read", inQuery)
   @ApiOperation({ summary: "Budgets, each with what's been spent in its current month or year" })
   @ApiEnvelopeResponse(BUDGET_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: BudgetListQueryDto,
   ): Promise<Paginated<Budget>> {
     return this.budgets.list(user.id, query);
   }
 
   @Post()
+  @VehicleAccess("finance.manage", inBody)
   @ApiOperation({ summary: "Set a budget (one per vehicle and category, or overall)" })
   @ApiEnvelopeResponse(BUDGET_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
-  create(@CurrentUser() user: AuthUser, @Body() body: CreateBudgetDto): Promise<Budget> {
+  create(@RecordOwner() user: { id: string }, @Body() body: CreateBudgetDto): Promise<Budget> {
     return this.budgets.create(user.id, body);
   }
 
   @Get(":id")
+  @VehicleAccess("finance.read", ofRecord("expenseBudget"))
   @ApiOperation({ summary: "One budget" })
   @ApiEnvelopeResponse(BUDGET_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  get(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<Budget> {
+  get(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<Budget> {
     return this.budgets.get(user.id, id);
   }
 
   @Patch(":id")
+  @VehicleAccess("finance.manage", ofRecord("expenseBudget"))
   @ApiOperation({ summary: "Change the limit, period or alert (not the vehicle or category)" })
   @ApiEnvelopeResponse(BUDGET_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   @Preconditioned()
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateBudgetDto,
     @IfMatch() expected: Date | undefined,
@@ -76,12 +83,13 @@ export class ExpenseBudgetsController {
   }
 
   @Delete(":id")
+  @VehicleAccess("finance.manage", ofRecord("expenseBudget"))
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Remove a budget (no expense changes)" })
   @ApiErrorResponses(400, 401, 404)
   @Preconditioned()
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,
   ): Promise<void> {

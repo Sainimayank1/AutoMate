@@ -19,6 +19,7 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { SharedBadge } from "@/features/garage/components/shared-badge";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { formatRegistration } from "@/utils/format";
@@ -111,7 +112,10 @@ function VehicleMenuItems({ onDone }: { onDone?: () => void }) {
           />
           <span className="grid min-w-0 flex-1 gap-1">
             <span className="truncate font-medium">{vehicleName(vehicle)}</span>
-            <PlateBadge value={vehicle.registrationNumber} className="w-fit" />
+            <span className="flex flex-wrap items-center gap-1.5">
+              <PlateBadge value={vehicle.registrationNumber} className="w-fit" />
+              <SharedBadge vehicle={vehicle} />
+            </span>
           </span>
           {vehicle.id === activeVehicle?.id && <Check className="text-brand" aria-label="Active" />}
         </DropdownMenuItem>

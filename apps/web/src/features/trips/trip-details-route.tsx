@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import { ItineraryTimeline } from "@/features/trips/components/itinerary-timeline";
@@ -30,6 +31,7 @@ import { CostsCard, FuelCard, SpendingCard } from "@/features/trips/components/t
 import { METHOD_LABELS } from "@/features/trips/constants";
 import { useDeleteTrip, useTrip, useTripCosts } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
+import { useCan } from "@/hooks/use-can";
 import { isNotFound } from "@/lib/api-error";
 import {
   distanceLabel,
@@ -49,6 +51,7 @@ import {
 export function Component() {
   const { tripId = "" } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const { data: trip, isPending, error, refetch } = useTrip(tripId);
   const vehicles = [...(useVehicles().data ?? []), ...(useVehicles({ archived: true }).data ?? [])];
   const remove = useDeleteTrip();
@@ -113,7 +116,10 @@ export function Component() {
     trip.destinationPoint && { label: trip.destination ?? "To", ...trip.destinationPoint },
   ].filter((place): place is MapPlace => !!place);
   // An archived vehicle's trips are read-only (the API refuses changes).
-  const readOnly = !!vehicle?.archivedAt;
+  const mayEdit = can("trips.update", trip.vehicleId, trip);
+  const mayDelete = can("trips.delete", trip.vehicleId, trip);
+  const mayAdd = can("trips.create", trip.vehicleId);
+  const readOnly = !!vehicle?.archivedAt || !mayEdit;
   const multiDay = tripDays(trip.date, trip.endDate) > 1;
   const speed =
     trip.durationMinutes && trip.durationMinutes > 0
@@ -143,33 +149,42 @@ export function Component() {
           <p className="text-sm text-muted-foreground tabular-nums">
             {[vehicle && vehicleName(vehicle), when].filter(Boolean).join(" · ")}
           </p>
+          <AddedBy record={trip} vehicleId={trip.vehicleId} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link to={`/trips/${trip.id}/edit`}>
-              <Pencil data-icon="inline-start" />
-              Edit
-            </Link>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="More actions">
-                <MoreVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild>
-                <Link to={`/trips/new?duplicate=${trip.id}`}>
-                  <Copy />
-                  Duplicate
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                <Trash2 />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {mayEdit && (
+            <Button variant="outline" asChild>
+              <Link to={`/trips/${trip.id}/edit`}>
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Link>
+            </Button>
+          )}
+          {(mayAdd || mayDelete) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions">
+                  <MoreVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {mayAdd && (
+                  <DropdownMenuItem asChild>
+                    <Link to={`/trips/new?duplicate=${trip.id}`}>
+                      <Copy />
+                      Duplicate
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {mayDelete && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                    <Trash2 />
+                    Delete
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </section>
 

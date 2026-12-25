@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,18 +49,22 @@ export function Component() {
           </SelectContent>
         </Select>
         <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-          <Button variant="outline" asChild className="max-md:h-10">
-            <Link to="/expenses/loans/new">
-              <Plus data-icon="inline-start" />
-              Add loan
-            </Link>
-          </Button>
-          <Button variant="outline" asChild className="max-md:h-10">
-            <Link to="/expenses/recurring/new">
-              <Plus data-icon="inline-start" />
-              Add recurring payment
-            </Link>
-          </Button>
+          <Can to="finance.manage">
+            <Button variant="outline" asChild className="max-md:h-10">
+              <Link to="/expenses/loans/new">
+                <Plus data-icon="inline-start" />
+                Add loan
+              </Link>
+            </Button>
+          </Can>
+          <Can to="finance.manage">
+            <Button variant="outline" asChild className="max-md:h-10">
+              <Link to="/expenses/recurring/new">
+                <Plus data-icon="inline-start" />
+                Add recurring payment
+              </Link>
+            </Button>
+          </Can>
         </div>
       </div>
       <PaymentsCard

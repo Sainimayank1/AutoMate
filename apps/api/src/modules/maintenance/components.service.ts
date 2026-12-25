@@ -563,6 +563,8 @@ export class ComponentsService {
         status: schedule.due.status,
       })),
       notes: row.notes,
+      createdById: row.createdById,
+      updatedById: row.updatedById,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

@@ -32,8 +32,10 @@ import {
   useFileLink,
   useOpenFile,
 } from "@/features/documents/hooks/use-documents";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { useCan } from "@/hooks/use-can";
 import { formatDate, formatFileSize, formatRegistration } from "@/utils/format";
 
 /**
@@ -44,6 +46,7 @@ import { formatDate, formatFileSize, formatRegistration } from "@/utils/format";
 export function Component() {
   const { documentId } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const document = useDocument(documentId);
   const vehicles = useVehicles();
   const remove = useDeleteDocument();
@@ -71,6 +74,8 @@ export function Component() {
       </PageContainer>
     );
   }
+  // Documents without a vehicle (a licence) are always your own.
+  const mayManage = !data.vehicleId || can("documents.manage", data.vehicleId);
   const type = DOCUMENT_TYPES[data.type];
   const state = DOCUMENT_STATE[data.state];
   const Icon = type.icon;
@@ -113,33 +118,36 @@ export function Component() {
               {vehicle &&
                 ` · ${vehicleName(vehicle)} · ${formatRegistration(vehicle.registrationNumber)}`}
             </p>
+            {data.vehicleId && <AddedBy record={data} vehicleId={data.vehicleId} />}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" asChild className="max-md:h-10">
-            <Link to={`/documents/${data.id}/edit`}>
-              <Pencil data-icon="inline-start" />
-              Edit
-            </Link>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="max-md:size-10"
-                aria-label="More actions"
-              >
-                <EllipsisVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        {mayManage && (
+          <div className="flex items-center gap-2">
+            <Button variant="outline" asChild className="max-md:h-10">
+              <Link to={`/documents/${data.id}/edit`}>
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Link>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="max-md:size-10"
+                  aria-label="More actions"
+                >
+                  <EllipsisVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </header>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -152,9 +160,11 @@ export function Component() {
                 <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center">
                   <FileText className="size-6 text-muted-foreground" aria-hidden />
                   <p className="text-sm text-muted-foreground">No copy attached yet.</p>
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to={`/documents/${data.id}/edit`}>Add a file</Link>
-                  </Button>
+                  {mayManage && (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to={`/documents/${data.id}/edit`}>Add a file</Link>
+                    </Button>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -249,7 +259,7 @@ export function Component() {
               {data.remindOn && (
                 <p className="text-muted-foreground">Also on {formatDate(data.remindOn)}</p>
               )}
-              {data.expiryDate && (
+              {mayManage && data.expiryDate && (
                 <div className="flex flex-col gap-1 border-t pt-3">
                   <Button asChild className="self-start max-md:h-10">
                     <Link to={`/documents/${data.id}/edit?renew=1`}>

@@ -54,6 +54,8 @@ export function toSchedule(
     estimatedCost: row.estimatedCost?.toFixed(2) ?? null,
     notes: row.notes,
     pausedAt: row.pausedAt?.toISOString() ?? null,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     due: computeDue(

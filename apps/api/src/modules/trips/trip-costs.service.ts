@@ -493,6 +493,8 @@ function toTripCost(row: CostRow, expenseId: string | null): TripCost {
     notes: row.notes,
     expenseId,
     trip: { id: row.trip.id, label: tripLabel(row.trip), date: isoDate(row.trip.date) },
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

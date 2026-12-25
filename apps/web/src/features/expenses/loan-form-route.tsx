@@ -86,7 +86,7 @@ const toForm = (
  */
 export function Component() {
   const { loanId } = useParams();
-  const garage = useActiveVehicle();
+  const garage = useActiveVehicle("finance.manage");
   const preferences = usePreferences();
   const loan = useLoan(loanId);
   const emis = useRecurringSchedule(loan.data?.recurringId ?? undefined);

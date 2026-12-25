@@ -28,6 +28,8 @@ import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inBody, inQuery, ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   DOCUMENT_FILE_SCHEMA,
@@ -54,22 +56,24 @@ export class DocumentsController {
   constructor(private readonly documents: DocumentsService) {}
 
   @Get()
+  @VehicleAccess("documents.read", inQuery)
   @ApiOperation({ summary: "Documents, expired and soonest to expire first" })
   @ApiEnvelopeResponse(DOCUMENT_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: DocumentListQueryDto,
   ): Promise<Paginated<VehicleDocument>> {
     return this.documents.list(user.id, query);
   }
 
   @Get("summary")
+  @VehicleAccess("documents.read", inQuery)
   @ApiOperation({ summary: "How many documents are valid, expiring and expired" })
   @ApiEnvelopeResponse(DOCUMENT_SUMMARY_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   summary(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: DocumentSummaryQueryDto,
   ): Promise<DocumentSummary> {
     return this.documents.summary(user.id, query);
@@ -96,31 +100,37 @@ export class DocumentsController {
   }
 
   @Post()
+  @VehicleAccess("documents.manage", inBody)
   @ApiOperation({ summary: "Add a document, with uploaded files" })
   @ApiEnvelopeResponse(DOCUMENT_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404)
-  create(@CurrentUser() user: AuthUser, @Body() body: CreateDocumentDto): Promise<VehicleDocument> {
+  create(
+    @RecordOwner() user: { id: string },
+    @Body() body: CreateDocumentDto,
+  ): Promise<VehicleDocument> {
     return this.documents.create(user.id, body);
   }
 
   @Get(":id")
+  @VehicleAccess("documents.read", ofRecord("document"))
   @ApiOperation({ summary: "One document" })
   @ApiEnvelopeResponse(DOCUMENT_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   get(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<VehicleDocument> {
     return this.documents.get(user.id, id);
   }
 
   @Patch(":id")
+  @VehicleAccess("documents.manage", ofRecord("document"))
   @Preconditioned()
   @ApiOperation({ summary: "Update a document (fileIds replaces its files)" })
   @ApiEnvelopeResponse(DOCUMENT_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateDocumentDto,
     @IfMatch() expected: Date | undefined,
@@ -129,12 +139,13 @@ export class DocumentsController {
   }
 
   @Delete(":id")
+  @VehicleAccess("documents.manage", ofRecord("document"))
   @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a document and its files" })
   @ApiErrorResponses(400, 401, 404)
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,
   ): Promise<void> {
@@ -142,11 +153,12 @@ export class DocumentsController {
   }
 
   @Get(":id/files/:fileId/link")
+  @VehicleAccess("documents.read", ofRecord("document"))
   @ApiOperation({ summary: "A link to view or download a file, valid for a few minutes" })
   @ApiEnvelopeResponse(FILE_LINK_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 503)
   fileLink(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Param("fileId", ParseUUIDPipe) fileId: string,
     @Query() query: FileLinkQueryDto,

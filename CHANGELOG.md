@@ -13,6 +13,9 @@ release.
 
 - **Garage:** vehicles with a guided setup, an active vehicle, archive and restore, and transfer of a
   vehicle with all its records to another account.
+- **Vehicle sharing:** invite people to a vehicle as co-owner, admin, driver or viewer, see who added
+  what, and keep access after transferring it. A transfer now keeps the vehicle's id, records and
+  authors.
 - **Fuel:** fill-up log with mileage from full-tank sequences, trends and cost per km; a map of
   fill-up locations, identifying the petrol pump behind a fill-up (your own stations or an
   OpenStreetMap search), a ranking of your stations with a page each (spend by month, visits,

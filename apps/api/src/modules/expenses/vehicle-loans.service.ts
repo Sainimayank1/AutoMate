@@ -382,6 +382,8 @@ export class VehicleLoansService {
           annualRate: money(change.annualRate),
           keepEmi: change.keepEmi,
         })),
+      createdById: loan.createdById,
+      updatedById: loan.updatedById,
       createdAt: loan.createdAt.toISOString(),
       updatedAt: loan.updatedAt.toISOString(),
     };

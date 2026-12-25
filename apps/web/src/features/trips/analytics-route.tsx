@@ -20,6 +20,7 @@ import {
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { CurrencyIcon } from "@/components/common/currency-icon";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -101,9 +102,11 @@ export function Component() {
               Report
             </Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link to="/trips/new">Log trip</Link>
-          </Button>
+          <Can to="trips.create">
+            <Button variant="outline" asChild>
+              <Link to="/trips/new">Log trip</Link>
+            </Button>
+          </Can>
         </>
       }
     >
@@ -152,9 +155,11 @@ export function Component() {
           title="No trips in this period"
           description="Analytics are worked out from the trips you log. Pick another period, or log a trip."
           action={
-            <Button asChild>
-              <Link to="/trips/new">Log trip</Link>
-            </Button>
+            <Can to="trips.create">
+              <Button asChild>
+                <Link to="/trips/new">Log trip</Link>
+              </Button>
+            </Can>
           }
         />
       ) : (

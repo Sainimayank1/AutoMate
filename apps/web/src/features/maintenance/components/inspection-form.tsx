@@ -185,7 +185,7 @@ function InspectionFields({
   const values = useWatch({ control });
   // keyName: items carry their own `id` (kept on edit).
   const items = useFieldArray({ control, name: "items", keyName: "key" });
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(vehicle.id).data ?? [];
 
   const conditions = (values.items ?? []).flatMap((item) =>
     item.condition ? [item.condition] : [],

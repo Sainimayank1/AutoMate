@@ -47,9 +47,15 @@ export class AnalyticsService {
 
   async overview(userId: string, { period }: AnalyticsQuery): Promise<AnalyticsOverview> {
     // shortcut: up to 100 active vehicles in one pass; page through them if a garage gets bigger.
-    const garage = await this.vehicles.list(userId, { archived: false, page: 1, pageSize: 100 });
+    const everything = await this.vehicles.list(userId, {
+      archived: false,
+      page: 1,
+      pageSize: 100,
+    });
+    // Your fleet: a vehicle shared with you is its owner's cost.
+    const garage = everything.items.filter((vehicle) => vehicle.access?.role === "OWNER");
     const costs = await Promise.all(
-      garage.items.map((vehicle) => this.ownership.cost(userId, { vehicleId: vehicle.id, period })),
+      garage.map((vehicle) => this.ownership.cost(userId, { vehicleId: vehicle.id, period })),
     );
     const window = costs.length
       ? {
@@ -61,7 +67,7 @@ export class AnalyticsService {
     const monthsWindow = { from: `${months[0]}-01`, to: window.to };
 
     const perVehicle = await Promise.all(
-      garage.items.map(async (vehicle, index) => {
+      garage.map(async (vehicle, index) => {
         const ownership = costs[index]!;
         const [[fuel], inPeriod, monthly] = await Promise.all([
           this.fuel.inWindows(userId, vehicle.id, [ownership.window]),

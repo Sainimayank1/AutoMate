@@ -143,10 +143,10 @@ export const expenseService = {
     saveAction<BulkResult>(bulk(data.ids, "/expenses/bulk/category", "Moved"), { ...data }),
 
   /** Every category (all pages): pickers and the categories tab need the whole tree. */
-  categories: () =>
+  categories: (vehicleId?: string) =>
     requestAllPages<ExpenseCategory>({
       url: "/expense-categories",
-      params: { includeInactive: true },
+      params: { includeInactive: true, vehicleId },
     }),
   /** Custom categories wait on the device when the API doesn't answer: null then. */
   createCategory: async (values: CreateExpenseCategoryValues) =>

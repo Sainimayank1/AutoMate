@@ -2,6 +2,7 @@ import { type DrivingOverview, type DrivingTrips } from "@automate/shared";
 import { CalendarDays } from "lucide-react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { typeColor } from "@/features/trips/constants";
 import { planTimingText } from "@/features/trips/utils/trip-text";
@@ -79,12 +80,14 @@ export function DrivingCard({
 
 function TripsSummary({ trips, vehicleId }: { trips: DrivingTrips | null; vehicleId: string }) {
   const log = (
-    <Link
-      to={`/trips/new?vehicle=${vehicleId}`}
-      className="text-sm font-medium text-primary hover:underline max-md:inline-flex max-md:h-10 max-md:items-center"
-    >
-      Log trip
-    </Link>
+    <Can to="trips.create" on={vehicleId}>
+      <Link
+        to={`/trips/new?vehicle=${vehicleId}`}
+        className="text-sm font-medium text-primary hover:underline max-md:inline-flex max-md:h-10 max-md:items-center"
+      >
+        Log trip
+      </Link>
+    </Can>
   );
   const next = trips?.nextPlan && <NextTrip plan={trips.nextPlan} />;
   if (!trips || trips.count === 0) {

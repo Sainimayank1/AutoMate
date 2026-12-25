@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -302,12 +303,14 @@ export function FuelCard({ trip, readOnly }: { trip: Trip; readOnly: boolean }) 
               <Link2 data-icon="inline-start" />
               Link a fill-up
             </Button>
-            <Button variant="link" className="h-auto p-0" asChild>
-              <Link to={`/fuel/new?vehicle=${trip.vehicleId}`}>
-                <Plus data-icon="inline-start" />
-                Add fill-up
-              </Link>
-            </Button>
+            <Can to="fuel.create">
+              <Button variant="link" className="h-auto p-0" asChild>
+                <Link to={`/fuel/new?vehicle=${trip.vehicleId}`}>
+                  <Plus data-icon="inline-start" />
+                  Add fill-up
+                </Link>
+              </Button>
+            </Can>
           </div>
         )}
         <p className="text-xs text-muted-foreground">

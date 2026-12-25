@@ -24,6 +24,7 @@ import {
   MAINTENANCE_GROUP_KEYS,
   type MaintenanceCategoryKey,
 } from "./maintenance-categories.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Maintenance contract (module 5). Rules: docs/architecture/maintenance.md. */
 
@@ -374,7 +375,7 @@ export interface ScheduleDue {
   distance: ScheduleDistanceTrack | null;
 }
 
-export interface MaintenanceSchedule {
+export interface MaintenanceSchedule extends Authored {
   id: string;
   vehicleId: string;
   name: string;
@@ -419,7 +420,7 @@ export interface MaintenanceProvider {
   name: string;
 }
 
-export interface ServiceRecord {
+export interface ServiceRecord extends Authored {
   id: string;
   vehicleId: string;
   type: ServiceRecordType;

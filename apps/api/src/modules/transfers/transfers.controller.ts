@@ -1,4 +1,4 @@
-import type { VehicleTransfer } from "@automate/shared";
+import { MEMBER_ROLES, type VehicleTransfer } from "@automate/shared";
 import {
   Body,
   Controller,
@@ -46,6 +46,13 @@ const TRANSFER_SCHEMA: ApiResponseSchemaHost["schema"] = {
     expiresAt: { type: "string", format: "date-time" },
     decidedAt: { type: "string", format: "date-time", nullable: true },
     createdAt: { type: "string", format: "date-time" },
+    keepAccessAs: {
+      type: "string",
+      enum: [...MEMBER_ROLES],
+      nullable: true,
+      description: "The role the sender keeps once accepted; null: none",
+    },
+    membersKept: { type: "integer", description: "Other people who keep their access" },
     vehicleId: { type: "string", format: "uuid", nullable: true },
     code: {
       type: "string",
@@ -56,7 +63,7 @@ const TRANSFER_SCHEMA: ApiResponseSchemaHost["schema"] = {
   },
 };
 
-/** Moving a vehicle, with all its records, to another AutoMate account. */
+/** Moving a vehicle, with all its records, to another AutoMate account (not the RC). */
 @ApiTags("vehicles")
 @ApiBearerAuth()
 @Controller("vehicle-transfers")
@@ -80,7 +87,7 @@ export class TransfersController {
       "Offer a vehicle to an email address and get its one-time code (the same answer whether it has an account)",
   })
   @ApiEnvelopeResponse(TRANSFER_SCHEMA, { status: 201 })
-  @ApiErrorResponses(400, 401, 404, 409)
+  @ApiErrorResponses(400, 401, 403, 404, 409)
   create(@CurrentUser() user: AuthUser, @Body() body: CreateTransferDto): Promise<VehicleTransfer> {
     return this.transfers.create(user.id, body);
   }
@@ -91,7 +98,7 @@ export class TransfersController {
     summary: "Take the vehicle with all its records and files (needs the sender's code)",
   })
   @ApiEnvelopeResponse(TRANSFER_SCHEMA)
-  @ApiErrorResponses(400, 401, 404, 409, 503)
+  @ApiErrorResponses(400, 401, 404, 409)
   accept(
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,

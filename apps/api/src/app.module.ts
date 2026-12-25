@@ -33,9 +33,12 @@ import { MaintenanceModule } from "./modules/maintenance/maintenance.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { SearchModule } from "./modules/search/search.module";
 import { SettingsModule } from "./modules/settings/settings.module";
+import { SharingModule } from "./modules/sharing/sharing.module";
 import { TransfersModule } from "./modules/transfers/transfers.module";
 import { TripsModule } from "./modules/trips/trips.module";
 import { UsersModule } from "./modules/users/users.module";
+import { VehicleAccessGuard } from "./modules/vehicles/access/vehicle-access.guard";
+import { VehicleActivityInterceptor } from "./modules/vehicles/access/vehicle-activity.interceptor";
 import { VehiclesModule } from "./modules/vehicles/vehicles.module";
 import { RegionalModule } from "./regional/regional.module";
 import { StorageModule } from "./storage/storage.module";
@@ -67,6 +70,7 @@ import { StorageModule } from "./storage/storage.module";
     AnalyticsModule,
     AssistantModule,
     BackupModule,
+    SharingModule,
     TransfersModule,
     NotificationsModule,
     CalendarModule,
@@ -83,12 +87,15 @@ import { StorageModule } from "./storage/storage.module";
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },
     { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: VehicleActivityInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     // Order matters: an outdated web build is told to reload before anything else answers it;
     // then rate-limit, so unauthenticated floods are rejected cheaply.
     { provide: APP_GUARD, useClass: ClientVersionGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Then what the user may do on the vehicle the request is about.
+    { provide: APP_GUARD, useClass: VehicleAccessGuard },
   ],
 })
 export class AppModule {}

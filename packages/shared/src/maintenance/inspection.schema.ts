@@ -11,6 +11,7 @@ import {
 import { ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
 import type { MaintenanceCategoryKey } from "./maintenance-categories.js";
 import type { MaintenanceProvider, ScheduleStatus } from "./maintenance.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Inspections contract (module 5, condition monitoring). Rules: docs/architecture/maintenance.md. */
 
@@ -236,7 +237,7 @@ export interface InspectionItem {
   followUpSchedule: { id: string; name: string; status: ScheduleStatus } | null;
 }
 
-export interface Inspection {
+export interface Inspection extends Authored {
   id: string;
   vehicleId: string;
   kind: InspectionKind;

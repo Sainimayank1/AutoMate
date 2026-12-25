@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { CalendarClock, Car, ChevronRight, ClipboardCheck } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Pager } from "@/components/common/pager";
 import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -25,12 +26,14 @@ const FILTERS: [InspectionKind | null, string][] = [
 
 function StartButton() {
   return (
-    <Button asChild>
-      <Link to="/maintenance/inspections/new">
-        <ClipboardCheck data-icon="inline-start" />
-        Start inspection
-      </Link>
-    </Button>
+    <Can to="maintenance.create">
+      <Button asChild>
+        <Link to="/maintenance/inspections/new">
+          <ClipboardCheck data-icon="inline-start" />
+          Start inspection
+        </Link>
+      </Button>
+    </Can>
   );
 }
 

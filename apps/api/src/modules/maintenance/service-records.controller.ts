@@ -20,8 +20,8 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   CreateServiceRecordDto,
@@ -41,13 +41,14 @@ export class ServiceRecordsController {
   constructor(private readonly records: ServiceRecordsService) {}
 
   @Get(RECORDS)
+  @VehicleAccess("maintenance.read")
   @ApiOperation({
     summary: "A vehicle's service and repair records, newest first, a page at a time",
   })
   @ApiEnvelopeResponse(SERVICE_RECORD_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: ServiceRecordListQueryDto,
   ): Promise<Paginated<ServiceRecord>> {
@@ -56,11 +57,12 @@ export class ServiceRecordsController {
 
   // Declared before `:id` so "summary" is never read as an id.
   @Get(`${RECORDS}/summary`)
+  @VehicleAccess("maintenance.read")
   @ApiOperation({ summary: "How many records match the history filters, and their total" })
   @ApiEnvelopeResponse(RECORD_SUMMARY_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   summary(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: ServiceRecordFiltersDto,
   ): Promise<ServiceRecordSummary> {
@@ -68,11 +70,12 @@ export class ServiceRecordsController {
   }
 
   @Get(`${RECORDS}/:id`)
+  @VehicleAccess("maintenance.read", ofRecord("serviceRecord"))
   @ApiOperation({ summary: "One service record with its items and linked expense" })
   @ApiEnvelopeResponse(SERVICE_RECORD_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   get(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<ServiceRecord> {
@@ -80,13 +83,14 @@ export class ServiceRecordsController {
   }
 
   @Post(RECORDS)
+  @VehicleAccess("maintenance.create")
   @ApiOperation({
     summary: "Log a service or repair (completes schedules, adds its expense, raises the odometer)",
   })
   @ApiEnvelopeResponse(SERVICE_RECORD_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
   create(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Body() body: CreateServiceRecordDto,
   ): Promise<ServiceRecord> {
@@ -94,6 +98,7 @@ export class ServiceRecordsController {
   }
 
   @Patch(`${RECORDS}/:id`)
+  @VehicleAccess("maintenance.update", ofRecord("serviceRecord"))
   @Preconditioned()
   @ApiOperation({
     summary: "Change a service record (null clears a field; items replace the list)",
@@ -101,7 +106,7 @@ export class ServiceRecordsController {
   @ApiEnvelopeResponse(SERVICE_RECORD_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateServiceRecordDto,
@@ -111,12 +116,13 @@ export class ServiceRecordsController {
   }
 
   @Delete(`${RECORDS}/:id`)
+  @VehicleAccess("maintenance.delete", ofRecord("serviceRecord"))
   @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a service record and its expense" })
   @ApiErrorResponses(400, 401, 404, 409)
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,

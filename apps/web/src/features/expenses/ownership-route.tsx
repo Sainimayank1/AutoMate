@@ -2,6 +2,7 @@ import { OWNERSHIP_PERIODS, type OwnershipCost, type OwnershipPeriod } from "@au
 import { Info, Printer } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Segmented } from "@/components/common/segmented";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -298,12 +299,14 @@ function Depreciation({ cost, vehicleId }: { cost: OwnershipCost; vehicleId: str
         ) : (
           <p className="text-sm text-muted-foreground">
             Add the purchase price and date to the vehicle to estimate depreciation.{" "}
-            <Link
-              to={`/garage/${vehicleId}/edit`}
-              className="font-medium text-primary hover:underline"
-            >
-              Edit vehicle
-            </Link>
+            <Can to="vehicle.update" on={vehicleId}>
+              <Link
+                to={`/garage/${vehicleId}/edit`}
+                className="font-medium text-primary hover:underline"
+              >
+                Edit vehicle
+              </Link>
+            </Can>
           </p>
         )}
       </CardContent>

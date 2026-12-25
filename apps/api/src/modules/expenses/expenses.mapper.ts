@@ -90,6 +90,8 @@ export function toExpense(
       policyStart: day(row.policyStart),
       policyEnd: day(row.policyEnd),
     },
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

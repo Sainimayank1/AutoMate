@@ -6,11 +6,11 @@ import {
   createTripSchema,
   createTripUploadSchema,
   linkFuelEntrySchema,
-  paginationQuerySchema,
   routeCalculateSchema,
   tripAnalyticsQuerySchema,
   tripBulkSchema,
   tripCategoryFieldsSchema,
+  tripCategoryListQuerySchema,
   tripCostListQuerySchema,
   tripCostSummaryQuerySchema,
   tripFiltersSchema,
@@ -30,7 +30,7 @@ export class TripListQueryDto extends createZodDto(tripListQuerySchema) {}
 export class TripOverviewQueryDto extends createZodDto(tripOverviewQuerySchema) {}
 export class TripCategoryDto extends createZodDto(tripCategoryFieldsSchema) {}
 export class CreateTripCategoryDto extends createZodDto(createTripCategorySchema) {}
-export class TripCategoryListQueryDto extends createZodDto(paginationQuerySchema) {}
+export class TripCategoryListQueryDto extends createZodDto(tripCategoryListQuerySchema) {}
 export class TripFiltersDto extends createZodDto(tripFiltersSchema) {}
 export class TripBulkDto extends createZodDto(tripBulkSchema) {}
 export class CreateTripCostDto extends createZodDto(createTripCostSchema) {}

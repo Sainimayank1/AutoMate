@@ -4,10 +4,10 @@ import { request, requestPage } from "@/lib/api-client";
 
 /** Moving a vehicle to another account (`/vehicle-transfers`). */
 export const transfersService = {
-  list: (direction: TransferDirection, page = 1) =>
+  list: (direction: TransferDirection, vehicleId?: string) =>
     requestPage<VehicleTransfer>({
       url: "/vehicle-transfers",
-      params: { direction, page, pageSize: 20 },
+      params: { direction, vehicleId, page: 1, pageSize: 20 },
     }),
   offer: (values: CreateTransferValues) =>
     request<VehicleTransfer>({ method: "POST", url: "/vehicle-transfers", data: values }),

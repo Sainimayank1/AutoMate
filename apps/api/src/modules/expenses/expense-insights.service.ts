@@ -9,6 +9,7 @@ import {
 import { Injectable } from "@nestjs/common";
 
 import { textFormat } from "@/common/format";
+import { maySee } from "@/common/vehicle-scope";
 import { PrismaService } from "@/database/prisma.service";
 import { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -51,7 +52,9 @@ export class ExpenseInsightsService {
     const text = textFormat(regional);
     const monthStart = `${today.slice(0, 7)}-01`;
     const [budgets, monthly, pairs, large] = await Promise.all([
-      this.budgets.list(userId, { vehicleId, page: 1, pageSize: 100 }),
+      maySee("finance.read")
+        ? this.budgets.list(userId, { vehicleId, page: 1, pageSize: 100 })
+        : { items: [] },
       this.figures.byCategory(
         userId,
         vehicleId,

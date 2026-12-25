@@ -3,8 +3,11 @@ import { ConfigService } from "@nestjs/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { currentRequest } from "@/common/current-request";
+import { currentActorId, guestScope } from "@/common/vehicle-scope";
 import type { Env } from "@/config/env.validation";
 import { PrismaClient } from "@/generated/prisma/client";
+
+import { scopedArgs } from "./vehicle-scope.extension";
 
 /**
  * The only Prisma client in the app. Inject it into services (never controllers);
@@ -24,6 +27,15 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         currentRequest.getStore()?.ept?.trackQuery(),
       );
     }
+    // The extended client keeps this class's methods, so it takes the instance's place.
+    return this.$extends({
+      query: {
+        $allModels: {
+          $allOperations: ({ model, operation, args, query }) =>
+            query(scopedArgs(model, operation, args, currentActorId(), guestScope())),
+        },
+      },
+    }) as unknown as this;
   }
 
   async onModuleInit(): Promise<void> {

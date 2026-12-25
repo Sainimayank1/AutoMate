@@ -2,6 +2,7 @@ import { Fuel } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,12 +15,14 @@ const TABS = [
 
 export function AddFuelButton() {
   return (
-    <Button asChild>
-      <Link to="/fuel/new">
-        <Fuel data-icon="inline-start" />
-        Add fuel
-      </Link>
-    </Button>
+    <Can to="fuel.create">
+      <Button asChild>
+        <Link to="/fuel/new">
+          <Fuel data-icon="inline-start" />
+          Add fuel
+        </Link>
+      </Button>
+    </Can>
   );
 }
 

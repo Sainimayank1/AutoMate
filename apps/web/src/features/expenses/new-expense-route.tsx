@@ -25,12 +25,13 @@ import { useRequestedVehicle } from "@/hooks/use-requested-vehicle";
  * keeps its own vehicle and category, so `vehicle` and `category` are then ignored.
  */
 export function Component() {
-  const { vehicles, vehicle, note, isPending, isError, error, refetch } = useRequestedVehicle();
+  const { vehicles, vehicle, note, isPending, isError, error, refetch } =
+    useRequestedVehicle("expense.create");
   const [params] = useSearchParams();
   const fromId = params.get("from") ?? undefined;
   const category = fromId ? null : params.get("category");
   const from = useExpense(fromId);
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(from.data?.vehicleId ?? vehicle?.id);
   const create = useCreateExpense();
   // One id per form, kept across retries: a save that timed out but went through isn't repeated.
   const [clientId] = useState(() => crypto.randomUUID());

@@ -277,7 +277,8 @@ export const tripsService = {
   costsSummary: (params: TripCostSummaryParams = {}) =>
     request<TripCostsSummary>({ url: "/trip-costs/summary", params }),
   /** The system types and the user's own (a handful; read whole). */
-  categories: () => requestAllPages<TripCategory>({ url: CATEGORIES }),
+  categories: (vehicleId?: string) =>
+    requestAllPages<TripCategory>({ url: CATEGORIES, params: { vehicleId } }),
   // Your own trip types wait on the device too; the latest name wins.
   createCategory: (values: TripCategoryValues) =>
     saveCreate<TripCategory>(tripType(values.name), values),

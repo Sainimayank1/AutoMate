@@ -10,6 +10,7 @@ import {
   optionalText,
   requiredInt,
 } from "../common/fields.js";
+import type { VehicleAccess } from "./sharing.schema.js";
 
 /** Vehicle contract (Garage, module 2) shared by apps/api (validation) and apps/web (forms). */
 
@@ -172,6 +173,8 @@ export interface Vehicle {
   profileCompletion: number;
   /** Null without a photo, or when storage can't sign a link. */
   photo: VehiclePhoto | null;
+  /** The signed-in user's role and who it's shared with. */
+  access?: VehicleAccess;
   /** ISO timestamp when archived; null for vehicles in use. */
   archivedAt: string | null;
   createdAt: string;

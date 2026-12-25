@@ -22,6 +22,14 @@ const codeBlocks = (code: string, minutes: number, resend: string): Block[] => [
   { kind: "text", text: `It expires in ${minutes} minutes. Need another? ${resend}` },
 ];
 
+export interface VehicleInvitationEmail {
+  inviter: string;
+  vehicle: string;
+  role: string;
+  days: number;
+  link: string;
+}
+
 /** Every email AutoMate sends; wording follows the Stitch designs and the brand voice. */
 export const templates = {
   verificationCode: ({ code, minutes }: { code: string; minutes: number }) =>
@@ -71,6 +79,32 @@ export const templates = {
         kind: "text",
         small: true,
         text: "Didn't ask for this? Ignore this email: your password stays the same.",
+      },
+    ]),
+
+  vehicleInvitation: ({ inviter, vehicle, role, days, link }: VehicleInvitationEmail) =>
+    render(`${inviter} shared a vehicle with you`, `Join ${vehicle} on AutoMate as ${role}.`, [
+      { kind: "heading", text: `Join ${vehicle}` },
+      { kind: "text", text: `${inviter} invited you to share this vehicle's records on AutoMate.` },
+      {
+        kind: "details",
+        rows: [
+          ["Vehicle", vehicle],
+          ["Your role", role],
+        ],
+      },
+      { kind: "button", label: "See the invitation", url: link },
+      {
+        kind: "text",
+        text: `Sign in, or create an account, with this email address. The invitation is open for ${days} days.`,
+      },
+      { kind: "text", small: true, text: "Button not working? Paste this link into your browser:" },
+      { kind: "url", url: link },
+      { kind: "divider" },
+      {
+        kind: "text",
+        small: true,
+        text: "Don't know them? Ignore this email: nothing is shared until you accept.",
       },
     ]),
 

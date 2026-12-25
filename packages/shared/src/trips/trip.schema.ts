@@ -16,6 +16,7 @@ import { exactMulDiv } from "../settings/regional-units.js";
 import { checkItinerary } from "./itinerary.js";
 import { checkPeriodQuery, type PeriodWindow, periodQueryFields } from "../common/periods.js";
 import { type FuelType, ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Trips contract (module 7). Rules: docs/architecture/trips.md. */
 
@@ -278,6 +279,11 @@ export const tripBulkSchema = z
 export const TripGranularity = { DAY: "day", WEEK: "week", MONTH: "month" } as const;
 export type TripGranularity = (typeof TripGranularity)[keyof typeof TripGranularity];
 
+/** `GET /trip-categories`; with a shared vehicle, its owner's types. */
+export const tripCategoryListQuerySchema = paginationQuerySchema.extend({
+  vehicleId: z.uuid().optional(),
+});
+
 /** `GET /trips/overview`: one vehicle, or all of the user's when `vehicleId` is left out. */
 export const tripOverviewQuerySchema = z
   .object({
@@ -516,7 +522,7 @@ export interface TripCategory {
   archivedAt: string | null;
 }
 
-export interface Trip {
+export interface Trip extends Authored {
   id: string;
   vehicleId: string;
   method: TripMethod;
@@ -549,7 +555,7 @@ export interface Trip {
   updatedAt: string;
 }
 
-export interface TripPlan {
+export interface TripPlan extends Authored {
   id: string;
   vehicleId: string;
   status: TripStatus;
@@ -593,7 +599,7 @@ export interface TripStop {
   overnight: boolean;
 }
 
-export interface TripCost {
+export interface TripCost extends Authored {
   id: string;
   tripId: string;
   vehicleId: string;

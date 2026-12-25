@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { CompletePlanDialog } from "@/features/trips/components/complete-plan-dialog";
 import { useCancelTripPlan, useDeleteTripPlan } from "@/features/trips/hooks/use-trip-plans";
+import { useCan } from "@/hooks/use-can";
 
 /**
  * A plan's actions: edit, mark as done, cancel or restore, delete. `inline` shows Mark as done
@@ -34,6 +35,9 @@ export function PlanMenu({
   const [confirm, setConfirm] = useState<"cancel" | "delete" | null>(null);
   const cancelled = plan.status === "CANCELLED";
   const label = tripLabel(plan);
+  const can = useCan();
+  // The same rule for both: your own plans, or any from admin up.
+  if (!can("trips.update", plan.vehicleId, plan)) return null;
 
   return (
     <>

@@ -5,14 +5,15 @@ import { transfersService } from "@/features/garage/services/transfers-service";
 
 export const transferKeys = {
   all: ["vehicle-transfers"] as const,
-  list: (direction: TransferDirection) => ["vehicle-transfers", direction] as const,
+  list: (direction: TransferDirection, vehicleId?: string) =>
+    ["vehicle-transfers", direction, vehicleId] as const,
 };
 
 /** The first page: a person has a handful of transfers at most. */
-export function useTransfers(direction: TransferDirection) {
+export function useTransfers(direction: TransferDirection, vehicleId?: string) {
   return useQuery({
-    queryKey: transferKeys.list(direction),
-    queryFn: () => transfersService.list(direction),
+    queryKey: transferKeys.list(direction, vehicleId),
+    queryFn: () => transfersService.list(direction, vehicleId),
   });
 }
 

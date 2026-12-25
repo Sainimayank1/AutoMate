@@ -1,3 +1,4 @@
+import { canOnVehicle, type Vehicle } from "@automate/shared";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -107,7 +108,7 @@ function prepare(client: QueryClient, userId: string) {
       ]),
     ]);
     await markWarmUp();
-    void prepareOtherPages(client, userId, otherPages(vehicles.map(({ id }) => id)));
+    void prepareOtherPages(client, userId, otherPages(vehicles));
   })()
     .catch(() => undefined)
     .finally(() => {
@@ -136,10 +137,10 @@ type Kept = { queryKey: readonly unknown[]; queryFn: () => Promise<unknown> };
  * The first view of each page the lists above don't cover, as the page asks for it (same key,
  * same service call as its hook), for the account and then each vehicle.
  */
-function otherPages(vehicleIds: string[]): Kept[] {
+function otherPages(vehicles: Vehicle[]): Kept[] {
   const month = { period: "this_month" } as const;
   const upcoming = { page: 1, pageSize: 8, view: "upcoming" } as const;
-  const perVehicle = (vehicleId?: string): Kept[] => [
+  const finance = (vehicleId?: string): Kept[] => [
     {
       queryKey: recurringKeys.list({ page: 1, pageSize: 10, vehicleId }),
       queryFn: () => recurringService.list({ page: 1, pageSize: 10, vehicleId }),
@@ -152,6 +153,8 @@ function otherPages(vehicleIds: string[]): Kept[] {
       queryKey: recurringKeys.loans({ page: 1, pageSize: 4, vehicleId }),
       queryFn: () => recurringService.loans({ page: 1, pageSize: 4, vehicleId }),
     },
+  ];
+  const perVehicle = (vehicleId?: string): Kept[] => [
     {
       queryKey: tripsKeys.allCosts({ page: 1, ...month, vehicleId }),
       queryFn: () => tripsService.allCosts({ page: 1, ...month, vehicleId }),
@@ -189,25 +192,32 @@ function otherPages(vehicleIds: string[]): Kept[] {
       queryKey: notificationKeys.reminders({ page: 1, pageSize: 20, status: "open" }),
       queryFn: () => notificationsService.reminders({ page: 1, pageSize: 20, status: "open" }),
     },
-    { queryKey: maintenanceKeys.providers, queryFn: maintenanceService.providers },
+    { queryKey: maintenanceKeys.providers, queryFn: () => maintenanceService.providers() },
     ...workshops.map((params) => ({
       queryKey: maintenanceKeys.workshops(params),
       queryFn: () => maintenanceService.workshops(params),
     })),
+    ...finance(undefined),
     ...perVehicle(undefined),
   ];
   return [
     ...account,
-    ...vehicleIds.flatMap((id): Kept[] => [
+    ...vehicles.flatMap(({ id, access }): Kept[] => [
       ...perVehicle(id),
-      { queryKey: budgetKeys.all(id), queryFn: () => budgetService.all({ vehicleId: id }) },
+      // Money figures only where your role may read them.
+      ...(canOnVehicle(access?.role ?? "OWNER", "finance.read")
+        ? [
+            ...finance(id),
+            { queryKey: budgetKeys.all(id), queryFn: () => budgetService.all({ vehicleId: id }) },
+            {
+              queryKey: expenseKeys.ownership({ period: "this_year", vehicleId: id }),
+              queryFn: () => expenseService.ownership({ period: "this_year", vehicleId: id }),
+            },
+          ]
+        : []),
       {
         queryKey: expenseKeys.insights(id),
         queryFn: () => expenseService.insights({ vehicleId: id }),
-      },
-      {
-        queryKey: expenseKeys.ownership({ period: "this_year", vehicleId: id }),
-        queryFn: () => expenseService.ownership({ period: "this_year", vehicleId: id }),
       },
       {
         queryKey: fuelKeys.stationsSummary({ vehicleId: id }),
