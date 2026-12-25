@@ -14,7 +14,12 @@ import { accountToday } from "@/utils/account-time";
 
 /** `/trips/new[?vehicle=<id> | ?duplicate=<tripId>]`: log a trip (a copy keeps route and type). */
 export function Component() {
-  const { vehicles: list, vehicle: requested, note, isPending } = useRequestedVehicle();
+  const {
+    vehicles: list,
+    vehicle: requested,
+    note,
+    isPending,
+  } = useRequestedVehicle("trips.create");
   const [params] = useSearchParams();
   const duplicateId = params.get("duplicate") ?? "";
   const source = useTrip(duplicateId);

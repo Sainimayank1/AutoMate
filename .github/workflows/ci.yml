@@ -79,9 +79,21 @@ jobs:
         run: pnpm -r build
 
   # Playwright against a production build of the web app and the API (local file storage).
-  browser:
+  browser-tests:
+    name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    # Side by side, each with its own API and database: the tests share the API's sign-up limit, so
+    # they can't run at once against one.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The two slowest files (offline-everywhere, offline-regression) and all the others: the
+          # same pattern both ways, so no file is ever left out.
+          - { name: desktop-offline, args: --project=desktop --grep=offline- }
+          - { name: desktop, args: --project=desktop --grep-invert=offline- }
+          - { name: phone, args: --project=phone }
     services:
       postgres:
         image: postgres:17-alpine
@@ -131,7 +143,7 @@ jobs:
       - name: Playwright browser
         run: pnpm --filter @automate/web exec playwright install --with-deps chromium
       - name: Browser tests
-        run: pnpm --filter @automate/web test:e2e
+        run: pnpm --filter @automate/web test:e2e ${{ matrix.args }}
       - name: Server logs
         if: failure()
         # No logs when a step before the servers' start failed; that step's output has the error.
@@ -139,8 +151,18 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.name }}
           path: apps/web/playwright-report
+
+  # One result for the branch rules, which require a check named "browser".
+  browser:
+    needs: browser-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every browser job passed
+        run: test "${{ needs.browser-tests.result }}" = success
 
   # The production Docker stack builds, migrates and serves (docs/deployment/self-hosting.md).
   docker:
@@ -154,6 +176,8 @@ jobs:
           {
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
             echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            # The checks below use HTTP only, and 443 is sometimes taken on GitHub's runners.
+            echo "HTTPS_PORT=8443"
           } > .env
       - name: Build and start the stack
         run: docker compose -f docker-compose.prod.yml up -d --build

@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { canRefund, sourceHref } from "@/features/expenses/utils/expense-helpers";
+import { useCan } from "@/hooks/use-can";
 import { formatDate } from "@/utils/format";
 
 export function ExpenseActions({
@@ -23,6 +24,10 @@ export function ExpenseActions({
   onRefund: () => void;
 }) {
   const { search } = useLocation();
+  const can = useCan();
+  const mayEdit = can("expense.update", expense.vehicleId, expense);
+  const mayDelete = can("expense.delete", expense.vehicleId, expense);
+  const mayAdd = can("expense.create", expense.vehicleId);
   const origin = sourceHref(expense);
   return (
     <DropdownMenu>
@@ -42,7 +47,7 @@ export function ExpenseActions({
             View details
           </Link>
         </DropdownMenuItem>
-        {expense.editable && expense.kind === ExpenseKind.EXPENSE && (
+        {mayEdit && expense.editable && expense.kind === ExpenseKind.EXPENSE && (
           <DropdownMenuItem asChild>
             <Link to={`/expenses/${expense.id}/edit`}>
               <Pencil />
@@ -50,7 +55,7 @@ export function ExpenseActions({
             </Link>
           </DropdownMenuItem>
         )}
-        {origin && (
+        {mayEdit && origin && (
           <DropdownMenuItem asChild>
             <Link to={origin}>
               <Pencil />
@@ -58,7 +63,7 @@ export function ExpenseActions({
             </Link>
           </DropdownMenuItem>
         )}
-        {expense.editable && expense.kind === ExpenseKind.EXPENSE && (
+        {mayAdd && expense.editable && expense.kind === ExpenseKind.EXPENSE && (
           <DropdownMenuItem asChild>
             <Link to={`/expenses/new?from=${expense.id}`}>
               <Copy />
@@ -66,13 +71,13 @@ export function ExpenseActions({
             </Link>
           </DropdownMenuItem>
         )}
-        {canRefund(expense) && (
+        {mayAdd && canRefund(expense) && (
           <DropdownMenuItem onSelect={onRefund}>
             <Undo2 />
             Record refund
           </DropdownMenuItem>
         )}
-        {expense.editable && (
+        {mayDelete && expense.editable && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>

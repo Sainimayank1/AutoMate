@@ -22,12 +22,14 @@ import { FuelService } from "@/modules/fuel/fuel.service";
 import { MaintenanceService } from "@/modules/maintenance/maintenance.service";
 import { SettingsService } from "@/modules/settings/settings.service";
 import { TripPlansService } from "@/modules/trips/trip-plans.service";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
 
 import {
   actionOf,
   type Candidate,
   documentCandidates,
   EVENT_PREFIXES,
+  invitationCandidates,
   maintenanceCandidates,
   mileageCandidate,
   paymentCandidates,
@@ -105,6 +107,7 @@ export class NotificationsService {
     private readonly fuel: FuelService,
     private readonly figures: ExpenseFiguresService,
     private readonly reminders: RemindersService,
+    private readonly access: VehicleAccessService,
   ) {}
 
   /** The next read brings the inbox up to date (after the user changes a reminder). */
@@ -286,16 +289,27 @@ export class NotificationsService {
       {
         prefix: "document:",
         enabled: prefs.documents,
-        run: async () => documentCandidates(await this.documents.toRemind(userId), today, text),
+        run: async () => {
+          const shared = await this.access.sharedWith(userId, "documents.read");
+          const found = await Promise.all([
+            this.documents.toRemind(userId),
+            ...shared.map((scope) => this.documents.toRemind(scope.ownerId, scope.vehicleId)),
+          ]);
+          return documentCandidates(found.flat(), today, text);
+        },
       },
       {
         prefix: "maintenance:",
         enabled: prefs.maintenance,
         run: async () => {
-          const list = await vehicles();
-          const due = await Promise.all(
-            list.map((vehicle) => this.maintenance.reminders(userId, vehicle.id)),
-          );
+          const [own, shared] = await Promise.all([
+            vehicles(),
+            this.access.sharedWith(userId, "maintenance.read"),
+          ]);
+          const due = await Promise.all([
+            ...own.map((vehicle) => this.maintenance.reminders(userId, vehicle.id)),
+            ...shared.map((scope) => this.maintenance.reminders(scope.ownerId, scope.vehicleId)),
+          ]);
           return maintenanceCandidates(due.flat(), text);
         },
       },
@@ -369,6 +383,24 @@ export class NotificationsService {
                 expiresAt: { gt: new Date() },
               },
               include: { fromUser: { select: { name: true } } },
+            }),
+            text,
+          );
+        },
+      },
+      {
+        prefix: "invite:",
+        enabled: true,
+        run: async () => {
+          const { email } = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+          return invitationCandidates(
+            await this.prisma.vehicleInvitation.findMany({
+              where: {
+                email: email.toLowerCase(),
+                status: "PENDING",
+                expiresAt: { gt: new Date() },
+              },
+              include: { invitedBy: { select: { name: true } }, vehicle: true },
             }),
             text,
           );

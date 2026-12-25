@@ -6,13 +6,26 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
-AutoMate has not had a tagged release yet. Everything below is on `main` and will make up the first
-release.
+## [0.1.0] - 2026-12-25
+
+The first tagged release.
+
+### Upgrade notes
+
+For anyone already running AutoMate from `main`:
+
+- Back up the database before updating. This version adds the vehicle sharing migration
+  (`20261225061627_add_vehicle_sharing`), which is applied automatically before the new API starts.
+  It only adds tables and columns, and marks each existing record as added by its owner.
+- No new settings are required.
 
 ### Added
 
 - **Garage:** vehicles with a guided setup, an active vehicle, archive and restore, and transfer of a
   vehicle with all its records to another account.
+- **Vehicle sharing:** invite people to a vehicle as co-owner, admin, driver or viewer, see who added
+  what, and keep access after transferring it. A transfer now keeps the vehicle's id, records and
+  authors.
 - **Fuel:** fill-up log with mileage from full-tank sequences, trends and cost per km; a map of
   fill-up locations, identifying the petrol pump behind a fill-up (your own stations or an
   OpenStreetMap search), a ranking of your stations with a page each (spend by month, visits,

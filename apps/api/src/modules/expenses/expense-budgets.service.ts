@@ -187,6 +187,8 @@ export class ExpenseBudgetsService {
         remaining: remaining.toFixed(2),
         percent,
         state,
+        createdById: row.createdById,
+        updatedById: row.updatedById,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
       };

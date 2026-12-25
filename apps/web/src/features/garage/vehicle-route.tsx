@@ -1,3 +1,4 @@
+import { canOnVehicle } from "@automate/shared";
 import { FuelType, type Vehicle } from "@automate/shared";
 import {
   Archive,
@@ -34,6 +35,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VehicleDiagnosticsCard } from "@/features/diagnostics/components/vehicle-diagnostics-card";
 import { DeleteVehicleDialog } from "@/features/garage/components/delete-vehicle-dialog";
 import { DetailList } from "@/features/garage/components/detail-list";
+import { SharedBadge } from "@/features/garage/components/shared-badge";
+import { VehicleActivityCard } from "@/features/garage/components/vehicle-activity";
+import { VehicleMembers } from "@/features/garage/components/vehicle-members";
 import { VehiclePhotoControl } from "@/features/garage/components/vehicle-photo";
 import {
   PendingTransfer,
@@ -52,6 +56,7 @@ import {
   useVehicle,
 } from "@/features/garage/hooks/use-vehicles";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { roleOn } from "@/hooks/use-can";
 import {
   formatCurrency,
   formatDate,
@@ -107,7 +112,11 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
   const isActive = !isArchived && activeVehicle?.id === vehicle.id;
   const isElectric = vehicle.fuelType === FuelType.ELECTRIC;
   const name = vehicleName(vehicle);
-  const editHref = `/garage/${vehicle.id}/edit`;
+  const role = roleOn(vehicle);
+  const mayEdit = canOnVehicle(role, "vehicle.update");
+  const mayTransfer = canOnVehicle(role, "vehicle.transfer");
+  const mayDelete = canOnVehicle(role, "vehicle.delete");
+  const editHref = mayEdit ? `/garage/${vehicle.id}/edit` : undefined;
   const specsLine = [
     vehicle.variant,
     isElectric || !vehicle.engineCapacityCc
@@ -138,59 +147,75 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
               {formatRegistration(vehicle.registrationNumber)}
             </p>
           </div>
+          <SharedBadge vehicle={vehicle} className="shrink-0 max-sm:hidden" />
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" className="max-md:hidden" onClick={() => setTransferOpen(true)}>
-            <ArrowLeftRight data-icon="inline-start" />
-            Transfer vehicle
-          </Button>
-          <Button variant="outline" asChild className="max-sm:hidden">
-            <Link to={editHref}>
-              <Pencil data-icon="inline-start" />
-              Edit vehicle
-            </Link>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="More actions">
-                <EllipsisVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {isArchived ? (
-                <DropdownMenuItem onSelect={() => restore.mutate(vehicle.id)}>
-                  <RotateCcw />
-                  Restore vehicle
-                </DropdownMenuItem>
-              ) : (
-                <>
-                  {!isActive && (
-                    <DropdownMenuItem onSelect={() => setActiveVehicleId(vehicle.id)}>
-                      <CarFront />
-                      Set as active vehicle
-                    </DropdownMenuItem>
-                  )}
+          {mayTransfer && (
+            <Button
+              variant="outline"
+              className="max-md:hidden"
+              onClick={() => setTransferOpen(true)}
+            >
+              <ArrowLeftRight data-icon="inline-start" />
+              Transfer vehicle
+            </Button>
+          )}
+          {editHref && (
+            <Button variant="outline" asChild className="max-sm:hidden">
+              <Link to={editHref}>
+                <Pencil data-icon="inline-start" />
+                Edit vehicle
+              </Link>
+            </Button>
+          )}
+          {(mayEdit || (!isActive && !isArchived)) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions">
+                  <EllipsisVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {!isActive && !isArchived && (
+                  <DropdownMenuItem onSelect={() => setActiveVehicleId(vehicle.id)}>
+                    <CarFront />
+                    Set as active vehicle
+                  </DropdownMenuItem>
+                )}
+                {mayTransfer && !isArchived && (
                   <DropdownMenuItem onSelect={() => setTransferOpen(true)}>
                     <ArrowLeftRight />
                     Transfer to another account
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
-                    <Archive />
-                    Archive vehicle
-                  </DropdownMenuItem>
-                </>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
-                <Trash2 />
-                Delete vehicle
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                )}
+                {mayEdit &&
+                  (isArchived ? (
+                    <DropdownMenuItem onSelect={() => restore.mutate(vehicle.id)}>
+                      <RotateCcw />
+                      Restore vehicle
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
+                      <Archive />
+                      Archive vehicle
+                    </DropdownMenuItem>
+                  ))}
+                {mayDelete && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => setDeleteOpen(true)}>
+                      <Trash2 />
+                      Delete vehicle
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
-      <PendingTransfer vehicle={vehicle} />
+      {mayTransfer && <PendingTransfer vehicle={vehicle} />}
       <TransferVehicleDialog vehicle={vehicle} open={transferOpen} onOpenChange={setTransferOpen} />
 
       {isArchived && (
@@ -201,10 +226,12 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
               Archived on {formatDate(vehicle.archivedAt)}. It's hidden from the switcher; its
               records are kept.
             </span>
-            <Button size="sm" variant="secondary" onClick={() => restore.mutate(vehicle.id)}>
-              <RotateCcw data-icon="inline-start" />
-              Restore
-            </Button>
+            {mayEdit && (
+              <Button size="sm" variant="secondary" onClick={() => restore.mutate(vehicle.id)}>
+                <RotateCcw data-icon="inline-start" />
+                Restore
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       )}
@@ -226,9 +253,11 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
             value={vehicle.registrationNumber}
             className="absolute top-4 right-4 lg:hidden"
           />
-          <div className="absolute right-4 bottom-4">
-            <VehiclePhotoControl vehicle={vehicle} />
-          </div>
+          {mayEdit && (
+            <div className="absolute right-4 bottom-4">
+              <VehiclePhotoControl vehicle={vehicle} />
+            </div>
+          )}
         </VehicleImage>
 
         <div className="flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-7">
@@ -251,6 +280,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
                 />
               </div>
               <h2 className="mt-1 font-heading text-2xl font-medium sm:text-3xl">{name}</h2>
+              <SharedBadge vehicle={vehicle} className="sm:hidden" />
               <p className="text-sm text-muted-foreground">{specsLine}</p>
             </div>
             <div className="sm:text-right">
@@ -282,10 +312,15 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
       </section>
 
       <Tabs defaultValue="overview">
-        <TabsList variant="line" className="w-full justify-start border-b">
+        <TabsList
+          variant="line"
+          className="no-scrollbar w-full justify-start overflow-x-auto border-b"
+        >
           {[
             ["overview", "Overview"],
             ["specifications", "Specifications"],
+            ["members", "Members"],
+            ["activity", "Activity"],
           ].map(([value, label]) => (
             <TabsTrigger
               key={value}
@@ -369,14 +404,22 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
         <TabsContent value="specifications" className="pt-4">
           <SpecificationsCard vehicle={vehicle} editHref={editHref} />
         </TabsContent>
+        <TabsContent value="members" className="pt-4">
+          <VehicleMembers vehicle={vehicle} />
+        </TabsContent>
+        <TabsContent value="activity" className="pt-4">
+          <VehicleActivityCard vehicleId={vehicle.id} />
+        </TabsContent>
       </Tabs>
 
-      <Button size="lg" className="w-full sm:hidden" asChild>
-        <Link to={editHref}>
-          <Pencil data-icon="inline-start" />
-          Edit vehicle
-        </Link>
-      </Button>
+      {editHref && (
+        <Button size="lg" className="w-full sm:hidden" asChild>
+          <Link to={editHref}>
+            <Pencil data-icon="inline-start" />
+            Edit vehicle
+          </Link>
+        </Button>
+      )}
 
       <ConfirmDialog
         open={archiveOpen}
@@ -400,7 +443,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
 const formatRupees = (value: string) => formatCurrency(value).replace(/\.00$/, "");
 
 /** Stitch "Vehicle Details — Specifications": every field, grouped, with "Add" for missing ones. */
-function SpecificationsCard({ vehicle, editHref }: { vehicle: Vehicle; editHref: string }) {
+function SpecificationsCard({ vehicle, editHref }: { vehicle: Vehicle; editHref?: string }) {
   const isElectric = vehicle.fuelType === FuelType.ELECTRIC;
   const groups = [
     {

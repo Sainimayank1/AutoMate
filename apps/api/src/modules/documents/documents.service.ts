@@ -26,6 +26,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { literal } from "@/common/search";
 import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
+import { currentActorId } from "@/common/vehicle-scope";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma } from "@/generated/prisma/client";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
@@ -136,11 +137,12 @@ export class DocumentsService {
    * Documents a reminder could be due for (Notifications): expiring within the longest reminder
    * lead (365 days) or already expired, or with a remind-on date that has come.
    */
-  async toRemind(userId: string): Promise<VehicleDocument[]> {
+  async toRemind(userId: string, vehicleId?: string): Promise<VehicleDocument[]> {
     const today = await this.regional.today(userId);
     const rows = await this.prisma.document.findMany({
       where: {
         userId,
+        ...(vehicleId && { vehicleId }),
         OR: [
           { expiryDate: { lte: toDbDate(addDays(today, 365)) } },
           { remindOn: { lte: toDbDate(today) } },
@@ -185,7 +187,8 @@ export class DocumentsService {
 
   async create(userId: string, values: CreateDocumentValues): Promise<VehicleDocument> {
     const id = await this.prisma.$transaction(async (tx) => {
-      if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
+      // Locked: a transfer moving the vehicle takes this paper too, or this finds it gone.
+      if (values.vehicleId) await this.vehicles.lockOwned(userId, values.vehicleId, tx);
       // A retried save (same client id, same vehicle) returns the document it already made.
       const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
         tx.document.findFirst({
@@ -220,7 +223,7 @@ export class DocumentsService {
       });
       if (!parsed.success) throw new ZodValidationException(parsed.error);
       if (parsed.data.vehicleId && parsed.data.vehicleId !== current.vehicleId) {
-        await this.vehicles.findOwned(userId, parsed.data.vehicleId);
+        await this.vehicles.lockOwned(userId, parsed.data.vehicleId, tx);
       }
       await tx.document.update({ where: { id }, data: this.data(parsed.data) });
       const gone = current.files.filter((file) => !parsed.data.fileIds.includes(file.id));
@@ -386,11 +389,14 @@ export class DocumentsService {
     const { count } = await tx.documentFile.updateMany({
       where: {
         id: { in: fileIds },
-        userId,
         confirmedAt: { not: null },
-        OR: [{ documentId: null }, { documentId }],
+        // New files are the uploader's own; on the vehicle's paper they become its owner's.
+        OR: [
+          { documentId: null, userId: currentActorId() ?? userId },
+          { documentId, userId },
+        ],
       },
-      data: { documentId },
+      data: { documentId, userId },
     });
     if (count !== new Set(fileIds).size) {
       throw new BadRequestException(fieldError("fileIds", "A file isn't ready. Upload it again."));

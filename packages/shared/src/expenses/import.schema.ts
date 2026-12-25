@@ -6,6 +6,8 @@ import { z } from "zod";
  */
 
 export const IMPORT_MAX_ROWS = 500;
+/** Inside the API's 100 KB JSON body limit; 500 rows of the export take about 60 KB. */
+export const IMPORT_MAX_CHARS = 80_000;
 /** Problem rows listed in a preview (the counts cover them all). */
 export const IMPORT_PREVIEW_ROWS = 100;
 
@@ -14,8 +16,7 @@ export const expenseImportSchema = z.object({
   csv: z
     .string("Choose a CSV file")
     .min(1, "Choose a CSV file")
-    // Inside the API's 100 KB JSON body limit; 500 rows of the export take about 60 KB.
-    .max(80_000, "Use a file under 80 KB (about 500 rows)"),
+    .max(IMPORT_MAX_CHARS, "Use a file under 80 KB (about 500 rows)"),
   /** Import rows that look like expenses already recorded too. */
   includeDuplicates: z.boolean().default(false),
 });
@@ -51,6 +52,7 @@ export interface ExpenseImportResult {
 /**
  * RFC 4180 CSV to rows of cells: quoted cells may hold commas, quotes ("") and line breaks; CRLF
  * or LF line ends; a leading byte-order mark is dropped; blank lines are skipped.
+ * Reads up to IMPORT_MAX_CHARS: the import schemas refuse a longer file.
  */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -58,7 +60,8 @@ export function parseCsv(text: string): string[][] {
   let cell = "";
   let quoted = false;
   const source = text.replace(/^﻿/, "");
-  for (let i = 0; i < source.length; i++) {
+  const end = Math.min(source.length, IMPORT_MAX_CHARS);
+  for (let i = 0; i < end; i++) {
     const char = source[i]!;
     if (quoted) {
       if (char === '"' && source[i + 1] === '"') {

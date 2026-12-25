@@ -24,10 +24,11 @@ test("offer a vehicle to another account, which accepts it with its records", as
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Transfer to another account" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Their account email").fill(priya.email);
-  await dialog.getByRole("button", { name: "Send transfer request" }).click();
+  await dialog.getByLabel("New owner's account email").fill(priya.email);
+  await dialog.getByRole("checkbox", { name: /new owner takes full control/ }).click();
+  await dialog.getByRole("button", { name: "Send transfer offer" }).click();
   // The one-time code, shown once: Arjun gives it to Priya by phone or chat.
-  const sent = page.getByRole("dialog", { name: "Transfer request sent" });
+  const sent = page.getByRole("dialog", { name: "Transfer offer sent" });
   const code = (await sent
     .getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
     .first()

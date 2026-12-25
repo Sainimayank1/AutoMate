@@ -41,5 +41,6 @@ export * from "./trips/trip-analytics.schema.js";
 export * from "./trips/trip-attachment.schema.js";
 export * from "./trips/trip-import.schema.js";
 export * from "./trips/trip.schema.js";
+export * from "./vehicles/sharing.schema.js";
 export * from "./vehicles/transfer.schema.js";
 export * from "./vehicles/vehicle.schema.js";

@@ -6,7 +6,12 @@ import type { TextFormat } from "@/common/format";
 import type { Env } from "@/config/env.validation";
 
 import { EMAIL_PROVIDER, type EmailProvider } from "./email.provider";
-import { type ReminderDigest, type RenderedEmail, templates } from "./templates/templates";
+import {
+  type ReminderDigest,
+  type RenderedEmail,
+  templates,
+  type VehicleInvitationEmail,
+} from "./templates/templates";
 
 export const EMAIL_UNAVAILABLE_MESSAGE =
   "Email isn't set up on this server yet, so new accounts and password resets aren't available.";
@@ -77,6 +82,11 @@ export class EmailService {
         minutes: RESET_LINK_MINUTES,
       }),
     );
+  }
+
+  /** The secret goes after `#` (see `passwordReset`); the inviter's words are escaped by the layout. */
+  vehicleInvitation(to: string, invitation: VehicleInvitationEmail) {
+    return this.deliver(to, templates.vehicleInvitation(invitation));
   }
 
   passwordChanged(to: string, at: Date, text: TextFormat, everywhere: boolean) {

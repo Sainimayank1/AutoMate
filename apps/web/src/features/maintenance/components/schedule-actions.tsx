@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useDeleteSchedule, usePauseSchedule } from "@/features/maintenance/hooks/use-maintenance";
+import { useCan } from "@/hooks/use-can";
 
 /** Stitch "Maintenance Schedules" row menu: View, Edit, Pause or Resume, Delete (confirmed). */
 export function ScheduleActions({
@@ -28,6 +29,10 @@ export function ScheduleActions({
   const remove = useDeleteSchedule();
   const [deleting, setDeleting] = useState(false);
   const paused = schedule.pausedAt !== null;
+  const can = useCan();
+  const mayEdit = can("maintenance.update", schedule.vehicleId, schedule);
+  const mayDelete = can("maintenance.delete", schedule.vehicleId, schedule);
+  if (!showView && !mayEdit && !mayDelete) return null;
 
   return (
     <>
@@ -46,24 +51,32 @@ export function ScheduleActions({
               </Link>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem asChild>
-            <Link to={`/maintenance/schedules/${schedule.id}/edit`}>
-              <Pencil />
-              Edit
-            </Link>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={pause.isPending}
-            onSelect={() => pause.mutate({ schedule, paused: !paused })}
-          >
-            {paused ? <Play /> : <Pause />}
-            {paused ? "Resume" : "Pause"}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-            <Trash2 />
-            Delete
-          </DropdownMenuItem>
+          {mayEdit && (
+            <>
+              <DropdownMenuItem asChild>
+                <Link to={`/maintenance/schedules/${schedule.id}/edit`}>
+                  <Pencil />
+                  Edit
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={pause.isPending}
+                onSelect={() => pause.mutate({ schedule, paused: !paused })}
+              >
+                {paused ? <Play /> : <Pause />}
+                {paused ? "Resume" : "Pause"}
+              </DropdownMenuItem>
+            </>
+          )}
+          {mayDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                <Trash2 />
+                Delete
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDialog

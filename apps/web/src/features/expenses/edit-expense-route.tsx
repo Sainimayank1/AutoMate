@@ -21,7 +21,7 @@ export function Component() {
   const { expenseId = "" } = useParams();
   const expense = useExpense(expenseId);
   const vehicles = useVehicles();
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(expense.data?.vehicleId);
   const update = useUpdateExpense(expenseId);
 
   if (expense.isPending || vehicles.isPending || categories.isPending) {

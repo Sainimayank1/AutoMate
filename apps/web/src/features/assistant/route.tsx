@@ -1,5 +1,6 @@
 import type { Vehicle } from "@automate/shared";
-import { BookOpenText, Car, PlugZap } from "lucide-react";
+import { canOnVehicle } from "@automate/shared";
+import { BookOpenText, Car, Lock, PlugZap } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FUEL_TYPE_LABELS, vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { roleOn } from "@/hooks/use-can";
 import { formatRegistration } from "@/utils/format";
 
 import { Conversation } from "./components/conversation";
@@ -48,6 +50,15 @@ export function Component() {
             <Link to="/garage/new">Add vehicle</Link>
           </Button>
         }
+      />
+    );
+  } else if (!canOnVehicle(roleOn(vehicle), "assistant.use")) {
+    content = (
+      <EmptyState
+        className="rounded-xl border border-dashed"
+        icon={Lock}
+        title="Not part of your role"
+        description={`Viewers can't ask about ${vehicleName(vehicle)}. Its owner can change your role.`}
       />
     );
   } else {

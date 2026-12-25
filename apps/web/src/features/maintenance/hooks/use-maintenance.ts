@@ -48,6 +48,7 @@ import type {
   WorkshopListParams,
 } from "@/features/maintenance/services/maintenance-service";
 import { maintenanceService } from "@/features/maintenance/services/maintenance-service";
+import { useSharedVehicleId } from "@/hooks/use-can";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
@@ -209,8 +210,13 @@ export function useServiceRecord(vehicleId: string, id: string) {
   });
 }
 
-export function useProviders() {
-  return useQuery({ queryKey: maintenanceKeys.providers, queryFn: maintenanceService.providers });
+/** Yours, or with someone else's vehicle, its owner's. */
+export function useProviders(vehicleId?: string) {
+  const shared = useSharedVehicleId(vehicleId);
+  return useQuery({
+    queryKey: [...maintenanceKeys.providers, ...(shared ? ["of", shared] : [])],
+    queryFn: () => maintenanceService.providers(shared),
+  });
 }
 
 export function useCreateServiceRecord(vehicleId: string) {

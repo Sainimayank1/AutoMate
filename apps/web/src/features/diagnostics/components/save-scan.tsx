@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { useCan } from "@/hooks/use-can";
 import { keptOnDevice } from "@/lib/offline/save";
 
 import { useSaveScan } from "../hooks/use-diagnostic-scans";
@@ -33,10 +34,12 @@ function vinProblem(vin: string | null, vehicle: Vehicle): string | null {
 export function SaveScan({ vehicle }: { vehicle: Vehicle }) {
   const { scan, adapter, id, vin, saved, scanning, markSaved } = useScanStore();
   const save = useSaveScan(vehicle.id);
+  const can = useCan();
   const [problem, setProblem] = useState<string | null>(null);
 
   if (!scan || !adapter || !id || scanning || !isFinished(scan)) return null;
   if (adapter.transport === "SIMULATED") return null;
+  if (!can("diagnostics.create", vehicle.id)) return null;
   const { transport } = adapter;
 
   const send = () =>

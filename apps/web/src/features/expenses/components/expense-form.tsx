@@ -45,6 +45,7 @@ import { useExpenseCategories, useExpenses } from "@/features/expenses/hooks/use
 import { useVehicleLoans } from "@/features/expenses/hooks/use-recurring";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
+import { isOwn, useCan, useSharedVehicleId } from "@/hooks/use-can";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import { currencySymbol, formatCurrency, formatDate, formatRegistration } from "@/utils/format";
@@ -90,12 +91,12 @@ export function ExpenseForm({ mode, vehicles, defaultValues, onSave, notice }: E
     mode: "onTouched",
   });
   const { isDirty, isSubmitting, errors } = form.formState;
-  const categories = useExpenseCategories().data ?? [];
   const creating = mode === "create";
-  const [categoryId, subcategoryId] = useWatch({
+  const [categoryId, subcategoryId, allocation] = useWatch({
     control: form.control,
-    name: ["categoryId", "subcategoryId"],
+    name: ["categoryId", "subcategoryId", "allocation"],
   });
+  const categories = useExpenseCategories(oneVehicle(allocation)).data ?? [];
   const category = categories.find((item) => item.id === categoryId);
   const subcategory = category?.subcategories.find((item) => item.id === subcategoryId);
 
@@ -204,6 +205,10 @@ function useFields() {
   return { ...context, control: context.control as Control<ExpenseFormValues> };
 }
 
+/** The one vehicle it's for (whose categories it uses); undefined while it's split. */
+const oneVehicle = (allocation: ExpenseFormValues["allocation"]) =>
+  allocation.mode === "single" ? allocation.vehicleId : undefined;
+
 // ---------------------------------------------------------------- 1 · Vehicle
 
 function VehicleSection({ vehicles }: { vehicles: Vehicle[] }) {
@@ -271,7 +276,7 @@ function VehicleSection({ vehicles }: { vehicles: Vehicle[] }) {
       ) : (
         <div className="flex flex-col gap-3">
           <ul className="flex flex-col gap-2" aria-label="Vehicles sharing this expense">
-            {vehicles.map((vehicle) => {
+            {vehicles.filter(isOwn).map((vehicle) => {
               const share = allocation.vehicles.find((item) => item.vehicleId === vehicle.id);
               return (
                 <li
@@ -346,8 +351,14 @@ function VehicleSection({ vehicles }: { vehicles: Vehicle[] }) {
 
 function CategorySection() {
   const { control, setValue, formState } = useFields();
-  const categories = useExpenseCategories().data ?? [];
-  const recentPage = useExpenses({ page: 1, pageSize: 30 });
+  const vehicleId = oneVehicle(useWatch({ control, name: "allocation" }));
+  const categories = useExpenseCategories(vehicleId).data ?? [];
+  // Someone else's vehicle has its owner's categories, so its own recent ones.
+  const recentPage = useExpenses({
+    page: 1,
+    pageSize: 30,
+    vehicleId: useSharedVehicleId(vehicleId),
+  });
   const [categoryId, subcategoryId] = useWatch({ control, name: ["categoryId", "subcategoryId"] });
 
   const recent = [
@@ -406,7 +417,8 @@ function LoanSelect() {
   const { control } = useFields();
   const allocation = useWatch({ control, name: "allocation" });
   const vehicleId = allocation.mode === "single" ? allocation.vehicleId : undefined;
-  const loans = useVehicleLoans(vehicleId).data ?? [];
+  const mayUse = useCan()("finance.read", vehicleId);
+  const loans = useVehicleLoans(mayUse ? vehicleId : undefined).data ?? [];
   if (!loans.length) return null;
   return (
     <div className="sm:col-span-3">
@@ -624,7 +636,8 @@ function DetailsSection() {
 
 function AdditionalSection() {
   const { control } = useFields();
-  const categories = useExpenseCategories().data ?? [];
+  const vehicleId = oneVehicle(useWatch({ control, name: "allocation" }));
+  const categories = useExpenseCategories(vehicleId).data ?? [];
   const [categoryId, subcategoryId, amount, principal, interest, charges] = useWatch({
     control,
     name: [
@@ -715,7 +728,8 @@ function AdditionalSection() {
 
 function Summary({ vehicles }: { vehicles: Vehicle[] }) {
   const { control } = useFields();
-  const categories = useExpenseCategories().data ?? [];
+  const vehicleId = oneVehicle(useWatch({ control, name: "allocation" }));
+  const categories = useExpenseCategories(vehicleId).data ?? [];
   const [allocation, categoryId, subcategoryId, amount, date, payment] = useWatch({
     control,
     name: ["allocation", "categoryId", "subcategoryId", "amount", "date", "paymentMethod"],

@@ -14,6 +14,7 @@ import { ODOMETER_MAX_KM } from "../vehicles/vehicle.schema.js";
 import type { MaintenanceCategoryKey } from "./maintenance-categories.js";
 import type { InspectionCondition } from "./inspection.schema.js";
 import type { MaintenanceProvider, ScheduleStatus } from "./maintenance.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Component lifecycle contract (module 5 B). Rules: docs/architecture/maintenance.md. */
 
@@ -213,7 +214,7 @@ export interface ComponentHistoryEntry {
   checklistCondition: InspectionCondition | null;
 }
 
-export interface VehicleComponent {
+export interface VehicleComponent extends Authored {
   id: string;
   vehicleId: string;
   kind: ComponentKind;

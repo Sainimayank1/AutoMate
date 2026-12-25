@@ -1,6 +1,6 @@
 import { DocumentState, DocumentType, type Vehicle, type VehicleDocument } from "@automate/shared";
 import { cn } from "cn";
-import { FileUp, FolderOpen } from "lucide-react";
+import { FileUp, FolderOpen, Lock } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -19,6 +19,8 @@ import { DOCUMENT_STATE, DOCUMENT_TYPES, stateLabel } from "@/features/documents
 import { useDocuments, useDocumentSummary } from "@/features/documents/hooks/use-documents";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan, useSharedVehicleId } from "@/hooks/use-can";
 import { formatDate, formatRegistration } from "@/utils/format";
 
 const PAGE_SIZE = 12;
@@ -36,10 +38,24 @@ export function Component() {
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [page, setPage] = useState(1);
   const vehicles = useVehicles();
-  const summary = useDocumentSummary(undefined);
-  const list = useDocuments({ type, search: search || undefined, page, pageSize: PAGE_SIZE });
-  const renewals = useDocuments({ state: DocumentState.EXPIRED, pageSize: 3 });
-  const soon = useDocuments({ state: DocumentState.EXPIRING, pageSize: 3 });
+  const { activeVehicle } = useActiveVehicle();
+  // Your own garage's documents together; a vehicle shared with you shows only its own.
+  const vehicleId = useSharedVehicleId(activeVehicle?.id);
+  const can = useCan();
+  const mayRead = can("documents.read");
+  const summary = useDocumentSummary(vehicleId, mayRead);
+  const list = useDocuments(
+    {
+      vehicleId,
+      type,
+      search: search || undefined,
+      page,
+      pageSize: PAGE_SIZE,
+    },
+    mayRead,
+  );
+  const renewals = useDocuments({ vehicleId, state: DocumentState.EXPIRED, pageSize: 3 }, mayRead);
+  const soon = useDocuments({ vehicleId, state: DocumentState.EXPIRING, pageSize: 3 }, mayRead);
   const byId = new Map((vehicles.data ?? []).map((vehicle) => [vehicle.id, vehicle]));
   const items = list.data?.items ?? [];
   const setType = (value: DocumentType | undefined) => {
@@ -53,7 +69,7 @@ export function Component() {
       { replace: true },
     );
   };
-  const add = (
+  const add = can("documents.manage") && (
     <Button asChild>
       <Link to="/documents/new">
         <FileUp data-icon="inline-start" />
@@ -61,6 +77,19 @@ export function Component() {
       </Link>
     </Button>
   );
+
+  if (!mayRead) {
+    return (
+      <PageContainer>
+        <PageHeader title="Documents" />
+        <EmptyState
+          icon={Lock}
+          title="Not part of your role"
+          description={`Viewers can't open the documents of ${activeVehicle ? vehicleName(activeVehicle) : "this vehicle"}. Its owner can change your role.`}
+        />
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer>

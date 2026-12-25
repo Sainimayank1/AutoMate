@@ -4,6 +4,7 @@ import {
   FUEL_UNIT,
   type FuelSummary,
   type MaintenanceSchedule,
+  type MemberRole,
   NotificationCategory,
   type NotificationItem,
   NotificationPriority,
@@ -13,11 +14,13 @@ import {
   ReminderState,
   ScheduleStatus,
   type TripReminder,
+  VEHICLE_ROLE_LABELS,
   type VehicleDocument,
 } from "@automate/shared";
 
 import type { TextFormat } from "@/common/format";
 import { Prisma } from "@/generated/prisma/client";
+import { nameOf, SHARING_EVENT_PREFIX } from "@/modules/sharing/sharing-events";
 
 /**
  * What the inbox should hold right now, worked out from each module's records (pure, tested in
@@ -37,7 +40,7 @@ export interface Candidate {
 }
 
 /** Events stay in the inbox; everything else goes once it no longer applies (done, renewed). */
-export const EVENT_PREFIXES = ["fuel:", "summary:"] as const;
+export const EVENT_PREFIXES = ["fuel:", "summary:", SHARING_EVENT_PREFIX] as const;
 
 /** A fall at least this big against the vehicle's average raises "Mileage dropped". */
 export const MILEAGE_DROP_PERCENT = 15;
@@ -285,6 +288,29 @@ export function transferCandidates(
     body: `${transfer.registrationNumber}, with all its records and files. Accept or decline by ${dayOf(transfer.expiresAt)}.`,
     href: `/garage?transfer=${transfer.id}`,
     // The vehicle is still the sender's: never linked to it.
+    vehicleId: null,
+  }));
+}
+
+export function invitationCandidates(
+  invitations: {
+    id: string;
+    role: MemberRole;
+    expiresAt: Date;
+    invitedBy: { name: string };
+    vehicle: { make: string; model: string; variant: string | null };
+  }[],
+  text: TextFormat,
+): Candidate[] {
+  return invitations.map(({ id, role, expiresAt, invitedBy, vehicle }) => ({
+    dedupeKey: `invite:${id}`,
+    category: NotificationCategory.REMINDERS,
+    kind: "share.invited",
+    priority: NotificationPriority.HIGH,
+    title: `${invitedBy.name} invited you to ${nameOf(vehicle)}`.slice(0, 200),
+    body: `You'd join as ${VEHICLE_ROLE_LABELS[role]}. Accept or decline by ${text.dayOf(expiresAt)}.`,
+    href: "/garage",
+    // Not theirs to open until they accept.
     vehicleId: null,
   }));
 }

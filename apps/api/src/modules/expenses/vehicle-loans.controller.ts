@@ -20,8 +20,8 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inBody, inQuery, ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   CreateVehicleLoanDto,
@@ -41,39 +41,49 @@ export class VehicleLoansController {
   constructor(private readonly loans: VehicleLoansService) {}
 
   @Get()
+  @VehicleAccess("finance.read", inQuery)
   @ApiOperation({ summary: "The user's vehicle loans with their position today" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: VehicleLoanListQueryDto,
   ): Promise<Paginated<VehicleLoan>> {
     return this.loans.list(user.id, query);
   }
 
   @Post()
+  @VehicleAccess("finance.manage", inBody)
   @ApiOperation({ summary: "Add a loan; its EMIs are scheduled as a recurring payment" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
-  create(@CurrentUser() user: AuthUser, @Body() body: CreateVehicleLoanDto): Promise<VehicleLoan> {
+  create(
+    @RecordOwner() user: { id: string },
+    @Body() body: CreateVehicleLoanDto,
+  ): Promise<VehicleLoan> {
     return this.loans.create(user.id, body);
   }
 
   @Get(":id")
+  @VehicleAccess("finance.read", ofRecord("vehicleLoan"))
   @ApiOperation({ summary: "One loan with its position today" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  get(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<VehicleLoan> {
+  get(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<VehicleLoan> {
     return this.loans.get(user.id, id);
   }
 
   @Patch(":id")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"))
   @ApiOperation({ summary: "Update a loan's terms (paid EMIs stay as recorded)" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   @Preconditioned()
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateVehicleLoanDto,
     @IfMatch() expected: Date | undefined,
@@ -82,12 +92,13 @@ export class VehicleLoansController {
   }
 
   @Delete(":id")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"))
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a loan and its EMI schedule (paid EMIs stay as expenses)" })
   @ApiErrorResponses(400, 401, 404, 409)
   @Preconditioned()
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,
   ): Promise<void> {
@@ -95,11 +106,12 @@ export class VehicleLoansController {
   }
 
   @Get(":id/schedule")
+  @VehicleAccess("finance.read", ofRecord("vehicleLoan"))
   @ApiOperation({ summary: "The amortisation schedule, a page at a time" })
   @ApiEnvelopeResponse(LOAN_SCHEDULE_ROW_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   schedule(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Query() query: LoanScheduleQueryDto,
   ): Promise<Paginated<LoanScheduleRow>> {
@@ -107,11 +119,12 @@ export class VehicleLoansController {
   }
 
   @Post(":id/rate-changes")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"))
   @ApiOperation({ summary: "Record a floating-rate change from a date" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
   addRateChange(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: LoanRateChangeDto,
   ): Promise<VehicleLoan> {
@@ -119,11 +132,12 @@ export class VehicleLoansController {
   }
 
   @Delete(":id/rate-changes/:changeId")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"), { log: "updated" })
   @ApiOperation({ summary: "Remove a rate change" })
   @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   removeRateChange(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Param("changeId", ParseUUIDPipe) changeId: string,
   ): Promise<VehicleLoan> {

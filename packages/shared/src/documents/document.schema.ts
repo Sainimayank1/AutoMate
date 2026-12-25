@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { paginationQuerySchema } from "../api/pagination.js";
 import { blankToNull, optionalDate, optionalText } from "../common/fields.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /**
  * Documents & reminders (M6, docs/architecture/documents.md): a vehicle's papers with their dates
@@ -156,7 +157,7 @@ export interface FileLink {
   expiresAt: string;
 }
 
-export interface VehicleDocument {
+export interface VehicleDocument extends Authored {
   id: string;
   vehicleId: string | null;
   type: DocumentType;

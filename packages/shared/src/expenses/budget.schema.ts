@@ -4,6 +4,7 @@ import { paginationQuerySchema } from "../api/pagination.js";
 import { blankToNull, positiveDecimal, requiredInt } from "../common/fields.js";
 import type { DateWindow } from "../common/periods.js";
 import type { ExpenseCategoryRef } from "./expense.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /**
  * Budgets (Expenses phase 5, docs/architecture/expenses.md §7): a spending limit for one vehicle
@@ -45,7 +46,7 @@ export const budgetListQuerySchema = paginationQuerySchema.extend({
 });
 export type BudgetListQuery = z.output<typeof budgetListQuerySchema>;
 
-export interface Budget {
+export interface Budget extends Authored {
   id: string;
   vehicleId: string;
   /** null: everything on the vehicle. */

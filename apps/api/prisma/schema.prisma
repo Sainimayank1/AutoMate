@@ -30,6 +30,8 @@ model User {
   sessions             Session[]
   authCodes            AuthCode[]
   vehicles             Vehicle[]
+  vehicleMemberships   VehicleMember[]
+  sentInvitations      VehicleInvitation[]
   fuelEntries          FuelEntry[]
   fuelStations         FuelStation[]
   expenses             Expense[]
@@ -287,6 +289,9 @@ model Vehicle {
   notifications        Notification[]
   reminders            Reminder[]
   transfers            VehicleTransfer[]
+  members              VehicleMember[]
+  invitations          VehicleInvitation[]
+  activity             VehicleActivity[]
   maintenanceSchedules MaintenanceSchedule[]
   serviceRecords       ServiceRecord[]
   components           VehicleComponent[]
@@ -342,6 +347,10 @@ model FuelEntry {
   locationCapturedAt DateTime?      @map("location_captured_at") @db.Timestamptz(3)
   paymentMethod      PaymentMethod? @map("payment_method")
   notes              String?
+  /// Who made it and who last changed it, set by PrismaService from the signed-in user. No relation:
+  /// authorship outlives the account ("Former member").
+  createdById        String?        @map("created_by_id") @db.Uuid
+  updatedById        String?        @map("updated_by_id") @db.Uuid
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -498,6 +507,8 @@ model Expense {
   policyNumber    String?        @map("policy_number")
   policyStart     DateTime?      @map("policy_start") @db.Date
   policyEnd       DateTime?      @map("policy_end") @db.Date
+  createdById     String?        @map("created_by_id") @db.Uuid
+  updatedById     String?        @map("updated_by_id") @db.Uuid
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -559,6 +570,8 @@ model RecurringExpense {
   activeFrom    DateTime        @map("active_from") @db.Date
   /// The EMI schedule of a loan (its amount and dates follow the loan).
   loanId        String?         @unique @map("loan_id") @db.Uuid
+  createdById   String?         @map("created_by_id") @db.Uuid
+  updatedById   String?         @map("updated_by_id") @db.Uuid
   createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -625,6 +638,8 @@ model Document {
   reminderDays Int[]        @default([30, 7, 1]) @map("reminder_days")
   /// A reminder on a date of the user's choosing.
   remindOn     DateTime?    @map("remind_on") @db.Date
+  createdById  String?      @map("created_by_id") @db.Uuid
+  updatedById  String?      @map("updated_by_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -679,6 +694,8 @@ model ExpenseBudget {
   amount       Decimal      @db.Decimal(12, 2)
   /// Warn once spending reaches this % of the limit.
   alertPercent Int          @default(80) @map("alert_percent")
+  createdById  String?      @map("created_by_id") @db.Uuid
+  updatedById  String?      @map("updated_by_id") @db.Uuid
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -713,6 +730,8 @@ model VehicleLoan {
   firstEmiDate  DateTime   @map("first_emi_date") @db.Date
   method        LoanMethod @default(REDUCING)
   processingFee Decimal?   @map("processing_fee") @db.Decimal(12, 2)
+  createdById   String?    @map("created_by_id") @db.Uuid
+  updatedById   String?    @map("updated_by_id") @db.Uuid
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -780,6 +799,8 @@ model MaintenanceSchedule {
   estimatedCost    Decimal?            @map("estimated_cost") @db.Decimal(12, 2)
   notes            String?
   pausedAt         DateTime?           @map("paused_at") @db.Timestamptz(3)
+  createdById      String?             @map("created_by_id") @db.Uuid
+  updatedById      String?             @map("updated_by_id") @db.Uuid
   createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -876,6 +897,8 @@ model ServiceRecord {
   notes          String?
   /// Fault codes (Diagnostics) this work was for, e.g. P0301. Never marks a code repaired.
   faultCodes     String[]          @default([]) @map("fault_codes")
+  createdById    String?           @map("created_by_id") @db.Uuid
+  updatedById    String?           @map("updated_by_id") @db.Uuid
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -969,6 +992,8 @@ model VehicleComponent {
   removedKm          Int?               @map("removed_km")
   replacedById       String?            @unique @map("replaced_by_id") @db.Uuid
   notes              String?
+  createdById        String?            @map("created_by_id") @db.Uuid
+  updatedById        String?            @map("updated_by_id") @db.Uuid
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1043,6 +1068,8 @@ model Inspection {
   providerId   String?        @map("provider_id") @db.Uuid
   followUpDate DateTime?      @map("follow_up_date") @db.Date
   notes        String?
+  createdById  String?        @map("created_by_id") @db.Uuid
+  updatedById  String?        @map("updated_by_id") @db.Uuid
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1158,6 +1185,8 @@ model Trip {
   routeGeometry          String?    @map("route_geometry")
   routeDurationMinutes   Int?       @map("route_duration_minutes")
   notes                  String?
+  createdById            String?    @map("created_by_id") @db.Uuid
+  updatedById            String?    @map("updated_by_id") @db.Uuid
   createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1195,6 +1224,8 @@ model TripCost {
   vendor        String?
   paymentMethod PaymentMethod?   @map("payment_method")
   notes         String?
+  createdById   String?          @map("created_by_id") @db.Uuid
+  updatedById   String?          @map("updated_by_id") @db.Uuid
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -1469,11 +1500,92 @@ enum TransferStatus {
   CANCELLED
 }
 
+/// What someone may do on a vehicle shared with them (VEHICLE_ROLE_GRANTS in @automate/shared). The
+/// owner isn't a role here: `vehicles.user_id` is the one and only owner.
+enum MemberRole {
+  CO_OWNER
+  ADMIN
+  DRIVER
+  VIEWER
+}
+
+/// Someone a vehicle is shared with (docs/architecture/vehicle-sharing.md). A row is an active
+/// membership: removing someone deletes it, and `vehicle_activity` keeps the history.
+model VehicleMember {
+  vehicleId   String     @map("vehicle_id") @db.Uuid
+  userId      String     @map("user_id") @db.Uuid
+  role        MemberRole
+  invitedById String?    @map("invited_by_id") @db.Uuid
+  joinedAt    DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([vehicleId, userId])
+  @@index([userId])
+  @@map("vehicle_members")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  REVOKED
+}
+
+/// One open invitation per vehicle and email (partial unique index in the migration SQL).
+model VehicleInvitation {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  vehicleId   String           @map("vehicle_id") @db.Uuid
+  invitedById String           @map("invited_by_id") @db.Uuid
+  /// Lower-cased; only the account with this (verified) email can answer.
+  email       String
+  role        MemberRole
+  /// SHA-256 (hex) of the link's secret; replaced on resend, so an older link stops working.
+  tokenHash   String           @unique @map("token_hash")
+  status      InvitationStatus @default(PENDING)
+  sentAt      DateTime         @default(now()) @map("sent_at") @db.Timestamptz(3)
+  expiresAt   DateTime         @map("expires_at") @db.Timestamptz(3)
+  decidedAt   DateTime?        @map("decided_at") @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle   Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  invitedBy User    @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([email, status])
+  @@index([vehicleId, status])
+  @@index([invitedById, createdAt])
+  @@map("vehicle_invitations")
+}
+
+/// Who did what on a vehicle: record changes, membership and ownership (the audit trail). Append-only.
+model VehicleActivity {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  vehicleId String   @map("vehicle_id") @db.Uuid
+  /// No relation: the history outlives the account.
+  actorId   String   @map("actor_id") @db.Uuid
+  /// ACTIVITY_ACTIONS and ACTIVITY_AREAS in @automate/shared.
+  action    String
+  area      String
+  recordId  String?  @map("record_id") @db.Uuid
+  /// The record's or person's name when it happened.
+  subject   String?
+  amount    Decimal? @db.Decimal(12, 2)
+  role      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId, createdAt])
+  @@map("vehicle_activity")
+}
+
 /// Moving a vehicle with everything recorded for it to another account (accepted by its owner).
 model VehicleTransfer {
   id                 String         @id @default(uuid(7)) @db.Uuid
   fromUserId         String         @map("from_user_id") @db.Uuid
-  /// Null once the vehicle has moved (it no longer exists in the sender's account).
+  /// The same vehicle before and after (its id never changes); null once it's deleted.
   vehicleId          String?        @map("vehicle_id") @db.Uuid
   /// Shown to both sides even after the move.
   vehicleName        String         @map("vehicle_name")
@@ -1483,6 +1595,10 @@ model VehicleTransfer {
   toUserId           String?        @map("to_user_id") @db.Uuid
   /// SHA-256 (hex) of the one-time code the sender passes to the buyer; accept and decline need it.
   codeHash           String?        @map("code_hash")
+  /// The role the sender keeps once it's accepted; null: no access.
+  keepAccessAs       MemberRole?    @map("keep_access_as")
+  /// Whether the vehicle's other members keep their access.
+  keepMembers        Boolean        @default(false) @map("keep_members")
   status             TransferStatus @default(PENDING)
   expiresAt          DateTime       @map("expires_at") @db.Timestamptz(3)
   decidedAt          DateTime?      @map("decided_at") @db.Timestamptz(3)
@@ -1532,6 +1648,8 @@ model DiagnosticScan {
   freezeFrame    Json?               @map("freeze_frame")
   counters       Json
   notes          String?
+  createdById    String?             @map("created_by_id") @db.Uuid
+  updatedById    String?             @map("updated_by_id") @db.Uuid
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 

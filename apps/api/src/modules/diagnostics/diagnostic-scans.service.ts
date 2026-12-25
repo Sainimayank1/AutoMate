@@ -297,6 +297,8 @@ export class DiagnosticScansService {
         timeline,
         timeline.findIndex((scan) => scan.id === row.id),
       ),
+      createdById: row.createdById,
+      updatedById: row.updatedById,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

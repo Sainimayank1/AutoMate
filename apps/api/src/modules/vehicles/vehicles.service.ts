@@ -1,16 +1,19 @@
 import {
+  canOnVehicle,
   type CreateVehicleValues,
   pageMeta,
   type UpdateVehicleValues,
   type Vehicle,
   type VehicleListQuery,
   type VehiclePhoto,
+  VehicleRole,
 } from "@automate/shared";
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
+import { currentActorId } from "@/common/vehicle-scope";
 import { PrismaService } from "@/database/prisma.service";
 import type {
   Attachment as AttachmentRow,
@@ -26,7 +29,10 @@ const NOT_FOUND = "Vehicle not found";
 /** Photo links last an hour: lists are refetched long before that. */
 const PHOTO_LINK_SECONDS = 60 * 60;
 
-/** Owns the `vehicles` table. Every query is scoped by `userId`; other users' vehicles are 404. */
+/**
+ * Owns the `vehicles` table. `userId` is the account a vehicle belongs to; other users' vehicles are
+ * 404. Members of a shared vehicle reach it as its owner's, through `VehicleAccessGuard`.
+ */
 @Injectable()
 export class VehiclesService {
   private readonly logger = new Logger(VehiclesService.name);
@@ -37,9 +43,12 @@ export class VehiclesService {
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
-  /** Vehicles in use (default) or archived ones, oldest first so pages stay stable. */
+  /** Your vehicles and those shared with you: in use (default) or archived, oldest first so pages stay stable. */
   async list(userId: string, { archived, ...page }: VehicleListQuery): Promise<Paginated<Vehicle>> {
-    const where = { userId, archivedAt: archived ? { not: null } : null };
+    const where: Prisma.VehicleWhereInput = {
+      OR: [{ userId }, { members: { some: { userId } } }],
+      archivedAt: archived ? { not: null } : null,
+    };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.vehicle.count({ where }),
       this.prisma.vehicle.findMany({
@@ -48,7 +57,7 @@ export class VehiclesService {
         ...pageArgs(page),
       }),
     ]);
-    return new Paginated(await this.withPhotos(rows), pageMeta(page, total));
+    return new Paginated(await this.present(rows, userId), pageMeta(page, total));
   }
 
   async get(userId: string, id: string): Promise<Vehicle> {
@@ -65,7 +74,7 @@ export class VehiclesService {
     const row = await this.prisma.vehicle.create({
       data: { ...(toVehicleData(input) as Prisma.VehicleUncheckedCreateInput), userId },
     });
-    return toVehicle(row); // a new vehicle has no photo yet
+    return this.withPhoto(row);
   }
 
   async update(
@@ -115,7 +124,45 @@ export class VehiclesService {
   }
 
   private async withPhoto(row: VehicleRow): Promise<Vehicle> {
-    return (await this.withPhotos([row]))[0]!;
+    return (await this.present([row], currentActorId() ?? row.userId))[0]!;
+  }
+
+  /**
+   * The vehicles as `viewerId` may see them: their photo, the viewer's role, and without the
+   * purchase price (needs `finance.read`) or the VIN and engine number (they're on the papers:
+   * `documents.read`).
+   */
+  private async present(rows: VehicleRow[], viewerId: string): Promise<Vehicle[]> {
+    if (!rows.length) return [];
+    const [vehicles, members, owners] = await Promise.all([
+      this.withPhotos(rows),
+      this.prisma.vehicleMember.findMany({
+        where: { vehicleId: { in: rows.map((row) => row.id) } },
+        select: { vehicleId: true, userId: true, role: true },
+      }),
+      this.prisma.user.findMany({
+        where: { id: { in: rows.map((row) => row.userId).filter((id) => id !== viewerId) } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    return vehicles.map((vehicle, index) => {
+      const { userId: ownerId } = rows[index]!;
+      const people = members.filter((member) => member.vehicleId === vehicle.id);
+      const role =
+        ownerId === viewerId
+          ? VehicleRole.OWNER
+          : (people.find((member) => member.userId === viewerId)?.role ?? VehicleRole.VIEWER);
+      return {
+        ...vehicle,
+        ...(!canOnVehicle(role, "finance.read") && { purchasePrice: null }),
+        ...(!canOnVehicle(role, "documents.read") && { vin: null, engineNumber: null }),
+        access: {
+          role,
+          ownerName: owners.find((owner) => owner.id === ownerId)?.name ?? null,
+          memberCount: people.length,
+        },
+      };
+    });
   }
 
   /** The vehicles with their photos (the newest confirmed one each), in one query. */

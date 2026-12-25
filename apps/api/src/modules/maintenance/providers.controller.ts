@@ -22,6 +22,8 @@ import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inQuery } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   CreateProviderDto,
@@ -41,11 +43,12 @@ export class ProvidersController {
   constructor(private readonly providers: ProvidersService) {}
 
   @Get()
+  @VehicleAccess("maintenance.create", inQuery)
   @ApiOperation({ summary: "The user's workshops, preferred first, a page at a time" })
   @ApiEnvelopeResponse(PROVIDER_PROFILE_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: ProviderListQueryDto,
   ): Promise<Paginated<ProviderProfile>> {
     return this.providers.list(user.id, query);

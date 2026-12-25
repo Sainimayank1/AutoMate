@@ -1,4 +1,4 @@
-import type { Vehicle } from "@automate/shared";
+import { canOnVehicle, type Vehicle } from "@automate/shared";
 import { cn } from "cn";
 import { RotateCcw } from "lucide-react";
 import { Link } from "react-router";
@@ -8,12 +8,14 @@ import { VehicleImage } from "@/components/common/vehicle-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SharedBadge } from "@/features/garage/components/shared-badge";
 import {
   FUEL_TYPE_LABELS,
   OWNERSHIP_LABELS,
   vehicleName,
   vehicleSummary,
 } from "@/features/garage/constants";
+import { roleOn } from "@/hooks/use-can";
 import { formatDistance } from "@/utils/format";
 
 type VehicleCardProps = {
@@ -62,6 +64,7 @@ export function VehicleCard({
               Standby
             </Badge>
           )}
+          <SharedBadge vehicle={vehicle} className="mr-auto bg-elevated/90" />
           <PlateBadge value={vehicle.registrationNumber} />
         </div>
         {vehicle.photo && (
@@ -97,7 +100,7 @@ export function VehicleCard({
           Profile {vehicle.profileCompletion}% complete
         </span>
         <div className="flex items-center gap-2">
-          {isArchived ? (
+          {isArchived && !canOnVehicle(roleOn(vehicle), "vehicle.update") ? null : isArchived ? (
             <Button variant="ghost" size="sm" onClick={onRestore} disabled={isRestoring}>
               <RotateCcw data-icon="inline-start" />
               Restore

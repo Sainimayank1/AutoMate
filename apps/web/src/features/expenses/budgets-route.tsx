@@ -25,6 +25,7 @@ import { ALL_VEHICLES, useExpenseFilters } from "@/features/expenses/hooks/use-e
 import { useExpenseCategories } from "@/features/expenses/hooks/use-expenses";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 
 const SUMMARY = [
   { state: BudgetState.OVER, label: "Over budget", tone: "text-destructive" },
@@ -39,7 +40,7 @@ const SUMMARY = [
 export function Component() {
   const filters = useExpenseFilters();
   const vehicles = useVehicles();
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(filters.query.vehicleId);
   const vehicleId = filters.query.vehicleId;
   const budgets = useBudgets(vehicleId, filters.ready);
   const remove = useDeleteBudget();
@@ -47,8 +48,9 @@ export function Component() {
   const [removing, setRemoving] = useState<Budget | null>(null);
   const items = budgets.data ?? [];
   const garage = vehicles.data ?? [];
+  const budgetable = useActiveVehicle("finance.manage").vehicles;
   const add = (
-    <Button onClick={() => setDialog({})} disabled={!garage.length} className="max-md:h-10">
+    <Button onClick={() => setDialog({})} disabled={!budgetable.length} className="max-md:h-10">
       <Plus data-icon="inline-start" />
       Add budget
     </Button>
@@ -141,7 +143,7 @@ export function Component() {
           key={dialog.editing?.id ?? "new"}
           open
           onOpenChange={(open) => !open && setDialog(null)}
-          vehicles={garage}
+          vehicles={budgetable}
           categories={(categories.data ?? []).filter((category) => category.active)}
           vehicleId={vehicleId}
           editing={dialog.editing}

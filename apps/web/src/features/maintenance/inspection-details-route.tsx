@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordAttachments } from "@/features/attachments/components/record-attachments";
+import { AddedBy } from "@/features/garage/components/added-by";
 import {
   INSPECTION_CONDITION_META,
   INSPECTION_KIND_LABELS,
@@ -22,6 +23,7 @@ import {
 } from "@/features/maintenance/constants";
 import { useDeleteInspection, useInspection } from "@/features/maintenance/hooks/use-maintenance";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { isNotFound } from "@/lib/api-error";
 import { formatDate, formatDistance } from "@/utils/format";
 
@@ -33,6 +35,7 @@ import { formatDate, formatDistance } from "@/utils/format";
 export function Component() {
   const { inspectionId = "" } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const vehicle = useActiveVehicle().activeVehicle;
   const {
     data: inspection,
@@ -86,6 +89,9 @@ export function Component() {
   }
 
   const { counts } = inspection;
+  const mayAdd = can("maintenance.create", vehicle.id);
+  const mayEdit = can("maintenance.update", vehicle.id, inspection);
+  const mayDelete = can("maintenance.delete", vehicle.id, inspection);
   const flagged = inspection.items.filter((item) => FLAGGED_CONDITIONS.includes(item.condition));
   const areas = INSPECTION_AREAS.flatMap(([area, name]) => {
     const items = inspection.items.filter((item) => item.area === area);
@@ -119,9 +125,10 @@ export function Component() {
               .filter(Boolean)
               .join(" · ")}
           </p>
+          <AddedBy record={inspection} vehicleId={inspection.vehicleId} />
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {counts.issues > 0 && (
+          {counts.issues > 0 && mayAdd && (
             <Button asChild>
               <Link to={`/maintenance/records/new?inspection=${inspection.id}`}>
                 <Wrench data-icon="inline-start" />
@@ -129,20 +136,24 @@ export function Component() {
               </Link>
             </Button>
           )}
-          <Button variant="outline" asChild>
-            <Link to={`/maintenance/inspections/${inspection.id}/edit`}>
-              <Pencil data-icon="inline-start" />
-              Edit
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            className="text-destructive hover:text-destructive"
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 data-icon="inline-start" />
-            Delete
-          </Button>
+          {mayEdit && (
+            <Button variant="outline" asChild>
+              <Link to={`/maintenance/inspections/${inspection.id}/edit`}>
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Link>
+            </Button>
+          )}
+          {mayDelete && (
+            <Button
+              variant="outline"
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 data-icon="inline-start" />
+              Delete
+            </Button>
+          )}
         </div>
       </section>
 
@@ -227,7 +238,12 @@ export function Component() {
           </CardContent>
         </Card>
       </div>
-      <RecordAttachments owner="inspection" ownerId={inspection.id} title="Photos" />
+      <RecordAttachments
+        owner="inspection"
+        ownerId={inspection.id}
+        title="Photos"
+        readOnly={!mayEdit}
+      />
 
       <ConfirmDialog
         open={deleting}

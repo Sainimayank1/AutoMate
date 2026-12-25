@@ -4,6 +4,7 @@ import { paginationQuerySchema } from "../api/pagination.js";
 import { optionalText } from "../common/fields.js";
 import { type DtcKind, MONITOR_NAMES, type MonitorStatus } from "./dtc.js";
 import { OBD_LIVE_PIDS, OBD_SCAN_PIDS, type ObdPid } from "./obd-pids.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /**
  * Saved fault code scans (Diagnostics phase 4). The web reads and decodes the car's replies; the
@@ -145,7 +146,7 @@ export const diagnosticScanListQuerySchema = paginationQuerySchema.extend({
 });
 export type DiagnosticScanListQuery = z.output<typeof diagnosticScanListQuerySchema>;
 
-export interface DiagnosticScan {
+export interface DiagnosticScan extends Authored {
   id: string;
   vehicleId: string;
   scannedAt: string;

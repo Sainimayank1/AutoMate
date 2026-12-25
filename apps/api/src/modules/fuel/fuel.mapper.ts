@@ -96,6 +96,8 @@ export function toFuelEntry(
     distanceKm,
     mileage: mileage?.toFixed(2) ?? null,
     mileageStatus: status,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

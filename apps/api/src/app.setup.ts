@@ -76,6 +76,8 @@ export function configureApp(app: NestExpressApplication): void {
     inflate: false,
     type: (req: IncomingMessage) => isJson(req) && isRestore(req) && signedIn(req),
   });
+  // After the body parsers, so the context is the one the guards and services run in.
+  app.use((req: Request, _res: Response, next: NextFunction) => currentRequest.run(req, next));
   app.enableCors({
     // "*" is rejected in production by env validation.
     origin: origins.includes("*") ? true : origins,
@@ -154,7 +156,6 @@ function setupPerformanceDashboard(
   app.use((req: Request, res: Response, next: NextFunction) =>
     SECRET_PATH.test(req.url) ? next() : toolkit.middleware(req, res, next),
   );
-  app.use((req: Request, _res: Response, next: NextFunction) => currentRequest.run(req, next));
   app.getHttpServer().on("close", () => void toolkit.close());
 }
 

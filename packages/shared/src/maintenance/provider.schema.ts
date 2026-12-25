@@ -49,6 +49,8 @@ export const providerListQuerySchema = paginationQuerySchema.extend({
   search: z.string().trim().max(80).optional(),
   preferred: z.stringbool().optional(),
   archived: z.stringbool().default(false),
+  /** On a shared vehicle: its owner's workshops. */
+  vehicleId: z.uuid().optional(),
 });
 
 export type CreateProviderValues = z.output<typeof createProviderSchema>;

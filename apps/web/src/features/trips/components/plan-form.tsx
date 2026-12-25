@@ -39,6 +39,7 @@ import { PlacesFields, RoutePreview } from "@/features/trips/components/trip-pla
 import { TripTypesDialog } from "@/features/trips/components/trip-types-dialog";
 import { useTripCategories } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
+import { useSharedVehicleId } from "@/hooks/use-can";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import {
@@ -181,7 +182,8 @@ function PlanFields({
   const form = useFormContext<PlanFormValues>();
   const { control } = form;
   const values = useWatch({ control });
-  const categories = (useTripCategories().data ?? []).filter(
+  const sharedId = useSharedVehicleId(values.vehicleId);
+  const categories = (useTripCategories(values.vehicleId).data ?? []).filter(
     (category) => !category.archivedAt || category.id === values.categoryId,
   );
   const [managing, setManaging] = useState(false);
@@ -302,15 +304,18 @@ function PlanFields({
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Manage trip types"
-                  onClick={() => setManaging(true)}
-                >
-                  <Settings2 />
-                </Button>
+                {/* On someone else's vehicle the types are its owner's. */}
+                {!sharedId && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Manage trip types"
+                    onClick={() => setManaging(true)}
+                  >
+                    <Settings2 />
+                  </Button>
+                )}
               </div>
             )}
           />

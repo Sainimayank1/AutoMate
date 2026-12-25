@@ -37,6 +37,7 @@ function sources() {
 const service = (deps: ReturnType<typeof sources>) =>
   new DashboardService(
     deps.vehicles as never,
+    {} as never, // access: only `dismiss` asks it
     deps.figures as never,
     deps.fuel as never,
     deps.maintenance as never,

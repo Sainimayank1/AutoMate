@@ -117,6 +117,8 @@ The Garage manages all vehicles owned or tracked by the user.
 - View complete vehicle history
 - Manage multiple vehicles
 - Vehicle profile completion indicator
+- Share a vehicle with other accounts by role (co-owner, admin, driver, viewer), with an activity history
+- Transfer a vehicle to a new owner, keeping its history
 
 ### Ownership types
 

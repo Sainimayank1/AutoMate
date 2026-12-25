@@ -25,8 +25,8 @@ import {
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   BulkCreateSchedulesDto,
@@ -55,11 +55,12 @@ export class MaintenanceController {
   ) {}
 
   @Get("maintenance-overview")
+  @VehicleAccess("maintenance.read")
   @ApiOperation({ summary: "Maintenance state, due items and spending for a vehicle" })
   @ApiEnvelopeResponse(OVERVIEW_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   overview(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: MaintenanceOverviewQueryDto,
   ): Promise<MaintenanceOverview> {
@@ -67,13 +68,14 @@ export class MaintenanceController {
   }
 
   @Get("maintenance-schedules")
+  @VehicleAccess("maintenance.read")
   @ApiOperation({
     summary: "A vehicle's maintenance schedules, most urgent first, a page at a time",
   })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: ScheduleListQueryDto,
   ): Promise<Paginated<MaintenanceSchedule>> {
@@ -81,11 +83,12 @@ export class MaintenanceController {
   }
 
   @Get("maintenance-schedules/:id")
+  @VehicleAccess("maintenance.read", ofRecord("maintenanceSchedule"))
   @ApiOperation({ summary: "One schedule with its due figures" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   get(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<MaintenanceSchedule> {
@@ -93,13 +96,14 @@ export class MaintenanceController {
   }
 
   @Get("maintenance-analytics")
+  @VehicleAccess("maintenance.read")
   @ApiOperation({
     summary: "Spending, visits, frequency, replacements and rule-based insights for a period",
   })
   @ApiEnvelopeResponse(ANALYTICS_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   analytics(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: MaintenanceAnalyticsQueryDto,
   ): Promise<MaintenanceAnalytics> {
@@ -107,22 +111,24 @@ export class MaintenanceController {
   }
 
   @Get("maintenance-plan")
+  @VehicleAccess("maintenance.read")
   @ApiOperation({ summary: "Open one-time jobs and the total of their estimates (not spend)" })
   @ApiEnvelopeResponse(PLAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   plan(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
   ): Promise<MaintenancePlanSummary> {
     return this.maintenance.plan(user.id, vehicleId);
   }
 
   @Post("maintenance-schedules/bulk")
+  @VehicleAccess("maintenance.create")
   @ApiOperation({ summary: "Add several schedules at once (a reviewed template), all or none" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
   createMany(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Body() body: BulkCreateSchedulesDto,
   ): Promise<MaintenanceSchedule[]> {
@@ -130,11 +136,12 @@ export class MaintenanceController {
   }
 
   @Post("maintenance-schedules")
+  @VehicleAccess("maintenance.create")
   @ApiOperation({ summary: "Add a schedule (repeating by km and/or months, or one-time)" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
   create(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Body() body: CreateScheduleDto,
   ): Promise<MaintenanceSchedule> {
@@ -142,12 +149,13 @@ export class MaintenanceController {
   }
 
   @Patch("maintenance-schedules/:id")
+  @VehicleAccess("maintenance.update", ofRecord("maintenanceSchedule"))
   @Preconditioned()
   @ApiOperation({ summary: "Change a schedule (null clears a field)" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateScheduleDto,
@@ -157,12 +165,13 @@ export class MaintenanceController {
   }
 
   @Post("maintenance-schedules/:id/pause")
+  @VehicleAccess("maintenance.update", ofRecord("maintenanceSchedule"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Pause a schedule (kept, not counted as due)" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   pause(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<MaintenanceSchedule> {
@@ -170,12 +179,13 @@ export class MaintenanceController {
   }
 
   @Post("maintenance-schedules/:id/resume")
+  @VehicleAccess("maintenance.update", ofRecord("maintenanceSchedule"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Resume a paused schedule" })
   @ApiEnvelopeResponse(SCHEDULE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   resume(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<MaintenanceSchedule> {
@@ -183,12 +193,13 @@ export class MaintenanceController {
   }
 
   @Delete("maintenance-schedules/:id")
+  @VehicleAccess("maintenance.delete", ofRecord("maintenanceSchedule"))
   @Preconditioned()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a schedule" })
   @ApiErrorResponses(400, 401, 404, 409)
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,

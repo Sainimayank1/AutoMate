@@ -36,6 +36,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RecordAttachments } from "@/features/attachments/components/record-attachments";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { InspectDialog, RemoveDialog } from "@/features/maintenance/components/component-dialogs";
 import {
   COMPONENT_STATUS_META,
@@ -49,6 +50,7 @@ import {
 import { useComponent, useDeleteComponent } from "@/features/maintenance/hooks/use-maintenance";
 import { kindGroup, lifeText, warrantyText } from "@/features/maintenance/utils/component-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { isNotFound } from "@/lib/api-error";
 import {
   distanceLabel,
@@ -75,6 +77,7 @@ const HISTORY_LABELS: Record<ComponentHistoryEntry["type"], string> = {
 export function Component() {
   const { componentId = "" } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const vehicle = useActiveVehicle().activeVehicle;
   const { data: part, isPending, error, refetch } = useComponent(vehicle?.id ?? "", componentId);
   const remove = useDeleteComponent();
@@ -127,6 +130,9 @@ export function Component() {
   const meta = COMPONENT_STATUS_META[part.status];
   const Icon = GROUP_ICONS[kindGroup(part.kind) as MaintenanceGroupKey];
   const fitted = part.state === "INSTALLED";
+  const mayAdd = can("maintenance.create", vehicle.id);
+  const mayEdit = can("maintenance.update", vehicle.id, part);
+  const mayDelete = can("maintenance.delete", vehicle.id, part);
   return (
     <PageContainer>
       <section className="flex flex-wrap items-start justify-between gap-4">
@@ -157,45 +163,60 @@ export function Component() {
                   .filter(Boolean)
                   .join(" · ") || componentKindName(part.kind)}
               </p>
+              <AddedBy record={part} vehicleId={part.vehicleId} />
             </div>
           </div>
         </div>
         {fitted && (
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" onClick={() => setDialog("inspect")}>
-              <ScanSearch data-icon="inline-start" />
-              Record inspection
-            </Button>
-            <Button asChild>
-              <Link to={`/maintenance/components/${part.id}/replace`}>
-                <RefreshCw data-icon="inline-start" />
-                Replace
-              </Link>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="More actions">
-                  <MoreVertical />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild>
-                  <Link to={`/maintenance/components/${part.id}/edit`}>
-                    <Pencil />
-                    Edit
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setDialog("remove")}>
-                  <Unplug />
-                  Mark removed
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
-                  <Trash2 />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {mayAdd && (
+              <Button variant="outline" onClick={() => setDialog("inspect")}>
+                <ScanSearch data-icon="inline-start" />
+                Record inspection
+              </Button>
+            )}
+            {mayEdit && (
+              <Button asChild>
+                <Link to={`/maintenance/components/${part.id}/replace`}>
+                  <RefreshCw data-icon="inline-start" />
+                  Replace
+                </Link>
+              </Button>
+            )}
+            {(mayEdit || mayDelete) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" aria-label="More actions">
+                    <MoreVertical />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {mayEdit && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link to={`/maintenance/components/${part.id}/edit`}>
+                          <Pencil />
+                          Edit
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setDialog("remove")}>
+                        <Unplug />
+                        Mark removed
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {mayDelete && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => setDialog("delete")}>
+                        <Trash2 />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         )}
       </section>
@@ -317,7 +338,12 @@ export function Component() {
               </CardContent>
             </Card>
           )}
-          <RecordAttachments owner="component" ownerId={part.id} title="Warranty card & photos" />
+          <RecordAttachments
+            owner="component"
+            ownerId={part.id}
+            title="Warranty card & photos"
+            readOnly={!mayEdit}
+          />
         </div>
       </div>
 

@@ -17,7 +17,7 @@ import type {
   Prisma,
   VehicleManual as VehicleManualRow,
 } from "@/generated/prisma/client";
-import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
 
 import { pickManual } from "./manual-match";
 import {
@@ -50,13 +50,14 @@ const toExchange = (row: AssistantQuestion): AssistantExchange => ({
 
 /**
  * Questions about a vehicle, answered from its owner's manual, and the vehicle's history of them
- * (docs/architecture/assistant.md).
+ * (docs/architecture/assistant.md). Each person's questions are their own, also on a shared vehicle;
+ * the RAG service gets the manual and the question, never a record.
  */
 @Injectable()
 export class AssistantService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly vehicles: VehiclesService,
+    private readonly access: VehicleAccessService,
     private readonly rag: RagClient,
   ) {}
 
@@ -92,7 +93,7 @@ export class AssistantService {
     vehicleId: string,
     query: AssistantHistoryQuery,
   ): Promise<Paginated<AssistantExchange>> {
-    await this.vehicles.findOwned(userId, vehicleId);
+    await this.access.require(userId, vehicleId, "assistant.use");
     const where: Prisma.AssistantQuestionWhereInput = { userId, vehicleId };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.assistantQuestion.findMany({
@@ -106,7 +107,7 @@ export class AssistantService {
   }
 
   async clearHistory(userId: string, vehicleId: string): Promise<void> {
-    await this.vehicles.findOwned(userId, vehicleId);
+    await this.access.require(userId, vehicleId, "assistant.use");
     await this.prisma.assistantQuestion.deleteMany({ where: { userId, vehicleId } });
   }
 
@@ -158,9 +159,9 @@ export class AssistantService {
     return manual;
   }
 
-  /** Ownership first: another account's vehicle is 404 whatever the assistant's state. */
+  /** Access first: a vehicle the user can't reach is 404 whatever the assistant's state. */
   private async manualFor(userId: string, vehicleId: string): Promise<VehicleManualRow | null> {
-    const vehicle = await this.vehicles.findOwned(userId, vehicleId);
+    const { vehicle } = await this.access.require(userId, vehicleId, "assistant.use");
     const manuals = await this.prisma.vehicleManual.findMany({
       where: { make: { equals: vehicle.make.trim(), mode: "insensitive" } },
     });

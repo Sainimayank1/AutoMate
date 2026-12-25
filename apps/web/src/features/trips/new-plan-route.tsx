@@ -15,7 +15,7 @@ import { accountToday } from "@/utils/account-time";
 
 /** `/trips/plan[?vehicle=<id>]`: plan a trip; the budget starts from the vehicle's fuel figures. */
 export function Component() {
-  const garage = useActiveVehicle();
+  const garage = useActiveVehicle("trips.create");
   const vehicles = useVehicles();
   const [params] = useSearchParams();
   const list = vehicles.data ?? [];

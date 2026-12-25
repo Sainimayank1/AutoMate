@@ -26,6 +26,7 @@ Baseline controls in Phase 0 and the rules every module follows. Related: [backe
 ## 2. Rules for every module
 
 - **Ownership on every query.** Include `userId: user.id` (from `@CurrentUser()`) in every `where`, including updates and deletes (`updateMany`/`deleteMany` with `userId`, or find-then-check). Return 404 for another user's records, not 403.
+- **Shared vehicles.** Put `@VehicleAccess(permission, …)` on every route about a vehicle or its records and take the account from `@RecordOwner()`; raw SQL must filter by `vehicle_id` itself. Rules: [vehicle-sharing.md §2](vehicle-sharing.md#2-how-a-request-is-authorised).
 - **Never trust ids from the body for ownership.** `userId` comes from the token only; `vehicleId` from the body must be checked against the user.
 - **Validate everything** with a shared Zod schema. Bound string lengths and numeric ranges (odometer, amounts) so huge inputs are rejected.
 - **No raw SQL with string interpolation.** Use Prisma queries or tagged `$queryRaw` templates (parameterised); never `$queryRawUnsafe` with user input.

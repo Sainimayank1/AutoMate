@@ -15,7 +15,7 @@ import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
 import { PrismaService } from "@/database/prisma.service";
 import type { Prisma, Reminder as ReminderRow } from "@/generated/prisma/client";
-import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
 import { RegionalService } from "@/regional/regional.service";
 
 const NOT_FOUND = "Reminder not found";
@@ -40,18 +40,18 @@ function toReminder(row: ReminderRow, today: string): Reminder {
   };
 }
 
-/** The user's own reminders (M10): a date, an optional vehicle and how many days before. */
+/** The user's own reminders (M10), private even on a shared vehicle: a date, an optional vehicle and how many days before. */
 @Injectable()
 export class RemindersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly vehicles: VehiclesService,
+    private readonly access: VehicleAccessService,
     private readonly regional: RegionalService,
   ) {}
 
   /** Open ones soonest first; done ones latest done first. */
   async list(userId: string, { status, vehicleId, ...page }: ReminderListQuery) {
-    if (vehicleId) await this.vehicles.findOwned(userId, vehicleId);
+    if (vehicleId) await this.access.require(userId, vehicleId, "vehicle.read");
     const where = {
       userId,
       doneAt: status === "done" ? { not: null } : null,
@@ -97,7 +97,7 @@ export class RemindersService {
       }),
     );
     if (replayed) return this.get(userId, replayed);
-    if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
+    if (values.vehicleId) await this.access.require(userId, values.vehicleId, "vehicle.read");
     const row = await this.prisma.reminder.create({
       data: { ...values, ...(id && { id }), userId, dueDate: toDbDate(values.dueDate) },
     });
@@ -110,7 +110,7 @@ export class RemindersService {
     values: UpdateReminderValues,
     expected?: Date,
   ): Promise<Reminder> {
-    if (values.vehicleId) await this.vehicles.findOwned(userId, values.vehicleId);
+    if (values.vehicleId) await this.access.require(userId, values.vehicleId, "vehicle.read");
     const row = await this.prisma.$transaction(async (tx) => {
       assertUnchanged(await this.locked(tx, userId, id), expected);
       return tx.reminder.update({

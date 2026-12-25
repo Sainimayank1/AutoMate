@@ -12,6 +12,7 @@ import { Link } from "react-router";
 import { StatusBadge, type StatusTone } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { useDismissStatusItem } from "@/features/dashboard/hooks/use-dashboard";
+import { useCan } from "@/hooks/use-can";
 
 const TITLES: Record<VehicleStatus["level"], string> = {
   attention: "Attention required",
@@ -43,12 +44,16 @@ const SOURCE: Record<ItemSource, string> = {
 };
 
 /** Row surface by state (Stitch: red for overdue, amber for due, neutral otherwise). */
-const untrackedText = (areas: UntrackedArea[]) =>
-  areas.length > 1
-    ? "Maintenance and documents aren't tracked yet"
-    : areas[0] === "maintenance"
-      ? "Maintenance isn't tracked yet"
-      : "Documents aren't tracked yet";
+const untrackedText = (areas: UntrackedArea[], seesDocuments: boolean) =>
+  !seesDocuments
+    ? areas.includes("maintenance")
+      ? "Maintenance isn't tracked yet and your role doesn't show documents"
+      : "Your role doesn't show documents"
+    : areas.length > 1
+      ? "Maintenance and documents aren't tracked yet"
+      : areas[0] === "maintenance"
+        ? "Maintenance isn't tracked yet"
+        : "Documents aren't tracked yet";
 
 /**
  * Stitch "Dashboard" vehicle status, which is also the action centre: why the status is what it
@@ -58,6 +63,7 @@ const untrackedText = (areas: UntrackedArea[]) =>
  */
 export function StatusPanel({ status, vehicleId }: { status: VehicleStatus; vehicleId: string }) {
   const [expanded, setExpanded] = useState(false);
+  const can = useCan();
   const hidden = status.items.length - VISIBLE;
   const shown = expanded ? status.items : status.items.slice(0, VISIBLE);
   return (
@@ -72,7 +78,8 @@ export function StatusPanel({ status, vehicleId }: { status: VehicleStatus; vehi
         </h2>
         {status.untracked.length > 0 && (
           <p className="text-sm text-pretty text-muted-foreground">
-            {untrackedText(status.untracked)}, so AutoMate can&apos;t tell how the car is doing.
+            {untrackedText(status.untracked, can("documents.read", vehicleId))}, so AutoMate
+            can&apos;t tell how the car is doing.
           </p>
         )}
       </div>

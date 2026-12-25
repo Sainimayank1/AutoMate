@@ -197,7 +197,7 @@ function ReplaceFields({ part }: { part: VehicleComponentDetail }) {
   const { control } = form;
   const { errors } = form.formState;
   const values = useWatch({ control });
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(part.vehicleId).data ?? [];
 
   const date = (name: "date" | "warrantyUntil", label: string, pastOnly: boolean) => (
     <FormField

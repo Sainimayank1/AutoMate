@@ -41,7 +41,12 @@ export class RoutingService {
   constructor(private readonly config: ConfigService<Env, true>) {}
 
   async route(points: RoutePoint[]): Promise<RouteResult> {
-    const coordinates = points.map((point) => `${point.longitude},${point.latitude}`).join(";");
+    // Encoded, so a point can only ever be a point in the path, never change where this goes.
+    const coordinates = points
+      .map(
+        (point) => `${encodeURIComponent(point.longitude)},${encodeURIComponent(point.latitude)}`,
+      )
+      .join(";");
     const url = new URL(
       `${this.config.get("ROUTER_URL", { infer: true }).replace(/\/$/, "")}/route/v1/driving/${coordinates}`,
     );

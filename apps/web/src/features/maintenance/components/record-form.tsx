@@ -188,7 +188,7 @@ function RecordFields({
   const { errors } = form.formState;
   const values = useWatch({ control });
   const items = useFieldArray({ control, name: "items" });
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(vehicle.id).data ?? [];
   const choices = (useDiagnosticCodes(vehicle.id, { pageSize: 100 }).data?.items ?? []).map(
     ({ code }) => code,
   );

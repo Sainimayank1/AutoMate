@@ -50,7 +50,7 @@ import { deviceName } from "@/modules/auth/device";
 import { PasswordService } from "@/modules/auth/password.service";
 import { PwnedPasswordsService } from "@/modules/auth/pwned-passwords.service";
 import { UsersService } from "@/modules/users/users.service";
-import { VehiclesService } from "@/modules/vehicles/vehicles.service";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
 import { toRegional } from "@/regional/regional.service";
 import { RegionalService } from "@/regional/regional.service";
 import { SIGNATURE_BYTES, sniffType } from "@/storage/file-signature";
@@ -85,7 +85,7 @@ export class SettingsService {
     private readonly passwords: PasswordService,
     private readonly pwned: PwnedPasswordsService,
     private readonly codes: AuthCodesService,
-    private readonly vehicles: VehiclesService,
+    private readonly access: VehicleAccessService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly sweep: StorageSweepService,
     private readonly email: EmailService,
@@ -146,7 +146,7 @@ export class SettingsService {
     }
     const updated = await this.prisma.$transaction(async (tx) => {
       // Offers addressed to the old email aren't this account's any more.
-      await closeTransfersTo(tx, user.email);
+      await closeOffersTo(tx, user.email);
       return tx.user.update({
         where: { id: userId },
         data: { email, emailVerifiedAt: new Date() },
@@ -247,7 +247,10 @@ export class SettingsService {
     userId: string,
     values: UpdatePreferencesValues,
   ): Promise<UserPreferences> {
-    if (values.defaultVehicleId) await this.vehicles.findOwned(userId, values.defaultVehicleId);
+    if (values.defaultVehicleId) {
+      await this.access.require(userId, values.defaultVehicleId, "vehicle.read");
+    }
+    if (values.regional?.currency) await this.assertCurrencyFree(userId, values.regional.currency);
     const notifications = values.notifications ?? {};
     // Turning the email on starts it from now (no backlog); turning it off forgets that start.
     let notifyEmailSince: Date | null | undefined;
@@ -291,6 +294,22 @@ export class SettingsService {
       update: data,
     });
     return toPreferences(row, await this.lastEmail(userId));
+  }
+
+  /** Everyone on a shared vehicle reads its amounts in one currency (nothing is converted). */
+  private async assertCurrencyFree(userId: string, currency: string) {
+    if ((await this.regional.of(userId)).currency === currency) return;
+    const shared = await this.prisma.vehicleMember.count({
+      where: { OR: [{ userId }, { vehicle: { userId } }] },
+    });
+    if (shared) {
+      throw new ConflictException(
+        fieldError(
+          "regional.currency",
+          "You share a vehicle, and everyone on it uses the same currency. Stop sharing it first.",
+        ),
+      );
+    }
   }
 
   private async lastEmail(userId: string): Promise<Date | null> {
@@ -386,7 +405,7 @@ export class SettingsService {
     });
     await this.prisma.$transaction(async (tx) => {
       // The next account to register this email must not inherit its open offers.
-      await closeTransfersTo(tx, user.email);
+      await closeOffersTo(tx, user.email);
       await tx.user.delete({ where: { id: userId } });
     });
     await this.forget([
@@ -419,9 +438,13 @@ export class SettingsService {
   }
 }
 
-/** Open vehicle transfers offered to an email are cancelled when it leaves its account. */
-function closeTransfersTo(tx: Prisma.TransactionClient, email: string) {
-  return tx.vehicleTransfer.updateMany({
+/** Open transfers and invitations to an email are closed when it leaves its account. */
+async function closeOffersTo(tx: Prisma.TransactionClient, email: string) {
+  await tx.vehicleInvitation.updateMany({
+    where: { email: email.toLowerCase(), status: "PENDING" },
+    data: { status: "REVOKED", decidedAt: new Date() },
+  });
+  await tx.vehicleTransfer.updateMany({
     where: { toEmail: email.toLowerCase(), status: TransferStatus.PENDING },
     data: { status: TransferStatus.CANCELLED, decidedAt: new Date() },
   });

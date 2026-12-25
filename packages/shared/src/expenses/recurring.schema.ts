@@ -11,6 +11,7 @@ import {
 } from "../common/fields.js";
 import { PaymentMethod } from "../common/payment-method.js";
 import type { ExpenseCategoryRef } from "./expense.schema.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /**
  * Recurring payments and vehicle loans (Expenses phase 4, docs/architecture/expenses.md §6). A
@@ -159,7 +160,7 @@ export interface RecurringPayment {
   loan: { loanId: string; number: number; of: number; principal: string; interest: string } | null;
 }
 
-export interface RecurringExpense {
+export interface RecurringExpense extends Authored {
   id: string;
   vehicleId: string;
   title: string;
@@ -251,7 +252,7 @@ export interface LoanRateChange {
   keepEmi: boolean;
 }
 
-export interface VehicleLoan {
+export interface VehicleLoan extends Authored {
   id: string;
   vehicleId: string;
   lender: string;
