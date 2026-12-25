@@ -32,9 +32,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       query: {
         $allModels: {
           $allOperations: ({ model, operation, args, query }) =>
-            query(
-              scopedArgs(model, operation, args, currentActorId(), guestScope()) as typeof args,
-            ),
+            query(scopedArgs(model, operation, args, currentActorId(), guestScope())),
         },
       },
     }) as unknown as this;

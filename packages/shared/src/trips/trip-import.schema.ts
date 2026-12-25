@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { ImportRowStatus } from "../expenses/import.schema.js";
+import { IMPORT_MAX_CHARS, type ImportRowStatus } from "../expenses/import.schema.js";
 
 /**
  * Trips CSV import (Trips phase 9, docs/architecture/trips.md §1 "Import and export"): any CSV,
@@ -29,7 +29,7 @@ export const tripImportSchema = z.object({
     .string("Choose a CSV file")
     .min(1, "Choose a CSV file")
     // Inside the API's JSON body limit, as for expenses (about 500 rows).
-    .max(80_000, "Use a file under 80 KB (about 500 rows)"),
+    .max(IMPORT_MAX_CHARS, "Use a file under 80 KB (about 500 rows)"),
   /** Trip field → the file's column header; unmapped fields stay empty. */
   columns: z.partialRecord(z.enum(TRIP_IMPORT_FIELDS), z.string().trim().min(1).max(120)),
   /** Import rows that look like trips already recorded too. */
