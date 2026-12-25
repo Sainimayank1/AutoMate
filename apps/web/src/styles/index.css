@@ -179,6 +179,31 @@
   }
 }
 
+/* The full-screen loader (components/feedback/drive-loader.tsx): transform and opacity only. */
+@keyframes drive {
+  to {
+    transform: translateX(-720px); /* one scene width, in SVG units */
+  }
+}
+@keyframes suspension {
+  to {
+    transform: translateY(-2px);
+  }
+}
+@keyframes streak {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.6;
+  }
+  to {
+    transform: translateX(-56px);
+    opacity: 0;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
