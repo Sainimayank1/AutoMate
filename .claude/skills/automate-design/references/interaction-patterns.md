@@ -81,7 +81,7 @@ The confirm button is always verb + object, and never focused by default for des
 Rules:
 
 - Wrap non-essential motion in `motion-safe:`. Respect `prefers-reduced-motion`.
-- **Banned:** bounce, spring overshoot, parallax, auto-playing carousels, count-up numbers, animated gradients, hover lift and shadow on cards, page-transition animations.
+- **Banned:** bounce, spring overshoot, parallax, auto-playing carousels, count-up numbers, animated gradients, hover lift and shadow on cards, page-transition animations. The one exception is the full-screen loader (`DriveLoader`, Stitch "App Loader"), whose city passes in parallax.
 - Animate only `opacity` and `transform` (plus SVG `stroke-dashoffset` for gauges), never layout properties.
 
 ## Keyboard shortcuts (desktop)
