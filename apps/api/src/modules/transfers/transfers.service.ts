@@ -9,6 +9,7 @@ import {
   TRANSFER_CODE_LENGTH,
   TRANSFER_EXPIRY_DAYS,
   type TransferListQuery,
+  VEHICLE_ROLE_LABELS,
   type VehicleTransfer,
   zonedInstant,
 } from "@automate/shared";
@@ -22,13 +23,25 @@ import {
 
 import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { PrismaService } from "@/database/prisma.service";
-import { type Prisma, TransferStatus } from "@/generated/prisma/client";
-import { BackupService } from "@/modules/backup/backup.service";
+import {
+  type Prisma,
+  TransferStatus,
+  type VehicleTransfer as VehicleTransferRow,
+} from "@/generated/prisma/client";
+import { forgetVehicle, nameOf, tell } from "@/modules/sharing/sharing-events";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
+import { VehicleActivityService } from "@/modules/vehicles/access/vehicle-activity.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
+import { handOver } from "./hand-over";
+
+const WITH = {
+  fromUser: { select: { name: true, email: true } },
+  vehicle: { select: { members: { select: { user: { select: { email: true } } } } } },
+} as const satisfies Prisma.VehicleTransferInclude;
 type TransferRow = Prisma.VehicleTransferGetPayload<{
-  include: { fromUser: { select: { name: true; email: true } } };
+  include: typeof WITH;
 }>;
 
 const GONE = "This transfer is no longer open.";
@@ -40,11 +53,11 @@ const newCode = () =>
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
 
 /**
- * Direct vehicle transfer between accounts (docs/architecture/backup.md §transfer): the owner
- * offers a vehicle to an email address and gets a one-time code to give the buyer; the account with
- * that email accepts or declines with the code within TRANSFER_EXPIRY_DAYS. Emails aren't verified,
- * so the code, not the address, is what proves the right person is taking the vehicle. Accepting
- * moves the vehicle and everything recorded against it (BackupService.moveVehicle). The sender
+ * Moving a vehicle to another account (docs/architecture/vehicle-sharing.md §5): the owner offers it
+ * to an email address and gets a one-time code to give the recipient; the account with that email
+ * accepts or declines with the code within TRANSFER_EXPIRY_DAYS. Nothing changes before that.
+ * Accepting gives them the same vehicle, with its id, records, files and authors (hand-over.ts), in
+ * one transaction. It's a change in AutoMate only, never the registration (RC) transfer. The sender
  * never learns whether the email has an account.
  */
 @Injectable()
@@ -54,59 +67,80 @@ export class TransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
-    private readonly backup: BackupService,
+    private readonly access: VehicleAccessService,
+    private readonly activity: VehicleActivityService,
     private readonly regional: RegionalService,
   ) {}
 
   async create(
     userId: string,
-    { vehicleId, email }: CreateTransferValues,
+    { vehicleId, email, keepAccessAs, keepMembers }: CreateTransferValues,
   ): Promise<VehicleTransfer> {
-    const vehicle = await this.vehicles.findOwned(userId, vehicleId);
-    const sender = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    // Only the owner has this permission; a member gets 403, anyone else 404.
+    await this.access.require(userId, vehicleId, "vehicle.transfer");
     const toEmail = email.toLowerCase();
-    if (toEmail === sender.email.toLowerCase()) {
+    if (toEmail === (await this.emailOf(userId))) {
       throw new BadRequestException(fieldError("email", "That's your own account"));
-    }
-    const open = await this.prisma.vehicleTransfer.findFirst({
-      where: { vehicleId, status: TransferStatus.PENDING, expiresAt: { gt: new Date() } },
-    });
-    if (open) {
-      throw new ConflictException("This vehicle already has a transfer waiting. Cancel it first.");
     }
     // Shown to the sender once; only its hash is kept.
     const code = newCode();
     // Open to the end of the last day on the sender's clock.
     const { timeZone } = await this.regional.of(userId);
     const lastDay = addDays(todayIn(timeZone), TRANSFER_EXPIRY_DAYS);
-    const row = await this.prisma.vehicleTransfer.create({
-      data: {
-        codeHash: hashCode(code).toString("hex"),
-        fromUserId: userId,
-        vehicleId,
-        vehicleName: [vehicle.make, vehicle.model, vehicle.variant].filter(Boolean).join(" "),
-        registrationNumber: vehicle.registrationNumber,
-        toEmail,
-        expiresAt: new Date(zonedInstant(addDays(lastDay, 1), timeZone).getTime() - 1),
-      },
-      include: { fromUser: { select: { name: true, email: true } } },
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Locked, so two offers sent together can't both be open.
+      const vehicle = await this.vehicles.lockOwned(userId, vehicleId, tx);
+      const open = await tx.vehicleTransfer.count({
+        where: { vehicleId, status: TransferStatus.PENDING, expiresAt: { gt: new Date() } },
+      });
+      if (open) {
+        throw new ConflictException(
+          "This vehicle already has a transfer waiting. Cancel it first.",
+        );
+      }
+      const created = await tx.vehicleTransfer.create({
+        data: {
+          codeHash: hashCode(code).toString("hex"),
+          fromUserId: userId,
+          vehicleId,
+          vehicleName: nameOf(vehicle),
+          registrationNumber: vehicle.registrationNumber,
+          toEmail,
+          keepAccessAs: keepAccessAs ?? null,
+          keepMembers,
+          expiresAt: new Date(zonedInstant(addDays(lastDay, 1), timeZone).getTime() - 1),
+        },
+        include: WITH,
+      });
+      await this.activity.record(
+        {
+          vehicleId,
+          actorId: userId,
+          action: "transfer.offered",
+          area: "sharing",
+          subject: toEmail,
+        },
+        tx,
+      );
+      return created;
     });
     this.logger.log(`Transfer ${row.id} offered`);
     return { ...this.present(row, "outgoing"), code };
   }
 
-  async list(userId: string, { direction, ...page }: TransferListQuery) {
-    const where: Prisma.VehicleTransferWhereInput =
+  async list(userId: string, { direction, vehicleId, ...page }: TransferListQuery) {
+    const side: Prisma.VehicleTransferWhereInput =
       direction === "outgoing"
         ? { fromUserId: userId }
         : {
             toEmail: await this.emailOf(userId),
             OR: [{ status: TransferStatus.PENDING }, { toUserId: userId }],
           };
+    const where = { ...side, ...(vehicleId && { vehicleId }) };
     const [rows, total] = await Promise.all([
       this.prisma.vehicleTransfer.findMany({
         where,
-        include: { fromUser: { select: { name: true, email: true } } },
+        include: WITH,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         ...pageArgs(page),
       }),
@@ -118,46 +152,107 @@ export class TransfersService {
     );
   }
 
-  /** The recipient takes the vehicle. */
+  /** The recipient takes the vehicle: all of it, or (any check failing) nothing changes. */
   async accept(userId: string, id: string, code: string): Promise<VehicleTransfer> {
-    const row = await this.incoming(userId, id, code);
-    await this.assertSameCurrency(row.fromUserId, userId);
-    // Claimed first, so two accepts can't both move it.
-    const claimed = await this.prisma.vehicleTransfer.updateMany({
-      where: { id, status: TransferStatus.PENDING },
-      data: { status: TransferStatus.ACCEPTED, toUserId: userId, decidedAt: new Date() },
-    });
-    if (!claimed.count || !row.vehicleId) throw new ConflictException(GONE);
-    let vehicleId: string;
-    try {
-      vehicleId = await this.backup.moveVehicle(row.fromUserId, userId, row.vehicleId);
-    } catch (error) {
-      await this.prisma.vehicleTransfer.update({
-        where: { id },
-        data: { status: TransferStatus.PENDING, toUserId: null, decidedAt: null },
-      });
-      throw error;
-    }
+    const offer = await this.incoming(userId, id, code);
+    const { vehicleId, fromUserId } = offer;
+    if (!vehicleId) throw new ConflictException(GONE);
+    await this.assertSameCurrency(fromUserId, userId);
+    const row = await this.prisma.$transaction(
+      async (tx) => {
+        // Claimed first, so two accepts (or an accept and a cancel) can't both win.
+        const claimed = await tx.vehicleTransfer.updateMany({
+          where: { id, status: TransferStatus.PENDING, expiresAt: { gt: new Date() } },
+          data: { status: TransferStatus.ACCEPTED, toUserId: userId, decidedAt: new Date() },
+        });
+        if (!claimed.count) throw new ConflictException(GONE);
+        const vehicle = await this.vehicles.lockOwned(fromUserId, vehicleId, tx);
+        const { registrationNumber } = vehicle;
+        if (await tx.vehicle.count({ where: { userId, registrationNumber } })) {
+          throw new ConflictException(
+            "A vehicle with this registration is already in your garage.",
+          );
+        }
+        await handOver(tx, { vehicleId, from: fromUserId, to: userId });
+        await this.moveAccess(tx, { ...offer, vehicleId }, userId, nameOf(vehicle));
+        return tx.vehicleTransfer.findUniqueOrThrow({ where: { id }, include: WITH });
+      },
+      // A long history is many rows; the vehicle stays locked, so nothing changes meanwhile.
+      { timeout: 30_000 },
+    );
     this.logger.log(`Transfer ${id} accepted`);
-    return this.present(
-      await this.prisma.vehicleTransfer.update({
-        where: { id },
-        data: { vehicleId },
-        include: { fromUser: { select: { name: true, email: true } } },
-      }),
-      "incoming",
+    return this.present(row, "incoming");
+  }
+
+  /** Who can open the vehicle once it has its new owner, and telling the people it changes. */
+  private async moveAccess(
+    tx: Prisma.TransactionClient,
+    {
+      vehicleId,
+      fromUserId,
+      keepAccessAs,
+      keepMembers,
+    }: VehicleTransferRow & { vehicleId: string },
+    toUserId: string,
+    vehicle: string,
+  ) {
+    const to = await tx.user.findUniqueOrThrow({ where: { id: toUserId } });
+    // The sender's invitations end with their ownership; the new owner is no longer a member.
+    await tx.vehicleInvitation.updateMany({
+      where: { vehicleId, status: "PENDING" },
+      data: { status: "REVOKED", decidedAt: new Date() },
+    });
+    await tx.vehicleMember.deleteMany({ where: { vehicleId, userId: toUserId } });
+    if (!keepMembers) {
+      const members = await tx.vehicleMember.findMany({ where: { vehicleId } });
+      const ids = members.map((member) => member.userId);
+      await tx.vehicleMember.deleteMany({ where: { vehicleId } });
+      await forgetVehicle(tx, vehicleId, ids);
+      await tell(tx, ids, {
+        kind: "share.removed",
+        title: `You no longer have access to ${vehicle}`,
+        body: "It has a new owner. The records you added stay with the vehicle.",
+        href: "/garage",
+        vehicleId: null,
+      });
+    }
+    if (keepAccessAs) {
+      await tx.vehicleMember.create({
+        data: { vehicleId, userId: fromUserId, role: keepAccessAs, invitedById: toUserId },
+      });
+    } else {
+      await forgetVehicle(tx, vehicleId, [fromUserId]);
+    }
+    await tell(tx, [fromUserId], {
+      kind: "transfer.accepted",
+      title: `${to.name} now owns ${vehicle}`,
+      body: keepAccessAs
+        ? `They accepted your transfer. You still have access as ${VEHICLE_ROLE_LABELS[keepAccessAs]}.`
+        : "They accepted your transfer. It's no longer in your garage.",
+      href: keepAccessAs ? `/garage/${vehicleId}` : "/garage",
+      vehicleId: keepAccessAs ? vehicleId : null,
+    });
+    await this.activity.record(
+      {
+        vehicleId,
+        actorId: toUserId,
+        action: "transfer.completed",
+        area: "sharing",
+        subject: to.name,
+      },
+      tx,
     );
   }
 
   async decline(userId: string, id: string, code: string): Promise<VehicleTransfer> {
     await this.incoming(userId, id, code);
-    return this.close(id, TransferStatus.DECLINED, "incoming", { toUserId: userId });
+    return this.close(userId, id, TransferStatus.DECLINED);
   }
 
   async cancel(userId: string, id: string): Promise<VehicleTransfer> {
     const row = await this.prisma.vehicleTransfer.findFirst({ where: { id, fromUserId: userId } });
     if (!row) throw new NotFoundException("Transfer not found");
-    return this.close(id, TransferStatus.CANCELLED, "outgoing");
+    return this.close(userId, id, TransferStatus.CANCELLED);
   }
 
   /**
@@ -195,24 +290,38 @@ export class TransfersService {
     return row;
   }
 
-  private async close(
-    id: string,
-    status: TransferStatus,
-    direction: VehicleTransfer["direction"],
-    extra: Prisma.VehicleTransferUpdateManyMutationInput = {},
-  ) {
-    const closed = await this.prisma.vehicleTransfer.updateMany({
-      where: { id, status: TransferStatus.PENDING },
-      data: { status, decidedAt: new Date(), ...extra },
+  private async close(userId: string, id: string, status: "DECLINED" | "CANCELLED") {
+    const declined = status === TransferStatus.DECLINED;
+    return this.prisma.$transaction(async (tx) => {
+      const closed = await tx.vehicleTransfer.updateMany({
+        where: { id, status: TransferStatus.PENDING },
+        data: { status, decidedAt: new Date(), ...(declined && { toUserId: userId }) },
+      });
+      if (!closed.count) throw new ConflictException(GONE);
+      const row = await tx.vehicleTransfer.findUniqueOrThrow({ where: { id }, include: WITH });
+      if (row.vehicleId) {
+        await this.activity.record(
+          {
+            vehicleId: row.vehicleId,
+            actorId: userId,
+            action: declined ? "transfer.declined" : "transfer.cancelled",
+            area: "sharing",
+            subject: row.toEmail,
+          },
+          tx,
+        );
+      }
+      if (declined) {
+        await tell(tx, [row.fromUserId], {
+          kind: "transfer.declined",
+          title: `Your transfer of ${row.vehicleName} was declined`,
+          body: "You still own it. Nothing has changed.",
+          href: row.vehicleId ? `/garage/${row.vehicleId}` : "/garage",
+          vehicleId: row.vehicleId,
+        });
+      }
+      return this.present(row, declined ? "incoming" : "outgoing");
     });
-    if (!closed.count) throw new ConflictException(GONE);
-    return this.present(
-      await this.prisma.vehicleTransfer.findUniqueOrThrow({
-        where: { id },
-        include: { fromUser: { select: { name: true, email: true } } },
-      }),
-      direction,
-    );
   }
 
   private async emailOf(userId: string) {
@@ -236,6 +345,11 @@ export class TransfersService {
       expiresAt: row.expiresAt.toISOString(),
       decidedAt: row.decidedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
+      keepAccessAs: row.keepAccessAs,
+      membersKept:
+        row.keepMembers && row.status === TransferStatus.PENDING
+          ? (row.vehicle?.members ?? []).filter(({ user }) => user.email !== row.toEmail).length
+          : 0,
       vehicleId:
         direction === "incoming" && row.status === TransferStatus.ACCEPTED ? row.vehicleId : null,
       code: null,

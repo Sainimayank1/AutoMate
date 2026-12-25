@@ -370,7 +370,7 @@ export function DeleteAccountDialog(props: DialogProps) {
     <FormDialog
       {...props}
       title="Delete your account?"
-      description="Your vehicles, records, documents and their files are deleted for good. This can't be undone. Back up first if you might want them."
+      description="Your vehicles, records, documents and their files are deleted for good, also for the people you share a vehicle with; to keep one going, transfer it first. This can't be undone. Back up first if you might want them."
       formId="delete-account-form"
       submitting={form.formState.isSubmitting}
       submitLabel="Delete account"

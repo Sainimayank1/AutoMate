@@ -39,6 +39,8 @@ One in-app inbox for everything that needs attention, raised from the records th
   - **Limits:** calendar apps decide when to refresh (Google doesn't publish its interval; Mac lets you pick; iPhone follows Fetch New Data), so changes appear later, and it's never an alert. The app's servers fetch the link, so it must be the public API: a `localhost` link can't be subscribed (download the `.ics` to try it locally). On Render's free plan a sleeping API can take up to a minute to wake, and a fetch can time out; the app tries again on its next refresh. An always-on instance avoids that.
 - **Dashboard** (dashboard.md §6): a vehicle's due and overdue reminders are action-centre items ("Open reminder"); information-only items (severity `info`, such as a valid warranty) can be dismissed per vehicle (`user_preferences.dashboard_dismissed`), never anything to do; the hero has "Add reminder".
 
+- **Shared vehicles:** members get the notices their role may see, plus the sharing and transfer ones ([vehicle-sharing.md §8](vehicle-sharing.md#8-the-other-modules)).
+
 ## 2. API
 
 | Endpoint                                                                                                           | Notes                                                                                                                                                                                   |

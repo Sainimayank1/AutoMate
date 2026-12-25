@@ -1,4 +1,4 @@
-import { transferCodeSchema, type VehicleTransfer } from "@automate/shared";
+import { transferCodeSchema, VEHICLE_ROLE_LABELS, type VehicleTransfer } from "@automate/shared";
 import { CircleAlert, Inbox } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -93,6 +93,11 @@ function TransferCard({ transfer }: { transfer: VehicleTransfer }) {
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               Comes with fill-ups, expenses, service records, documents, trips and their files.
+              {transfer.keepAccessAs &&
+                ` ${transfer.otherParty.name ?? "The sender"} stays on as ${VEHICLE_ROLE_LABELS[transfer.keepAccessAs].toLowerCase()}.`}
+              {transfer.membersKept > 0 &&
+                ` ${transfer.membersKept === 1 ? "1 other member keeps" : `${transfer.membersKept} other members keep`} access.`}{" "}
+              This moves it in AutoMate only, not the RC.
             </p>
           </div>
         </div>

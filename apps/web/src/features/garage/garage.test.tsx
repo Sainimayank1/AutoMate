@@ -348,6 +348,8 @@ describe("vehicle transfer", () => {
     vehicleName: "Maruti Suzuki Victoris LXI",
     registrationNumber: "HR26EV4821",
     otherParty: { name: "Arjun Mehta", email: "arjun@example.test" },
+    keepAccessAs: null,
+    membersKept: 0,
     status: "PENDING",
     expiresAt: "2026-12-05T18:29:59.999Z",
     decidedAt: null,
@@ -434,12 +436,19 @@ describe("vehicle transfer", () => {
 
     await user.click(await screen.findByRole("button", { name: "Transfer vehicle" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await user.type(dialog.getByLabelText("Their account email"), "priya@example.test");
-    await user.click(dialog.getByRole("button", { name: "Send transfer request" }));
+    await user.type(dialog.getByLabelText("New owner's account email"), "priya@example.test");
+    // Nothing is sent before it's confirmed.
+    await user.click(dialog.getByRole("button", { name: "Send transfer offer" }));
+    expect(await dialog.findByText("Confirm that they take full control")).toBeInTheDocument();
+    expect(calls.some((call) => call.method === "post")).toBe(false);
+    await user.click(dialog.getByRole("checkbox", { name: /new owner takes full control/ }));
+    await user.click(dialog.getByRole("button", { name: "Send transfer offer" }));
     await waitFor(() =>
       expect(bodyOf(calls.find((call) => call.method === "post"))).toEqual({
         vehicleId: victoris.id,
         email: "priya@example.test",
+        keepAccessAs: null,
+        keepMembers: false,
       }),
     );
     // The one-time code is shown once, to pass on to the buyer.

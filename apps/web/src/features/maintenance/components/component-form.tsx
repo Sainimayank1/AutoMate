@@ -132,7 +132,7 @@ function ComponentFields({ creating, vehicle }: { creating: boolean; vehicle: Ve
   const form = useFormContext<ComponentFormValues>();
   const { control } = form;
   const values = useWatch({ control });
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(vehicle.id).data ?? [];
 
   const date = (name: "installedAt" | "warrantyUntil", label: string, pastOnly: boolean) => (
     <FormField

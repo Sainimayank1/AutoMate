@@ -18,6 +18,7 @@ import {
 } from "@/features/expenses/services/expense-service";
 import { vehicleKeys } from "@/features/garage/hooks/use-vehicles";
 import { maintenanceKeys } from "@/features/maintenance/hooks/maintenance-keys";
+import { useSharedVehicleId } from "@/hooks/use-can";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 
@@ -141,15 +142,16 @@ export function useExpense(id: string | undefined) {
 }
 
 /** The whole category tree, disabled ones included (pickers hide them). */
-export const expenseCategoriesQuery = () =>
+export const expenseCategoriesQuery = (sharedVehicleId?: string) =>
   queryOptions({
-    queryKey: expenseKeys.categories,
-    queryFn: expenseService.categories,
+    queryKey: [...expenseKeys.categories, ...(sharedVehicleId ? [sharedVehicleId] : [])],
+    queryFn: () => expenseService.categories(sharedVehicleId),
     staleTime: 5 * 60 * 1000,
   });
 
-export function useExpenseCategories() {
-  return useQuery(expenseCategoriesQuery());
+/** Yours, or with someone else's vehicle, its owner's. */
+export function useExpenseCategories(vehicleId?: string) {
+  return useQuery(expenseCategoriesQuery(useSharedVehicleId(vehicleId)));
 }
 
 /**

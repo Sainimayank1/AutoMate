@@ -2,6 +2,7 @@ import { tripLabel, type TripPlan } from "@automate/shared";
 import { CalendarPlus, Info } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Pager } from "@/components/common/pager";
 import { Segmented } from "@/components/common/segmented";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -74,9 +75,11 @@ export function Component() {
       tab="planner"
       actions={
         <>
-          <Button variant="outline" asChild>
-            <Link to="/trips/new">Log trip</Link>
-          </Button>
+          <Can to="trips.create">
+            <Button variant="outline" asChild>
+              <Link to="/trips/new">Log trip</Link>
+            </Button>
+          </Can>
           <Button asChild>
             <Link to={`/trips/plan${vehicleId ? `?vehicle=${vehicleId}` : ""}`}>
               <CalendarPlus data-icon="inline-start" />

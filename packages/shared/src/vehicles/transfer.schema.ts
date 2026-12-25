@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { paginationQuerySchema } from "../api/pagination.js";
 import { emailSchema } from "../auth/auth.schema.js";
+import { MEMBER_ROLES, type MemberRole } from "./sharing.schema.js";
 
 /** A transfer waits this long for the recipient. */
 export const TRANSFER_EXPIRY_DAYS = 7;
@@ -10,7 +11,12 @@ export const TRANSFER_EXPIRY_DAYS = 7;
 export const createTransferSchema = z.object({
   vehicleId: z.uuid("Choose a vehicle"),
   email: emailSchema,
+  /** The role you keep once it's theirs; left out or null: you lose access. */
+  keepAccessAs: z.enum(MEMBER_ROLES).nullish(),
+  /** Whether the people it's shared with keep their access. */
+  keepMembers: z.boolean().default(false),
 });
+export type CreateTransferInput = z.input<typeof createTransferSchema>;
 export type CreateTransferValues = z.output<typeof createTransferSchema>;
 
 /**
@@ -46,6 +52,8 @@ export type TransferDirection = (typeof TRANSFER_DIRECTIONS)[number];
 
 export const transferListQuerySchema = paginationQuerySchema.extend({
   direction: z.enum(TRANSFER_DIRECTIONS).default("incoming"),
+  /** One vehicle's transfers. */
+  vehicleId: z.uuid().optional(),
 });
 export type TransferListQuery = z.output<typeof transferListQuerySchema>;
 
@@ -63,7 +71,11 @@ export interface VehicleTransfer {
   expiresAt: string;
   decidedAt: string | null;
   createdAt: string;
-  /** The recipient's new vehicle, once accepted (incoming only). */
+  /** The role the sender keeps; null: none. */
+  keepAccessAs: MemberRole | null;
+  /** How many other people keep their access (0 when the sender removes them). */
+  membersKept: number;
+  /** The recipient's vehicle, once accepted (incoming only). */
   vehicleId: string | null;
   /** The acceptance code: only in the response that creates the offer, never shown again. */
   code: string | null;

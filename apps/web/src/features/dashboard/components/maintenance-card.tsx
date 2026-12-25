@@ -2,6 +2,7 @@ import type { DashboardMaintenance } from "@automate/shared";
 import { Wrench } from "lucide-react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DueSummary, ScheduleStatusBadge } from "@/features/maintenance/components/schedule-due";
@@ -75,12 +76,14 @@ export function MaintenanceCard({
           </p>
         )}
         <div className="mt-auto flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium">
-          <Link
-            to="/maintenance/records/new"
-            className="text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center"
-          >
-            Add service record
-          </Link>
+          <Can to="maintenance.create">
+            <Link
+              to="/maintenance/records/new"
+              className="text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center"
+            >
+              Add service record
+            </Link>
+          </Can>
           <Link
             to="/maintenance"
             className="text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center"
@@ -108,9 +111,11 @@ export function MaintenanceSetup() {
           Add a service schedule and AutoMate will tell you when it&apos;s due, by date or{" "}
           {distanceName(true)}, whichever comes first.
         </p>
-        <Button asChild size="sm" variant="outline" className="max-md:h-10">
-          <Link to="/maintenance/schedules/new">Add a schedule</Link>
-        </Button>
+        <Can to="maintenance.create">
+          <Button asChild size="sm" variant="outline" className="max-md:h-10">
+            <Link to="/maintenance/schedules/new">Add a schedule</Link>
+          </Button>
+        </Can>
       </CardContent>
     </Card>
   );

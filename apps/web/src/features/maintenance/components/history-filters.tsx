@@ -32,6 +32,7 @@ import {
   type useHistoryFilters,
 } from "@/features/maintenance/hooks/use-history-filters";
 import { useProviders } from "@/features/maintenance/hooks/use-maintenance";
+import { useActiveVehicle } from "@/hooks/use-active-vehicle";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   currencySymbol,
@@ -60,7 +61,7 @@ function Control({ label, id, children }: { label: string; id: string; children:
 
 /** The filter fields, edited as a draft and applied together (Stitch "Service History"). */
 function FilterFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(useActiveVehicle().activeVehicle?.id).data ?? [];
   const field = (key: HistoryFilterKey) => draft[key] ?? "";
   const update = (key: HistoryFilterKey, value: string) => setDraft({ ...draft, [key]: value });
   const date = (key: "from" | "to", label: string) => (
@@ -226,7 +227,7 @@ export function HistoryFilters({ filters }: { filters: Filters }) {
 
 /** The applied filters as removable chips. */
 export function HistoryFilterChips({ filters }: { filters: Filters }) {
-  const providers = useProviders().data ?? [];
+  const providers = useProviders(useActiveVehicle().activeVehicle?.id).data ?? [];
   const { filters: applied } = filters;
   const chips: { label: string; keys: HistoryFilterKey[] }[] = [];
   if (applied.from || applied.to) {

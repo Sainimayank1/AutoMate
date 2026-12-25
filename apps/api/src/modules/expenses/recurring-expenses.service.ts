@@ -436,6 +436,8 @@ export class RecurringExpensesService {
       loanId: row.loanId,
       next: open[0] ?? null,
       overdue: open.filter((payment) => payment.state === PaymentState.OVERDUE).length,
+      createdById: row.createdById,
+      updatedById: row.updatedById,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

@@ -12,6 +12,7 @@ import { Fuel, Gauge, Plus, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { FiguresAsOf } from "@/components/common/figures-as-of";
 import { InstallHint } from "@/components/common/install-hint";
 import { PageContainer } from "@/components/common/page-container";
@@ -418,12 +419,16 @@ function NoFigures() {
       description="Log a fill-up or an expense for this vehicle to see what it costs to run."
       action={
         <div className="flex flex-wrap justify-center gap-2">
-          <Button asChild>
-            <Link to="/fuel/new">Add fuel</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/expenses/new">Add expense</Link>
-          </Button>
+          <Can to="fuel.create">
+            <Button asChild>
+              <Link to="/fuel/new">Add fuel</Link>
+            </Button>
+          </Can>
+          <Can to="expense.create">
+            <Button asChild variant="outline">
+              <Link to="/expenses/new">Add expense</Link>
+            </Button>
+          </Can>
         </div>
       }
     />
@@ -439,9 +444,11 @@ function NoFillUps() {
       title="No fill-ups yet"
       description={`Log fill-ups (fill to full when you can) to see mileage and what fuel costs per ${distanceName()}.`}
       action={
-        <Button asChild>
-          <Link to="/fuel/new">Add fuel</Link>
-        </Button>
+        <Can to="fuel.create">
+          <Button asChild>
+            <Link to="/fuel/new">Add fuel</Link>
+          </Button>
+        </Can>
       }
     />
   );

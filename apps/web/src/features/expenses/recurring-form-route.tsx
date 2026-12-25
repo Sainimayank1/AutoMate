@@ -110,10 +110,10 @@ const toForm = (
  */
 export function Component() {
   const { recurringId } = useParams();
-  const garage = useActiveVehicle();
+  const garage = useActiveVehicle("finance.manage");
   const preferences = usePreferences();
-  const categories = useExpenseCategories();
   const schedule = useRecurringSchedule(recurringId);
+  const categories = useExpenseCategories(schedule.data?.vehicleId ?? garage.activeVehicle?.id);
 
   if (garage.isPending || categories.isPending || (recurringId && schedule.isPending)) {
     return <LoadingState fullScreen label="Loading…" />;
@@ -155,9 +155,6 @@ function RecurringFormPage({
   const navigate = useNavigate();
   const create = useCreateRecurring();
   const update = useUpdateRecurring(id ?? "");
-  const all = useExpenseCategories().data ?? [];
-  // Loan payments come from a loan (their split); fuel from fill-ups.
-  const categories = all.filter((category) => category.costClass !== CostClass.FINANCING);
   const form = useForm<RecurringForm, unknown, CreateRecurringExpenseValues>({
     resolver: zodResolver(formSchema) as unknown as Resolver<
       RecurringForm,
@@ -170,6 +167,9 @@ function RecurringFormPage({
   const control = form.control as unknown as Control<RecurringForm>;
   const { isDirty, isSubmitting, errors } = form.formState;
   const values = useWatch({ control });
+  const all = useExpenseCategories(values.vehicleId).data ?? [];
+  // Loan payments come from a loan (their split); fuel from fill-ups.
+  const categories = all.filter((category) => category.costClass !== CostClass.FINANCING);
 
   const submit = form.handleSubmit(async (output) => {
     try {

@@ -19,8 +19,8 @@ import {
   ApiErrorResponses,
 } from "@/common/decorators/api-response.decorators";
 import type { Paginated } from "@/common/pagination/paginated";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import { DiagnosticScansService } from "./diagnostic-scans.service";
 import {
@@ -43,11 +43,12 @@ export class DiagnosticsController {
   constructor(private readonly scans: DiagnosticScansService) {}
 
   @Get("diagnostic-scans")
+  @VehicleAccess("diagnostics.read")
   @ApiOperation({ summary: "A vehicle's saved scans, newest first, a page at a time" })
   @ApiEnvelopeResponse(DIAGNOSTIC_SCAN_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: DiagnosticScanListQueryDto,
   ): Promise<Paginated<DiagnosticScan>> {
@@ -55,11 +56,12 @@ export class DiagnosticsController {
   }
 
   @Get("diagnostic-scans/:id")
+  @VehicleAccess("diagnostics.read", ofRecord("diagnosticScan"))
   @ApiOperation({ summary: "One scan, compared with the previous one" })
   @ApiEnvelopeResponse(DIAGNOSTIC_SCAN_DETAIL_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
   get(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<DiagnosticScanDetail> {
@@ -67,11 +69,12 @@ export class DiagnosticsController {
   }
 
   @Post("diagnostic-scans")
+  @VehicleAccess("diagnostics.create")
   @ApiOperation({ summary: "Save a scan read from a real adapter (never the simulator)" })
   @ApiEnvelopeResponse(DIAGNOSTIC_SCAN_DETAIL_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409)
   create(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Body() body: CreateDiagnosticScanDto,
   ): Promise<DiagnosticScanDetail> {
@@ -79,11 +82,12 @@ export class DiagnosticsController {
   }
 
   @Patch("diagnostic-scans/:id")
+  @VehicleAccess("diagnostics.update", ofRecord("diagnosticScan"))
   @ApiOperation({ summary: "Change a scan's notes (what the car reported stays as read)" })
   @ApiEnvelopeResponse(DIAGNOSTIC_SCAN_DETAIL_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateDiagnosticScanDto,
@@ -92,11 +96,12 @@ export class DiagnosticsController {
   }
 
   @Delete("diagnostic-scans/:id")
+  @VehicleAccess("diagnostics.delete", ofRecord("diagnosticScan"))
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a saved scan" })
   @ApiErrorResponses(400, 401, 404, 409)
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<void> {
@@ -104,13 +109,14 @@ export class DiagnosticsController {
   }
 
   @Get("diagnostic-codes")
+  @VehicleAccess("diagnostics.read")
   @ApiOperation({
     summary: "Every code the vehicle's scans reported: first and last seen, how often, recurring",
   })
   @ApiEnvelopeResponse(DIAGNOSTIC_CODE_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   codes(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("vehicleId", ParseUUIDPipe) vehicleId: string,
     @Query() query: DiagnosticCodeListQueryDto,
   ): Promise<Paginated<DiagnosticCodeHistory>> {

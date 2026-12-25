@@ -10,6 +10,7 @@ import { CalendarClock, Car, Info, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { NumberInput } from "@/components/common/number-input";
 import { Pager } from "@/components/common/pager";
 import { DistanceInput } from "@/components/common/unit-input";
@@ -119,12 +120,14 @@ export function Component() {
                 </p>
               )}
             </div>
-            <Button asChild>
-              <Link to="/maintenance/schedules/new?once=1">
-                <Plus data-icon="inline-start" />
-                Add planned job
-              </Link>
-            </Button>
+            <Can to="maintenance.create">
+              <Button asChild>
+                <Link to="/maintenance/schedules/new?once=1">
+                  <Plus data-icon="inline-start" />
+                  Add planned job
+                </Link>
+              </Button>
+            </Can>
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -184,13 +187,15 @@ export function Component() {
                   ))}
                   {item.items.length > 4 && <li>and {item.items.length - 4} more</li>}
                 </ul>
-                <Button
-                  variant="outline"
-                  disabled={!vehicle || !!vehicle.archivedAt}
-                  onClick={() => setTemplate(item)}
-                >
-                  Apply template
-                </Button>
+                <Can to="maintenance.create">
+                  <Button
+                    variant="outline"
+                    disabled={!vehicle || !!vehicle.archivedAt}
+                    onClick={() => setTemplate(item)}
+                  >
+                    Apply template
+                  </Button>
+                </Can>
               </CardContent>
             </Card>
           ))}

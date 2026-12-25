@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
@@ -41,6 +42,7 @@ import { tripsService } from "@/features/trips/services/trips-service";
 import { tripsToCsv } from "@/features/trips/utils/trip-csv";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { normalizeApiError } from "@/lib/api-error";
 import { accountToday } from "@/utils/account-time";
 import { downloadCsv } from "@/utils/csv";
@@ -73,16 +75,24 @@ function byMonth(trips: Trip[]) {
  */
 export function Component() {
   const garage = useActiveVehicle();
+  const importable = useActiveVehicle("trips.create");
   const vehicles = [...(useVehicles().data ?? []), ...(useVehicles({ archived: true }).data ?? [])];
   const history = useTripHistory(garage.activeVehicle?.id);
   const list = useTrips({ ...history.filters, sort: history.sort, page: history.page });
   const summary = useTripSummary(history.filters);
-  const categories = (useTripCategories().data ?? []).filter((category) => !category.archivedAt);
+  const categories = (useTripCategories(history.filters.vehicleId).data ?? []).filter(
+    (category) => !category.archivedAt,
+  );
   const bulk = useBulkTrips();
   const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
 
   const items = list.data?.items;
+  const can = useCan();
+  // Only what your role lets you change: a driver's own trips, a viewer's none.
+  const mayChange = (items ?? [])
+    .filter((trip) => selected.includes(trip.id))
+    .every((trip) => can("trips.update", trip.vehicleId, trip));
   const filtered = history.active.length > 0 || !!history.search || !!history.filters.categoryId;
   const toggle = (id: string) =>
     setSelected((current) =>
@@ -129,12 +139,14 @@ export function Component() {
             )}
             Export CSV
           </Button>
-          <Button asChild>
-            <Link to="/trips/new">
-              <Plus data-icon="inline-start" />
-              Log trip
-            </Link>
-          </Button>
+          <Can to="trips.create">
+            <Button asChild>
+              <Link to="/trips/new">
+                <Plus data-icon="inline-start" />
+                Log trip
+              </Link>
+            </Button>
+          </Can>
         </>
       }
     >
@@ -249,9 +261,11 @@ export function Component() {
             title="No trips yet"
             description="Your journeys will appear here as you start recording trips."
             action={
-              <Button asChild>
-                <Link to="/trips/new">Log your first trip</Link>
-              </Button>
+              <Can to="trips.create">
+                <Button asChild>
+                  <Link to="/trips/new">Log your first trip</Link>
+                </Button>
+              </Can>
             }
           />
         )
@@ -313,34 +327,38 @@ export function Component() {
           className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-lg"
         >
           <span className="text-sm font-medium tabular-nums">{selected.length} selected</span>
-          <Select
-            value=""
-            onValueChange={(categoryId) =>
-              bulk.mutate(
-                { action: "category", ids: selected, categoryId },
-                { onSuccess: () => setSelected([]) },
-              )
-            }
-          >
-            <SelectTrigger aria-label="Change type" className="w-40">
-              <SelectValue placeholder="Change type" />
-            </SelectTrigger>
-            <SelectContent>
-              {categories.map((category) => (
-                <SelectItem key={category.id} value={category.id}>
-                  {category.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            className="text-destructive hover:text-destructive"
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 data-icon="inline-start" />
-            Delete
-          </Button>
+          {mayChange && (
+            <>
+              <Select
+                value=""
+                onValueChange={(categoryId) =>
+                  bulk.mutate(
+                    { action: "category", ids: selected, categoryId },
+                    { onSuccess: () => setSelected([]) },
+                  )
+                }
+              >
+                <SelectTrigger aria-label="Change type" className="w-40">
+                  <SelectValue placeholder="Change type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 data-icon="inline-start" />
+                Delete
+              </Button>
+            </>
+          )}
           <Button variant="ghost" className="ml-auto" onClick={() => setSelected([])}>
             Clear
           </Button>
@@ -362,7 +380,7 @@ export function Component() {
         <TripImportDialog
           open
           onOpenChange={setImporting}
-          vehicles={vehicles.filter((vehicle) => !vehicle.archivedAt)}
+          vehicles={importable.vehicles}
           vehicleId={history.filters.vehicleId}
         />
       )}

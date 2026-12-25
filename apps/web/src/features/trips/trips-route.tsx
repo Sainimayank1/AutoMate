@@ -9,6 +9,7 @@ import { Car, Gauge, Plus, Route } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { DatePicker } from "@/components/common/date-picker";
 import { Segmented } from "@/components/common/segmented";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -34,6 +35,7 @@ import { TRIP_PERIODS, type TripPeriod, typeColor } from "@/features/trips/const
 import { TRIP_OVERVIEW_PERIOD, useTripOverview, useTrips } from "@/features/trips/hooks/use-trips";
 import { durationText } from "@/features/trips/utils/trip-text";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { accountToday } from "@/utils/account-time";
 import {
   distanceName,
@@ -58,6 +60,7 @@ const iso = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : und
  */
 export function Component() {
   const garage = useActiveVehicle();
+  const can = useCan();
   const vehicles = useVehicles().data ?? [];
   const [params, setParams] = useSearchParams();
   const vehicleParam = params.get("vehicle");
@@ -228,7 +231,11 @@ export function Component() {
           }}
           granularity={data.series.granularity}
           onGranularity={(value) => update({ by: value })}
-          odometerHref={selected && `/garage/${selected.id}/edit`}
+          odometerHref={
+            selected && can("vehicle.update", selected.id)
+              ? `/garage/${selected.id}/edit`
+              : undefined
+          }
         />
       )}
     </TripsLayout>
@@ -349,12 +356,14 @@ function Overview({
       </Card>
 
       <section className="flex flex-wrap gap-2" aria-label="Quick actions">
-        <Button variant="outline" asChild>
-          <Link to="/trips/new">
-            <Plus data-icon="inline-start" />
-            Log trip
-          </Link>
-        </Button>
+        <Can to="trips.create">
+          <Button variant="outline" asChild>
+            <Link to="/trips/new">
+              <Plus data-icon="inline-start" />
+              Log trip
+            </Link>
+          </Button>
+        </Can>
         {odometerHref && (
           <Button variant="outline" asChild>
             <Link to={odometerHref}>

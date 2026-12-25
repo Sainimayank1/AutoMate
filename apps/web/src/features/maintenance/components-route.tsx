@@ -4,6 +4,7 @@ import { Car, Cog, Plus, SearchX } from "lucide-react";
 import { useDeferredValue } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -35,12 +36,14 @@ type View = "installed" | "history";
 
 function AddComponentButton() {
   return (
-    <Button asChild>
-      <Link to="/maintenance/components/new">
-        <Plus data-icon="inline-start" />
-        Add component
-      </Link>
-    </Button>
+    <Can to="maintenance.create">
+      <Button asChild>
+        <Link to="/maintenance/components/new">
+          <Plus data-icon="inline-start" />
+          Add component
+        </Link>
+      </Button>
+    </Can>
   );
 }
 

@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import {
   type Backup,
   BACKUP_FORMAT,
@@ -53,7 +51,6 @@ import {
   pageMeta,
   type PaginationQuery,
   RecurringStatus,
-  restoreBackupSchema,
   type RestoreBackupValues,
 } from "@automate/shared";
 import {
@@ -270,109 +267,6 @@ export class BackupService {
       documents: vehicleId ? [] : await this.documentRows(userId, null),
       profilePhoto: vehicleId ? null : await this.profilePhoto(userId),
     };
-  }
-
-  /**
-   * Moves one vehicle with everything recorded against it to another account: the sender's
-   * export restored into the recipient through each module's create rules, its files copied in
-   * storage, then the sender's vehicle and its papers deleted. All or nothing: a row that
-   * wouldn't come across stops the move. Returns the recipient's new vehicle id.
-   */
-  async moveVehicle(fromUserId: string, toUserId: string, vehicleId: string): Promise<string> {
-    const backup = restoreBackupSchema.parse(
-      JSON.parse(JSON.stringify(await this.export(fromUserId, vehicleId))),
-    );
-    const plan = (await this.plan(toUserId, backup)).plans[0]!;
-    if (plan.outcome.status === "EXISTS") {
-      throw new ConflictException("A vehicle with this registration is already in your garage.");
-    }
-    // Checked through a copy: restoreVehicle changes the outcome afterwards.
-    const planned = plan.outcome.status;
-    if (planned !== "NEW" || plan.issues.length) {
-      throw new ConflictException(
-        `This vehicle can't be moved: ${plan.issues[0]?.message ?? "its details can't be read"}`,
-      );
-    }
-    await this.restoreVehicle(toUserId, plan);
-    const { status, vehicleId: newVehicleId } = plan.outcome;
-    if (status !== "RESTORED" || !newVehicleId) {
-      throw new ConflictException("Moving this vehicle failed, so nothing changed. Try again.");
-    }
-    const undo = async () => {
-      await this.prisma.document.deleteMany({
-        where: { userId: toUserId, vehicleId: newVehicleId },
-      });
-      await this.prisma.vehicle.deleteMany({ where: { id: newVehicleId, userId: toUserId } });
-    };
-    if (plan.issues.length) {
-      await undo();
-      throw new ConflictException(`This vehicle can't be moved: ${plan.issues[0]!.message}`);
-    }
-    try {
-      await this.copyFiles(fromUserId, toUserId, vehicleId, plan.files);
-    } catch (error) {
-      await undo();
-      throw error;
-    }
-    await this.prisma.$transaction([
-      this.prisma.document.deleteMany({ where: { userId: fromUserId, vehicleId } }),
-      this.prisma.vehicle.deleteMany({ where: { id: vehicleId, userId: fromUserId } }),
-    ]);
-    return newVehicleId;
-  }
-
-  /** Copies the sender's stored files to the recipient's restored records (already checked once). */
-  private async copyFiles(
-    fromUserId: string,
-    toUserId: string,
-    vehicleId: string,
-    targets: BackupFileTarget[],
-  ) {
-    if (!targets.length) return;
-    const sources = new Map(
-      (await this.storedFiles(fromUserId, vehicleId)).map((file) => [file.path, file.key]),
-    );
-    const owner = {
-      expense: "expenseId",
-      "service-record": "serviceRecordId",
-      component: "componentId",
-      inspection: "inspectionId",
-      vehicle: "vehicleId",
-    } as const;
-    for (const target of targets) {
-      const source = sources.get(target.path);
-      if (!source || !target.id) continue;
-      // shortcut: an object copied just before a failed row create stays until cleaned by hand; rare.
-      const bytes = await this.storage.get(source);
-      const folder =
-        target.kind === "avatar" ? "users" : target.kind === "vehicle" ? "vehicles" : "documents";
-      const key = `${folder}/${toUserId}/${randomUUID()}`;
-      await this.storage.put(key, bytes, target.contentType);
-      const file = {
-        userId: toUserId,
-        key,
-        fileName: target.fileName,
-        contentType: target.contentType,
-        size: bytes.length,
-        confirmedAt: new Date(),
-      };
-      if (target.kind === "trip") {
-        await this.prisma.tripAttachment.create({
-          data: { ...file, tripId: target.id, costId: target.costId ?? null },
-        });
-        continue;
-      }
-      const thumbKey = await this.thumbs.make(key, target.contentType);
-      if (target.kind === "document") {
-        await this.prisma.documentFile.create({
-          data: { ...file, thumbKey, documentId: target.id },
-        });
-      } else if (target.kind !== "avatar") {
-        await this.prisma.attachment.create({
-          data: { ...file, thumbKey, [owner[target.kind]]: target.id },
-        });
-      }
-    }
   }
 
   /** Short-lived links to every file the backup refers to, for the web to pack into a ZIP. */

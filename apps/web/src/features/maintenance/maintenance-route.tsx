@@ -9,6 +9,7 @@ import { CalendarPlus, Car } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { StatCard } from "@/components/common/stat-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -179,12 +180,14 @@ function StateBanner({ overview }: { overview: MaintenanceOverview }) {
         </a>
       )}
       {overview.state === "INCOMPLETE" && (
-        <Link
-          to="/maintenance/schedules/new"
-          className="shrink-0 text-xs font-medium text-primary hover:underline"
-        >
-          Add schedule
-        </Link>
+        <Can to="maintenance.create">
+          <Link
+            to="/maintenance/schedules/new"
+            className="shrink-0 text-xs font-medium text-primary hover:underline"
+          >
+            Add schedule
+          </Link>
+        </Can>
       )}
     </div>
   );

@@ -24,6 +24,7 @@ import { Injectable, Logger } from "@nestjs/common";
 
 import { type TextFormat, textFormat } from "@/common/format";
 import { Paginated } from "@/common/pagination/paginated";
+import { currentActorId, maySee } from "@/common/vehicle-scope";
 import { DiagnosticScansService } from "@/modules/diagnostics/diagnostic-scans.service";
 import { DocumentsService } from "@/modules/documents/documents.service";
 import { ExpenseFiguresService } from "@/modules/expenses/expense-figures.service";
@@ -33,6 +34,7 @@ import { MaintenanceService } from "@/modules/maintenance/maintenance.service";
 import { ServiceRecordsService } from "@/modules/maintenance/service-records.service";
 import { RemindersService } from "@/modules/notifications/reminders.service";
 import { TripsService } from "@/modules/trips/trips.service";
+import { VehicleAccessService } from "@/modules/vehicles/access/vehicle-access.service";
 import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
@@ -72,6 +74,7 @@ export class DashboardService {
 
   constructor(
     private readonly vehicles: VehiclesService,
+    private readonly access: VehicleAccessService,
     private readonly figures: ExpenseFiguresService,
     private readonly fuel: FuelService,
     private readonly maintenance: MaintenanceService,
@@ -99,20 +102,26 @@ export class DashboardService {
     // Loaded once and shared, since several sections read each: when records start, the insurance
     // policy, both windows' figures (the fuel engine runs once) and spending by category.
     const since = this.figures.firstDate(userId, vehicle.id);
-    const insurance = this.figures.latestInsurance(userId, vehicle.id);
+    const insurance = maySee("documents.read")
+      ? this.figures.latestInsurance(userId, vehicle.id)
+      : Promise.resolve(null);
     // Maintenance works out its schedules once for both the status panel and its card.
     const upkeep = this.maintenance.snapshot(userId, vehicle.id);
     const figures = this.windowFigures(userId, vehicle, window, since);
     const spent = this.spendingRows(userId, vehicle, window, since);
     // The vehicle's documents feed the status panel and the expiry card.
-    const papers = this.documents.forVehicle(userId, vehicle.id);
+    const papers = maySee("documents.read")
+      ? this.documents.forVehicle(userId, vehicle.id)
+      : Promise.resolve([]);
     // Overdue first; the first page holds everything due soon for one vehicle (status and the EMI).
-    const payments = this.recurring.payments(userId, {
-      vehicleId: vehicle.id,
-      view: "upcoming",
-      page: 1,
-      pageSize: 100,
-    });
+    const payments = maySee("finance.read")
+      ? this.recurring.payments(userId, {
+          vehicleId: vehicle.id,
+          view: "upcoming",
+          page: 1,
+          pageSize: 100,
+        })
+      : Promise.resolve(new Paginated<RecurringPayment>([], pageMeta({ page: 1, pageSize: 1 }, 0)));
     const [status, metrics, spending, fuel, maintenance, expiries, driving, insights] =
       await Promise.all([
         this.section("status", () =>
@@ -134,11 +143,14 @@ export class DashboardService {
         }),
         this.section("fuel", () => this.fuelSection(userId, vehicle, figures)),
         this.section("maintenance", () => this.maintenanceSection(upkeep)),
+        // Left out for a role that can't see documents, rather than calling them "not added".
         this.section("expiries", async () =>
-          expiryDates(
-            { vehicle, insurance: await insurance, documents: await papers, today },
-            text,
-          ),
+          maySee("documents.read")
+            ? expiryDates(
+                { vehicle, insurance: await insurance, documents: await papers, today },
+                text,
+              )
+            : null,
         ),
         this.section("driving", () => this.driving(userId, vehicle, window, today, figures)),
         this.section("insights", async (): Promise<DashboardInsights> =>
@@ -179,7 +191,9 @@ export class DashboardService {
       this.figures.events(userId, vehicleId, take),
       this.records.recent(userId, vehicleId, take),
       this.trips.recent(userId, vehicleId, take),
-      this.documents.recent(userId, vehicleId, take),
+      maySee("documents.read")
+        ? this.documents.recent(userId, vehicleId, take)
+        : { recent: [], count: 0 },
       this.regional.text(userId),
     ]);
     const merged = mergeNewest(
@@ -199,9 +213,9 @@ export class DashboardService {
     );
   }
 
-  /** Hides an information-only action-centre item on that vehicle (the user's own vehicle). */
+  /** Hides an information-only action-centre item on that vehicle, for this user only. */
   async dismiss(userId: string, values: DismissDashboardItemValues): Promise<void> {
-    await this.vehicles.findOwned(userId, values.vehicleId);
+    await this.access.require(userId, values.vehicleId, "vehicle.read");
     await this.layouts.dismiss(userId, values);
   }
 
@@ -232,15 +246,17 @@ export class DashboardService {
     today: string,
     text: TextFormat,
   ): Promise<VehicleStatus> {
+    // Reminders and dismissals are each person's own, also on a vehicle shared with them.
+    const viewerId = currentActorId() ?? userId;
     const [policy, maintenance, upcoming, documents, reminders, diagnostics, dismissed] =
       await Promise.all([
         insurance,
         upkeep,
         payments,
         papers,
-        this.reminders.open(userId, vehicle.id),
+        this.reminders.open(viewerId, vehicle.id),
         this.diagnostics.latest(userId, vehicle.id),
-        this.layouts.dismissed(userId, vehicle.id),
+        this.layouts.dismissed(viewerId, vehicle.id),
       ]);
     return vehicleStatus(
       {

@@ -112,7 +112,7 @@ const toForm = (
 export function Component() {
   const { documentId } = useParams();
   const [params] = useSearchParams();
-  const garage = useActiveVehicle();
+  const garage = useActiveVehicle("documents.manage");
   const document = useDocument(documentId);
   if (garage.isPending || (documentId && document.isPending)) {
     return <LoadingState fullScreen label="Loading…" />;

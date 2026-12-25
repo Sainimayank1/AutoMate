@@ -19,6 +19,7 @@ import {
   type ExpenseIcon,
   type SpendGroup,
 } from "./expense-categories.js";
+import type { Authored } from "../vehicles/sharing.schema.js";
 
 /** Expense contract (module 4) shared by apps/api (validation) and apps/web (forms). */
 
@@ -310,6 +311,8 @@ export const updateExpenseCategorySchema = z.object({
 
 export const expenseCategoryListQuerySchema = paginationQuerySchema.extend({
   includeInactive: z.stringbool().default(false),
+  /** On a shared vehicle: its owner's categories. */
+  vehicleId: z.uuid().optional(),
 });
 
 export type CreateExpenseInput = z.input<typeof createExpenseSchema>;
@@ -341,7 +344,7 @@ export interface ExpenseCategory extends ExpenseCategoryRef {
 }
 
 /** An expense as the API returns it. Money is a decimal string; dates are YYYY-MM-DD. */
-export interface Expense {
+export interface Expense extends Authored {
   id: string;
   vehicleId: string;
   kind: ExpenseKind;

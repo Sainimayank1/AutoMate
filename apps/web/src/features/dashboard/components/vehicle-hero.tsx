@@ -2,6 +2,7 @@ import type { Vehicle } from "@automate/shared";
 import { BellPlus, FileUp, Fuel, Gauge, Route, Wrench } from "lucide-react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { PlateBadge } from "@/components/common/plate-badge";
 import { VehicleImage } from "@/components/common/vehicle-image";
@@ -70,48 +71,60 @@ export function VehicleHero({ vehicle }: { vehicle: Vehicle }) {
           <span className={label}>Quick actions</span>
           {/* One swipeable row on phones, running to the card edges; wraps from md. */}
           <div className="no-scrollbar -mx-5 -my-1 flex gap-2 overflow-x-auto px-5 py-1 md:m-0 md:flex-wrap md:overflow-visible md:p-0">
-            <Button asChild size="sm">
-              <Link to="/fuel/new">
-                <Fuel data-icon="inline-start" />
-                Add fuel
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to="/expenses/new">
-                <ReceiptCurrencyIcon data-icon="inline-start" />
-                Add expense
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to="/maintenance/records/new">
-                <Wrench data-icon="inline-start" />
-                Add service record
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to={`/trips/new?vehicle=${vehicle.id}`}>
-                <Route data-icon="inline-start" />
-                Log trip
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to="/documents/new">
-                <FileUp data-icon="inline-start" />
-                Add document
-              </Link>
-            </Button>
+            <Can to="fuel.create" on={vehicle.id}>
+              <Button asChild size="sm">
+                <Link to="/fuel/new">
+                  <Fuel data-icon="inline-start" />
+                  Add fuel
+                </Link>
+              </Button>
+            </Can>
+            <Can to="expense.create" on={vehicle.id}>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/expenses/new">
+                  <ReceiptCurrencyIcon data-icon="inline-start" />
+                  Add expense
+                </Link>
+              </Button>
+            </Can>
+            <Can to="maintenance.create" on={vehicle.id}>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/maintenance/records/new">
+                  <Wrench data-icon="inline-start" />
+                  Add service record
+                </Link>
+              </Button>
+            </Can>
+            <Can to="trips.create" on={vehicle.id}>
+              <Button asChild size="sm" variant="outline">
+                <Link to={`/trips/new?vehicle=${vehicle.id}`}>
+                  <Route data-icon="inline-start" />
+                  Log trip
+                </Link>
+              </Button>
+            </Can>
+            <Can to="documents.manage" on={vehicle.id}>
+              <Button asChild size="sm" variant="outline">
+                <Link to="/documents/new">
+                  <FileUp data-icon="inline-start" />
+                  Add document
+                </Link>
+              </Button>
+            </Can>
             <Button asChild size="sm" variant="outline">
               <Link to={`/notifications/reminders?new=1&vehicle=${vehicle.id}`}>
                 <BellPlus data-icon="inline-start" />
                 Add reminder
               </Link>
             </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link to={`/garage/${vehicle.id}/edit`}>
-                <Gauge data-icon="inline-start" />
-                Update odometer
-              </Link>
-            </Button>
+            <Can to="vehicle.update" on={vehicle.id}>
+              <Button asChild size="sm" variant="outline">
+                <Link to={`/garage/${vehicle.id}/edit`}>
+                  <Gauge data-icon="inline-start" />
+                  Update odometer
+                </Link>
+              </Button>
+            </Can>
             <Button asChild size="sm" variant="ghost">
               <Link to={`/garage/${vehicle.id}`}>View in Garage</Link>
             </Button>

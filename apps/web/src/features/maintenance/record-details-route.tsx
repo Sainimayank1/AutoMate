@@ -28,11 +28,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { RecordAttachments } from "@/features/attachments/components/record-attachments";
 import { useCodeDescription } from "@/features/diagnostics/hooks/use-dtc-library";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { RECORD_TYPE_LABELS } from "@/features/maintenance/constants";
 import {
   useDeleteServiceRecord,
   useServiceRecord,
 } from "@/features/maintenance/hooks/use-maintenance";
+import { useCan } from "@/hooks/use-can";
 import { isNotFound } from "@/lib/api-error";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
 import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/utils/format";
@@ -46,6 +48,7 @@ import { formatCurrency, formatDate, formatDistance, formatNumber } from "@/util
 export function Component() {
   const { vehicleId = "", recordId = "" } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const { data: record, isPending, error, refetch } = useServiceRecord(vehicleId, recordId);
   const remove = useDeleteServiceRecord();
   const [deleting, setDeleting] = useState(false);
@@ -94,6 +97,8 @@ export function Component() {
     );
   }
 
+  const mayEdit = can("maintenance.update", vehicleId, record);
+  const mayDelete = can("maintenance.delete", vehicleId, record);
   const edit = `/maintenance/records/${vehicleId}/${recordId}/edit`;
   return (
     <PageContainer>
@@ -111,27 +116,32 @@ export function Component() {
             <Badge variant="outline">{RECORD_TYPE_LABELS[record.type]}</Badge>
             <Badge variant="secondary">{maintenanceCategoryName(record.categoryKey)}</Badge>
           </div>
+          <AddedBy record={record} vehicleId={vehicleId} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link to={edit}>
-              <Pencil data-icon="inline-start" />
-              Edit
-            </Link>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="More actions">
-                <MoreVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                <Trash2 />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {mayEdit && (
+            <Button variant="outline" asChild>
+              <Link to={edit}>
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Link>
+            </Button>
+          )}
+          {mayDelete && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions">
+                  <MoreVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                  <Trash2 />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </section>
 
@@ -197,6 +207,7 @@ export function Component() {
             </CardContent>
           </Card>
           <RecordAttachments
+            readOnly={!mayEdit}
             owner="service-record"
             ownerId={record.id}
             title="Invoice, job card & photos"

@@ -4,6 +4,7 @@ import { Download, Tags, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
@@ -52,6 +53,8 @@ import {
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { accountToday } from "@/utils/account-time";
 import { downloadCsv } from "@/utils/csv";
 import { formatDate, formatNumber } from "@/utils/format";
@@ -66,12 +69,13 @@ export function Component() {
   const filters = useExpenseFilters();
   const inUse = useVehicles();
   const archived = useVehicles({ archived: true });
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(filters.query.vehicleId);
   const list = useExpenses(filters.query, { enabled: filters.ready });
   const exporter = useExportExpenses();
   const [importing, setImporting] = useState(false);
 
   const vehicles = inUse.data ?? [];
+  const importable = useActiveVehicle("expense.create").vehicles;
   const byId = new Map<string, Vehicle>(
     [...vehicles, ...(archived.data ?? [])].map((v) => [v.id, v]),
   );
@@ -118,6 +122,8 @@ export function Component() {
   // Only rows still on the page count (one deleted on its own drops out).
   const selectedRows = rows.filter((row) => selection.ids.has(row.id));
   const selected = new Set(selectedRows.map((row) => row.id));
+  const can = useCan();
+  const mayChange = selectedRows.every((row) => can("expense.update", row.vehicleId, row));
 
   // Deleting the last rows of the last page: go back to the new last page.
   const lastPage = Math.max(page?.meta.totalPages ?? 1, 1);
@@ -198,7 +204,11 @@ export function Component() {
       tab="transactions"
       actions={
         <>
-          <Button variant="outline" onClick={() => setImporting(true)} disabled={!vehicles.length}>
+          <Button
+            variant="outline"
+            onClick={() => setImporting(true)}
+            disabled={!importable.length}
+          >
             <Upload data-icon="inline-start" />
             Import CSV
           </Button>
@@ -223,7 +233,7 @@ export function Component() {
         <ImportDialog
           open
           onOpenChange={setImporting}
-          vehicles={vehicles}
+          vehicles={importable}
           vehicleId={filters.query.vehicleId}
         />
       )}
@@ -243,9 +253,11 @@ export function Component() {
           title="No expenses yet"
           description="Log tolls, servicing, insurance and every other cost to see where your money goes."
           action={
-            <Button asChild>
-              <Link to="/expenses/new">Add expense</Link>
-            </Button>
+            <Can to="expense.create">
+              <Button asChild>
+                <Link to="/expenses/new">Add expense</Link>
+              </Button>
+            </Can>
           }
         />
       ) : (
@@ -265,23 +277,27 @@ export function Component() {
                 aria-label="Selected expenses"
               >
                 <span className="text-sm font-medium">{formatNumber(selected.size)} selected</span>
-                <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
-                  <Tags data-icon="inline-start" />
-                  Change category
-                </Button>
+                {mayChange && (
+                  <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
+                    <Tags data-icon="inline-start" />
+                    Change category
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => void exportCsv(selectedRows)}>
                   <Download data-icon="inline-start" />
                   Export
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-destructive"
-                  onClick={() => setBulkDeleting(true)}
-                >
-                  <Trash2 data-icon="inline-start" />
-                  Delete
-                </Button>
+                {mayChange && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-destructive"
+                    onClick={() => setBulkDeleting(true)}
+                  >
+                    <Trash2 data-icon="inline-start" />
+                    Delete
+                  </Button>
+                )}
               </div>
             ) : (
               <span className="text-sm text-muted-foreground" aria-live="polite">
@@ -426,7 +442,7 @@ function RecategoriseDialog({
   ids: string[];
   onDone: () => void;
 }) {
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(useExpenseFilters().query.vehicleId);
   const move = useBulkRecategoriseExpenses();
   const [target, setTarget] = useState<string>();
   const all = categories.data ?? [];

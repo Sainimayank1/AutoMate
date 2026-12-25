@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useCan } from "@/hooks/use-can";
 import { normalizeApiError } from "@/lib/api-error";
 import { applyServerErrors } from "@/lib/forms";
 import { formatDate, formatDateTime, formatNumber } from "@/utils/format";
@@ -60,6 +61,7 @@ export function Component() {
 function ScanDetails({ vehicle }: { vehicle: Vehicle }) {
   const { scanId = "" } = useParams();
   const navigate = useNavigate();
+  const can = useCan();
   const query = useDiagnosticScan(vehicle.id, scanId);
   const remove = useDeleteScan();
   const [deleting, setDeleting] = useState(false);
@@ -121,14 +123,16 @@ function ScanDetails({ vehicle }: { vehicle: Vehicle }) {
           </h2>
           <p className="text-sm text-muted-foreground">{adapter.join(" · ")}</p>
         </div>
-        <Button
-          variant="outline"
-          className="text-destructive hover:text-destructive"
-          onClick={() => setDeleting(true)}
-        >
-          <Trash2 data-icon="inline-start" />
-          Delete scan
-        </Button>
+        {can("diagnostics.delete", vehicle.id, scan) && (
+          <Button
+            variant="outline"
+            className="text-destructive hover:text-destructive"
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 data-icon="inline-start" />
+            Delete scan
+          </Button>
+        )}
       </section>
 
       <ScanResults
@@ -143,7 +147,13 @@ function ScanDetails({ vehicle }: { vehicle: Vehicle }) {
             Log repair
           </Link>
         )}
-        aside={<NotesCard key={scan.id} scan={scan} />}
+        aside={
+          <NotesCard
+            key={scan.id}
+            scan={scan}
+            readOnly={!can("diagnostics.update", vehicle.id, scan)}
+          />
+        }
         asideEnd={
           <Card size="sm">
             <CardHeader>
@@ -285,7 +295,7 @@ function ComparedCode({ item, vehicleId }: { item: DiagnosticCodeComparison; veh
 
 type NotesForm = { notes: string };
 
-function NotesCard({ scan }: { scan: DiagnosticScanDetail }) {
+function NotesCard({ scan, readOnly }: { scan: DiagnosticScanDetail; readOnly: boolean }) {
   const update = useUpdateScan(scan.vehicleId, scan.id);
   const form = useForm<NotesForm, unknown, UpdateDiagnosticScanValues>({
     resolver: zodResolver(updateDiagnosticScanSchema) as unknown as Resolver<
@@ -323,17 +333,19 @@ function NotesCard({ scan }: { scan: DiagnosticScanDetail }) {
             name="notes"
             label="Notes about this scan"
             optional
-            render={(field) => <Textarea {...field} rows={3} />}
+            render={(field) => <Textarea {...field} rows={3} readOnly={readOnly} />}
           />
-          <Button
-            type="submit"
-            variant="outline"
-            className="self-end"
-            disabled={!isDirty || isSubmitting}
-          >
-            {isSubmitting && <Spinner data-icon="inline-start" />}
-            Save notes
-          </Button>
+          {!readOnly && (
+            <Button
+              type="submit"
+              variant="outline"
+              className="self-end"
+              disabled={!isDirty || isSubmitting}
+            >
+              {isSubmitting && <Spinner data-icon="inline-start" />}
+              Save notes
+            </Button>
+          )}
         </form>
       </CardContent>
     </Card>

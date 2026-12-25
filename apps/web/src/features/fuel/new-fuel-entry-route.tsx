@@ -15,7 +15,7 @@ import { useRequestedVehicle } from "@/hooks/use-requested-vehicle";
 /** `/fuel/new[?vehicle=<id>]`: log a fill-up, for the active vehicle unless another is named. */
 export function Component() {
   const { vehicles, vehicle, note, isPending, isError, data, error, refetch } =
-    useRequestedVehicle();
+    useRequestedVehicle("fuel.create");
   // For the last price and payment method; the form still opens if this fails.
   const history = useFuelEntries(vehicle?.id);
   const create = useCreateFuelEntry();

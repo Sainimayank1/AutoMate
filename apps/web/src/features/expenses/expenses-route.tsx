@@ -4,6 +4,7 @@ import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ReceiptCurrencyIcon } from "@/components/common/currency-icon";
 import { DataTable, type DataTableColumn } from "@/components/common/data-table";
 import { StatCard } from "@/components/common/stat-card";
@@ -61,7 +62,7 @@ const plural = (count: number, word: string) =>
 export function Component() {
   const filters = useExpenseFilters();
   const vehicles = useVehicles();
-  const categories = useExpenseCategories();
+  const categories = useExpenseCategories(filters.query.vehicleId);
   const { search } = useLocation();
   const vehicleId = filters.query.vehicleId;
   const summary = useExpenseSummary(vehicleId, { enabled: filters.ready });
@@ -158,9 +159,11 @@ export function Component() {
           title="No expenses yet"
           description="Log tolls, servicing, insurance and every other cost to see where your money goes."
           action={
-            <Button asChild>
-              <Link to="/expenses/new">Add expense</Link>
-            </Button>
+            <Can to="expense.create">
+              <Button asChild>
+                <Link to="/expenses/new">Add expense</Link>
+              </Button>
+            </Can>
           }
         />
       ) : (

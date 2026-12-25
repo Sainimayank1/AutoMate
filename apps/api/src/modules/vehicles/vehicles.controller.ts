@@ -22,6 +22,8 @@ import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inPath } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import { CreateVehicleDto, UpdateVehicleDto, VehicleListQueryDto } from "./dto/vehicle.dto";
 import { VEHICLE_SCHEMA } from "./vehicles.constants";
@@ -47,10 +49,14 @@ export class VehiclesController {
   }
 
   @Get(":id")
+  @VehicleAccess("vehicle.read", inPath("id"))
   @ApiOperation({ summary: "One vehicle" })
   @ApiEnvelopeResponse(VEHICLE_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  get(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<Vehicle> {
+  get(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<Vehicle> {
     return this.vehicles.get(user.id, id);
   }
 
@@ -63,12 +69,13 @@ export class VehiclesController {
   }
 
   @Patch(":id")
+  @VehicleAccess("vehicle.update", inPath("id"))
   @Preconditioned()
   @ApiOperation({ summary: "Update a vehicle (send only the fields that change; null clears one)" })
   @ApiEnvelopeResponse(VEHICLE_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateVehicleDto,
     @IfMatch() expected: Date | undefined,
@@ -77,20 +84,28 @@ export class VehiclesController {
   }
 
   @Post(":id/archive")
+  @VehicleAccess("vehicle.update", inPath("id"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Archive: hide from the switcher and lists, keep every record" })
   @ApiEnvelopeResponse(VEHICLE_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  archive(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<Vehicle> {
+  archive(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<Vehicle> {
     return this.vehicles.archive(user.id, id);
   }
 
   @Post(":id/restore")
+  @VehicleAccess("vehicle.update", inPath("id"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Bring an archived vehicle back" })
   @ApiEnvelopeResponse(VEHICLE_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  restore(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<Vehicle> {
+  restore(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<Vehicle> {
     return this.vehicles.restore(user.id, id);
   }
 

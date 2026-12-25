@@ -51,6 +51,11 @@ export const routes: RouteObject[] = [
                     ],
                   })),
                   {
+                    path: "/invitation",
+                    lazy: () => import("@/features/garage/invitation-route"),
+                    handle: { title: "Vehicle invitation" } satisfies RouteHandle,
+                  },
+                  {
                     path: "*",
                     element: <NotFoundState />,
                     handle: { title: "Not found" } satisfies RouteHandle,

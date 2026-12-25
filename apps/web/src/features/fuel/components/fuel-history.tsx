@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { MILEAGE_STATUS_TEXT } from "@/features/fuel/constants";
 import { useDeleteFuelEntry, useFuelEntries } from "@/features/fuel/hooks/use-fuel";
 import { FUEL_TYPE_LABELS } from "@/features/garage/constants";
+import { useCan } from "@/hooks/use-can";
 import {
   formatCurrency,
   formatDate,
@@ -81,6 +82,10 @@ function MileageCell({ entry, compact }: { entry: FuelEntry; compact?: boolean }
 }
 
 function RowActions({ entry, onDelete }: { entry: FuelEntry; onDelete: () => void }) {
+  const can = useCan();
+  const mayEdit = can("fuel.update", entry.vehicleId, entry);
+  const mayDelete = can("fuel.delete", entry.vehicleId, entry);
+  if (!mayEdit && !mayDelete) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -93,16 +98,20 @@ function RowActions({ entry, onDelete }: { entry: FuelEntry; onDelete: () => voi
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem asChild>
-          <Link to={editHref(entry)}>
-            <Pencil />
-            Edit
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
+        {mayEdit && (
+          <DropdownMenuItem asChild>
+            <Link to={editHref(entry)}>
+              <Pencil />
+              Edit
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {mayDelete && (
+          <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+            <Trash2 />
+            Delete
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

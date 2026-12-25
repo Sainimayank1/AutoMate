@@ -54,6 +54,8 @@ export function toServiceRecord(row: RecordRow, expenseId: string | null): Servi
       componentName: item.component?.name ?? null,
     })),
     expenseId,
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

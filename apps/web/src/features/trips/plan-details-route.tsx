@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFuelSummary } from "@/features/fuel/hooks/use-fuel";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
 import { ItineraryTimeline } from "@/features/trips/components/itinerary-timeline";
@@ -128,6 +129,7 @@ export function Component() {
               </Badge>
             )}
           </p>
+          <AddedBy record={plan} vehicleId={plan.vehicleId} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <PlanMenu

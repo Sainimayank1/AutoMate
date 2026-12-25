@@ -22,6 +22,8 @@ import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
 import type { AuthUser } from "@/modules/auth/auth.types";
 import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inQuery } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   CreateExpenseCategoryDto,
@@ -38,11 +40,12 @@ export class ExpenseCategoriesController {
   constructor(private readonly categories: ExpenseCategoriesService) {}
 
   @Get()
+  @VehicleAccess("expense.read", inQuery)
   @ApiOperation({ summary: "System and custom categories with their subcategories" })
   @ApiEnvelopeResponse(EXPENSE_CATEGORY_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: ExpenseCategoryListQueryDto,
   ): Promise<Paginated<ExpenseCategory>> {
     return this.categories.list(user.id, query);

@@ -21,8 +21,8 @@ import {
 import { createsRoute, editsRoute, UsesRouting } from "@/common/decorators/uses-routing.decorator";
 import type { Paginated } from "@/common/pagination/paginated";
 import { IfMatch, Preconditioned } from "@/common/sync/preconditions";
-import type { AuthUser } from "@/modules/auth/auth.types";
-import { CurrentUser } from "@/modules/auth/decorators/current-user.decorator";
+import { RecordOwner, VehicleAccess } from "@/modules/vehicles/access/vehicle-access.decorator";
+import { inBody, inQuery, ofRecord } from "@/modules/vehicles/access/vehicle-access.locators";
 
 import {
   CompleteTripPlanDto,
@@ -40,41 +40,48 @@ export class TripPlansController {
   constructor(private readonly plans: TripPlansService) {}
 
   @Get()
+  @VehicleAccess("trips.read", inQuery)
   @ApiOperation({ summary: "Upcoming plans (soonest first) or cancelled ones, a page at a time" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA, { paginated: true })
   @ApiErrorResponses(400, 401, 404)
   list(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Query() query: TripPlanListQueryDto,
   ): Promise<Paginated<TripPlan>> {
     return this.plans.list(user.id, query);
   }
 
   @Post()
+  @VehicleAccess("trips.create", inBody)
   @UsesRouting(createsRoute)
   @ApiOperation({ summary: "Plan a trip (a retried client id returns the same plan)" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA, { status: HttpStatus.CREATED })
   @ApiErrorResponses(400, 401, 404, 409, 503)
-  create(@CurrentUser() user: AuthUser, @Body() body: CreateTripPlanDto): Promise<TripPlan> {
+  create(@RecordOwner() user: { id: string }, @Body() body: CreateTripPlanDto): Promise<TripPlan> {
     return this.plans.create(user.id, body);
   }
 
   @Get(":id")
+  @VehicleAccess("trips.read", ofRecord("trip"))
   @ApiOperation({ summary: "A planned, draft or cancelled trip" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404)
-  get(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<TripPlan> {
+  get(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<TripPlan> {
     return this.plans.get(user.id, id);
   }
 
   @Patch(":id")
+  @VehicleAccess("trips.update", ofRecord("trip"))
   @UsesRouting(editsRoute)
   @ApiOperation({ summary: "Change a plan (merged and re-checked whole)" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409, 503)
   @Preconditioned()
   update(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: UpdateTripPlanDto,
     @IfMatch() expected: Date | undefined,
@@ -83,34 +90,40 @@ export class TripPlansController {
   }
 
   @Post(":id/cancel")
+  @VehicleAccess("trips.update", ofRecord("trip"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Cancel a plan (kept under Cancelled)" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
-  cancel(@CurrentUser() user: AuthUser, @Param("id", ParseUUIDPipe) id: string): Promise<TripPlan> {
+  cancel(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<TripPlan> {
     return this.plans.setCancelled(user.id, id, true);
   }
 
   @Post(":id/restore")
+  @VehicleAccess("trips.update", ofRecord("trip"))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Make a cancelled plan a plan again" })
   @ApiEnvelopeResponse(TRIP_PLAN_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409)
   restore(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
   ): Promise<TripPlan> {
     return this.plans.setCancelled(user.id, id, false);
   }
 
   @Post(":id/complete")
+  @VehicleAccess("trips.update", ofRecord("trip"))
   @UsesRouting()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Mark a plan done: it becomes a trip with what actually happened" })
   @ApiEnvelopeResponse(TRIP_SCHEMA)
   @ApiErrorResponses(400, 401, 404, 409, 503)
   complete(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @Body() body: CompleteTripPlanDto,
   ): Promise<Trip> {
@@ -118,12 +131,13 @@ export class TripPlansController {
   }
 
   @Delete(":id")
+  @VehicleAccess("trips.delete", ofRecord("trip"))
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: "Delete a plan (done trips are deleted from history)" })
   @ApiErrorResponses(400, 401, 404, 409)
   @Preconditioned()
   remove(
-    @CurrentUser() user: AuthUser,
+    @RecordOwner() user: { id: string },
     @Param("id", ParseUUIDPipe) id: string,
     @IfMatch() expected: Date | undefined,
   ): Promise<void> {

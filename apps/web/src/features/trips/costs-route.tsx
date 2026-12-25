@@ -2,6 +2,7 @@ import { ReportingPeriod, TripCostCategory } from "@automate/shared";
 import { CalendarPlus } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { CurrencyIcon } from "@/components/common/currency-icon";
 import { Pager } from "@/components/common/pager";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -80,9 +81,11 @@ export function Component() {
       tab="costs"
       actions={
         <>
-          <Button variant="outline" asChild>
-            <Link to="/trips/new">Log trip</Link>
-          </Button>
+          <Can to="trips.create">
+            <Button variant="outline" asChild>
+              <Link to="/trips/new">Log trip</Link>
+            </Button>
+          </Can>
           <Button asChild>
             <Link to="/trips/plan">
               <CalendarPlus data-icon="inline-start" />

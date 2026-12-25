@@ -3,6 +3,7 @@ import { Copy, Pencil, Trash2, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,8 +33,10 @@ import {
   sourceModule,
 } from "@/features/expenses/utils/expense-helpers";
 import { PAYMENT_METHOD_LABELS } from "@/features/fuel/constants";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { vehicleName } from "@/features/garage/constants";
 import { useVehicles } from "@/features/garage/hooks/use-vehicles";
+import { useCan } from "@/hooks/use-can";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { normalizeApiError } from "@/lib/api-error";
 import { formatCurrency, formatDate, formatDistance, formatRegistration } from "@/utils/format";
@@ -64,6 +67,10 @@ export function Component() {
   const [deleting, setDeleting] = useState(false);
   const [refunding, setRefunding] = useState(false);
 
+  const can = useCan();
+  const mayEdit = can("expense.update", expense?.vehicleId, expense);
+  const mayDelete = can("expense.delete", expense?.vehicleId, expense);
+  const mayAdd = can("expense.create", expense?.vehicleId);
   const close = () => navigate({ pathname: "/expenses/transactions", search });
   const vehicles = [...(inUse.data ?? []), ...(archived.data ?? [])];
   const vehicleOf = (id: string) => vehicles.find((vehicle) => vehicle.id === id);
@@ -196,12 +203,13 @@ export function Component() {
               )}
 
               <Details expense={expense} />
+              <AddedBy record={expense} vehicleId={expense.vehicleId} />
 
               {expense.kind === ExpenseKind.EXPENSE && (
                 <Block
                   title="Refunds"
                   action={
-                    canRefund(expense) ? (
+                    mayAdd && canRefund(expense) ? (
                       <Button variant="ghost" size="sm" onClick={() => setRefunding(true)}>
                         <Undo2 data-icon="inline-start" />
                         Add refund
@@ -225,27 +233,36 @@ export function Component() {
                   )}
                 </Block>
               )}
-              <RecordAttachments owner="expense" ownerId={expense.id} title="Receipts" />
+              <RecordAttachments
+                owner="expense"
+                ownerId={expense.id}
+                title="Receipts"
+                readOnly={!mayEdit}
+              />
             </div>
 
             <SheetFooter className="flex-row flex-wrap gap-2 border-t">
               {expense.editable && expense.kind === ExpenseKind.EXPENSE && (
                 <>
-                  <Button asChild>
-                    <Link to={`/expenses/${expense.id}/edit`}>
-                      <Pencil data-icon="inline-start" />
-                      Edit
-                    </Link>
-                  </Button>
-                  <Button variant="outline" asChild>
-                    <Link to={`/expenses/new?from=${expense.id}`}>
-                      <Copy data-icon="inline-start" />
-                      Duplicate
-                    </Link>
-                  </Button>
+                  {mayEdit && (
+                    <Button asChild>
+                      <Link to={`/expenses/${expense.id}/edit`}>
+                        <Pencil data-icon="inline-start" />
+                        Edit
+                      </Link>
+                    </Button>
+                  )}
+                  <Can to="expense.create">
+                    <Button variant="outline" asChild>
+                      <Link to={`/expenses/new?from=${expense.id}`}>
+                        <Copy data-icon="inline-start" />
+                        Duplicate
+                      </Link>
+                    </Button>
+                  </Can>
                 </>
               )}
-              {sourceHref(expense) && (
+              {mayEdit && sourceHref(expense) && (
                 <Button asChild>
                   <Link to={sourceHref(expense)!}>
                     <Pencil data-icon="inline-start" />
@@ -253,7 +270,7 @@ export function Component() {
                   </Link>
                 </Button>
               )}
-              {expense.editable && (
+              {mayDelete && expense.editable && (
                 <Button
                   variant="outline"
                   className="text-destructive"

@@ -19,6 +19,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AddedBy } from "@/features/garage/components/added-by";
 import { LogServiceButton } from "@/features/maintenance/components/add-schedule-button";
 import { ScheduleActions } from "@/features/maintenance/components/schedule-actions";
 import { DueSummary, ScheduleStatusBadge } from "@/features/maintenance/components/schedule-due";
@@ -36,6 +37,7 @@ import {
 import { basisText, intervalText } from "@/features/maintenance/utils/schedule-text";
 import { usePreferences } from "@/features/settings/hooks/use-settings";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { useCan } from "@/hooks/use-can";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { normalizeApiError } from "@/lib/api-error";
 import { formatDate, formatDistance, formatNumber } from "@/utils/format";
@@ -114,6 +116,7 @@ function Details({
   onPause: (paused: boolean) => void;
   pausing: boolean;
 }) {
+  const mayEdit = useCan()("maintenance.update", schedule.vehicleId, schedule);
   const group = maintenanceGroupOf(schedule.categoryKey);
   const Icon = GROUP_ICONS[group];
   const paused = schedule.pausedAt !== null;
@@ -143,6 +146,7 @@ function Details({
         </div>
         <SheetTitle className="text-lg">{schedule.name}</SheetTitle>
         <SheetDescription>{GROUP_NAMES[group]}</SheetDescription>
+        <AddedBy record={schedule} vehicleId={schedule.vehicleId} />
       </SheetHeader>
 
       <div className={cn("flex flex-col gap-4 px-4 pb-4", paused && "opacity-80")}>
@@ -179,18 +183,20 @@ function Details({
       </div>
 
       <SheetFooter className="flex-row items-center justify-end gap-2 border-t">
-        {!paused && (
+        {mayEdit && !paused && (
           <Button variant="ghost" disabled={pausing} onClick={() => onPause(true)}>
             <Pause data-icon="inline-start" />
             Pause
           </Button>
         )}
-        <Button variant="outline" asChild>
-          <Link to={`/maintenance/schedules/${schedule.id}/edit`}>
-            <Pencil data-icon="inline-start" />
-            Edit
-          </Link>
-        </Button>
+        {mayEdit && (
+          <Button variant="outline" asChild>
+            <Link to={`/maintenance/schedules/${schedule.id}/edit`}>
+              <Pencil data-icon="inline-start" />
+              Edit
+            </Link>
+          </Button>
+        )}
         <LogServiceButton scheduleId={schedule.id} label="Mark completed" />
         <ScheduleActions schedule={schedule} showView={false} onDeleted={onDeleted} />
       </SheetFooter>

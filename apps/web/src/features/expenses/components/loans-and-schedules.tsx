@@ -4,6 +4,7 @@ import { EllipsisVertical, Landmark } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Pager } from "@/components/common/pager";
 import { StatusBadge } from "@/components/common/status-badge";
@@ -64,9 +65,11 @@ export function LoansSection({ vehicleId }: { vehicleId: string | undefined }) {
           title="No loans tracked"
           description="Add your vehicle loan to schedule its EMIs, each with its principal and interest."
           action={
-            <Button asChild variant="outline">
-              <Link to="/expenses/loans/new">Add loan</Link>
-            </Button>
+            <Can to="finance.manage">
+              <Button asChild variant="outline">
+                <Link to="/expenses/loans/new">Add loan</Link>
+              </Button>
+            </Can>
           }
         />
       ) : (

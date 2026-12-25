@@ -4,6 +4,7 @@ import { CalendarPlus, Car, SearchX } from "lucide-react";
 import { useDeferredValue } from "react";
 import { Link, Outlet, useNavigate, useSearchParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { Pager } from "@/components/common/pager";
 import { SearchInput } from "@/components/common/search-input";
 import { WaitingToSync } from "@/components/common/waiting-to-sync";
@@ -181,9 +182,11 @@ export function Component() {
             title="No maintenance schedules"
             description="Set up schedules to stay on top of your vehicle's servicing."
             action={
-              <Button asChild>
-                <Link to="/maintenance/schedules/new">Create schedule</Link>
-              </Button>
+              <Can to="maintenance.create">
+                <Button asChild>
+                  <Link to="/maintenance/schedules/new">Create schedule</Link>
+                </Button>
+              </Can>
             }
           />
         )

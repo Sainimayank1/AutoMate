@@ -35,6 +35,7 @@ import type {
   TripOverviewParams,
 } from "@/features/trips/services/trips-service";
 import { tripsService } from "@/features/trips/services/trips-service";
+import { useSharedVehicleId } from "@/hooks/use-can";
 import { answerFrom, offlineCopyQuery } from "@/lib/offline/local-lists";
 import { answer, DELETED_ON_DEVICE, keptOnDevice } from "@/lib/offline/save";
 import { seedOffline } from "@/lib/offline/seed";
@@ -156,11 +157,15 @@ export function useTrip(id: string) {
   });
 }
 
-export const tripCategoriesQuery = () =>
-  queryOptions({ queryKey: tripsKeys.categories, queryFn: tripsService.categories });
+export const tripCategoriesQuery = (sharedVehicleId?: string) =>
+  queryOptions({
+    queryKey: [...tripsKeys.categories, ...(sharedVehicleId ? [sharedVehicleId] : [])],
+    queryFn: () => tripsService.categories(sharedVehicleId),
+  });
 
-export function useTripCategories() {
-  return useQuery(tripCategoriesQuery());
+/** Yours, or with someone else's vehicle, its owner's. */
+export function useTripCategories(vehicleId?: string) {
+  return useQuery(tripCategoriesQuery(useSharedVehicleId(vehicleId)));
 }
 
 /**

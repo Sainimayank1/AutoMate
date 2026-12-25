@@ -70,6 +70,8 @@ export function toTrip(row: TripRow, actualCost: string | null = null): Trip {
         : null,
     actualCost,
     plan: planOf(row),
+    createdById: row.createdById,
+    updatedById: row.updatedById,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

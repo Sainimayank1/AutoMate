@@ -30,7 +30,8 @@ import { accountToday } from "@/utils/account-time";
  * marked repaired).
  */
 export function Component() {
-  const { vehicle, note, isPending, isError, data, error, refetch } = useRequestedVehicle();
+  const { vehicle, note, isPending, isError, data, error, refetch } =
+    useRequestedVehicle("maintenance.create");
   const [params] = useSearchParams();
   const parts = useComponents(vehicle?.id, { pageSize: 100 });
   const schedules = useSchedules(vehicle?.id, { pageSize: 100 });

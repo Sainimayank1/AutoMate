@@ -27,6 +27,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -38,6 +39,7 @@ import { pageArgs, Paginated } from "@/common/pagination/paginated";
 import { literal } from "@/common/search";
 import { assertUnchanged } from "@/common/sync/preconditions";
 import { alreadyCreated } from "@/common/sync/replays";
+import { guestScope } from "@/common/vehicle-scope";
 import { PrismaService } from "@/database/prisma.service";
 import { type Expense as ExpenseRow, Prisma } from "@/generated/prisma/client";
 import { OdometerHistoryService } from "@/modules/vehicles/odometer-history.service";
@@ -669,6 +671,12 @@ export class ExpensesService {
     const read = async () => {
       const current = await tx.expense.findFirst({ where: { id, userId } });
       if (!current) throw new NotFoundException(NOT_FOUND);
+      // The other shares are on vehicles this member can't see: changing one would unbalance them.
+      if (current.sharedGroupId && guestScope()) {
+        throw new ForbiddenException(
+          "This expense is split with another vehicle. Only the vehicle's owner can change it.",
+        );
+      }
       const group = current.sharedGroupId
         ? await tx.expense.findMany({
             where: { sharedGroupId: current.sharedGroupId, userId },
@@ -704,7 +712,12 @@ export class ExpensesService {
   ) {
     const picked = (
       await tx.expense.findMany({ where: { id: { in: ids }, userId }, include: INCLUDE })
-    ).filter((row) => !LINKED_EXPENSE_SOURCES.includes(row.source) && allowed(row));
+    ).filter(
+      (row) =>
+        !LINKED_EXPENSE_SOURCES.includes(row.source) &&
+        allowed(row) &&
+        !(row.sharedGroupId && guestScope()),
+    );
     const groups = picked.flatMap((row) => (row.sharedGroupId ? [row.sharedGroupId] : []));
     const expanded = await tx.expense.findMany({
       where: {

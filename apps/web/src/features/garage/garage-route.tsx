@@ -10,6 +10,7 @@ import { WaitingToSync } from "@/components/common/waiting-to-sync";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { Button } from "@/components/ui/button";
+import { IncomingInvitations } from "@/features/garage/components/incoming-invitations";
 import { IncomingTransfers } from "@/features/garage/components/incoming-transfers";
 import { VehicleCard, VehicleCardSkeleton } from "@/features/garage/components/vehicle-card";
 import { FUEL_TYPE_LABELS, OWNERSHIP_LABELS } from "@/features/garage/constants";
@@ -74,6 +75,7 @@ export function Component() {
   return (
     <PageContainer>
       <PageHeader title="Your garage" description={description} actions={addVehicle} />
+      <IncomingInvitations />
       <IncomingTransfers />
       <WaitingToSync entities={["vehicle"]} />
 

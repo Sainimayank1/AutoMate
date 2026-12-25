@@ -1,6 +1,6 @@
 /**
  * Direct vehicle transfer between accounts through the real pipeline, database and local
- * storage: offer, the recipient's inbox, accept (records and files move, the sender's copy goes),
+ * storage: offer, the recipient's inbox, accept (the vehicle changes hands with its records and files),
  * decline and cancel, and the checks around them.
  */
 import { randomUUID } from "node:crypto";
@@ -233,21 +233,24 @@ describe("Vehicle transfers (e2e)", () => {
     expect(accepted.vehicleId).toBeTruthy();
     await as(priya.token).post(`/api/v1/vehicle-transfers/${sent.id}/accept`, { code }).expect(409);
 
+    // The same vehicle, records and stored files, now the recipient's.
     await as(arjun.token).get(`/api/v1/vehicles/${car.id}`).expect(404);
-    const moved = accepted.vehicleId!;
-    expect(await prisma.fuelEntry.count({ where: { vehicleId: moved, odometerKm: 8200 } })).toBe(1);
-    const newWash = await prisma.expense.findFirstOrThrow({
-      where: { vehicleId: moved, title: "Foam wash" },
+    expect(accepted.vehicleId).toBe(car.id);
+    const priyaId = (await prisma.user.findUniqueOrThrow({ where: { email: priya.email } })).id;
+    expect(
+      await prisma.fuelEntry.count({
+        where: { userId: priyaId, vehicleId: car.id, odometerKm: 8200 },
+      }),
+    ).toBe(1);
+    const newWash = await prisma.expense.findUniqueOrThrow({
+      where: { id: wash.id },
       include: { attachments: true },
     });
-    expect(newWash.attachments).toHaveLength(1);
-    expect(newWash.attachments[0]!.confirmedAt).not.toBeNull();
+    expect(newWash.userId).toBe(priyaId);
+    expect(newWash.attachments).toMatchObject([{ id: slot.fileId, userId: priyaId }]);
     expect(await exists(newWash.attachments[0]!.key)).toBe(true);
-    // The photo came too, as the recipient's own copy.
-    const priyaId = (await prisma.user.findUniqueOrThrow({ where: { email: priya.email } })).id;
-    const photo = await prisma.attachment.findFirstOrThrow({ where: { vehicleId: moved } });
-    expect(photo).toMatchObject({ userId: priyaId, fileName: "victoris.png" });
-    expect(photo.key.startsWith(`vehicles/${priyaId}/`)).toBe(true);
+    const photo = await prisma.attachment.findFirstOrThrow({ where: { vehicleId: car.id } });
+    expect(photo).toMatchObject({ id: photoSlot.fileId, userId: priyaId });
     expect(await exists(photo.key)).toBe(true);
     const outgoing = dataOf<VehicleTransfer[]>(
       await as(arjun.token).get("/api/v1/vehicle-transfers?direction=outgoing").expect(200),

@@ -35,6 +35,7 @@ import { expenseService } from "@/features/expenses/services/expense-service";
 import { expensesToCsv } from "@/features/expenses/utils/csv";
 import { vehicleName } from "@/features/garage/constants";
 import { useActiveVehicle } from "@/hooks/use-active-vehicle";
+import { isOwn } from "@/hooks/use-can";
 import { accountToday } from "@/utils/account-time";
 import { downloadCsv, downloadFile } from "@/utils/csv";
 
@@ -48,8 +49,19 @@ const downloadJson = (filename: string, data: unknown) =>
  * CSV. Deviations: no "Last downloaded" line (nothing records it); trips export from Trips.
  */
 export function Component() {
-  const { activeVehicle, vehicles, isPending, isError, error, refetch, setActiveVehicleId } =
-    useActiveVehicle();
+  const {
+    activeVehicle: active,
+    vehicles: all,
+    isPending,
+    isError,
+    error,
+    refetch,
+    setActiveVehicleId,
+  } = useActiveVehicle();
+  // Exports and backups are of your own vehicles; a shared one is its owner's to take out.
+  const vehicles = all.filter(isOwn);
+  const activeVehicle =
+    vehicles.find((vehicle) => vehicle.id === active?.id) ?? vehicles[0] ?? null;
   return (
     <PageContainer className="max-w-5xl">
       <PageHeader
