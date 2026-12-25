@@ -6,8 +6,18 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
-AutoMate has not had a tagged release yet. Everything below is on `main` and will make up the first
-release.
+## [0.1.0] - 2026-12-25
+
+The first tagged release.
+
+### Upgrade notes
+
+For anyone already running AutoMate from `main`:
+
+- Back up the database before updating. This version adds the vehicle sharing migration
+  (`20261225061627_add_vehicle_sharing`), which is applied automatically before the new API starts.
+  It only adds tables and columns, and marks each existing record as added by its owner.
+- No new settings are required.
 
 ### Added
 
