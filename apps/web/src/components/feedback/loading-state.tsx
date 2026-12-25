@@ -1,10 +1,11 @@
 import { cn } from "cn";
 
+import { DriveLoader } from "@/components/feedback/drive-loader";
 import { Spinner } from "@/components/ui/spinner";
 
 type LoadingStateProps = {
   label?: string;
-  /** Fill the viewport, for app start-up. */
+  /** Fill the viewport with the driving car (the label is for screen readers), for app start-up and whole-page loads. */
   fullScreen?: boolean;
   className?: string;
 };
@@ -20,8 +21,8 @@ export function LoadingState({ label = "Loading…", fullScreen, className }: Lo
         className,
       )}
     >
-      <Spinner />
-      <span>{label}</span>
+      {fullScreen ? <DriveLoader /> : <Spinner />}
+      <span className={cn(fullScreen && "sr-only")}>{label}</span>
     </div>
   );
 }
