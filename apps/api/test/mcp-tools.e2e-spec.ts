@@ -599,17 +599,12 @@ describe("MCP tools (e2e)", () => {
   it("refuses a yes that wasn't asked for, or was given for another record", async () => {
     const { token } = await t.tokenFor(owner);
     const { token: otherToken } = await t.tokenFor(owner);
-    const [first, second] = await Promise.all(
-      [9300, 9310].map(
-        async (km) =>
-          (
-            await t.call<FuelEntry>(mcp, "create_fuel_record", {
-              vehicleId: car.id,
-              record: fill(km),
-            })
-          ).data.id,
-      ),
-    );
+    const add = async (km: number) =>
+      (await t.call<FuelEntry>(mcp, "create_fuel_record", { vehicleId: car.id, record: fill(km) }))
+        .data.id;
+    // One after the other: at the same time of day, the lower reading is refused after the higher.
+    const first = await add(9300);
+    const second = await add(9310);
     const send = (as: string, id: string, more: object = {}) =>
       t.rpc(
         as,
@@ -636,16 +631,16 @@ describe("MCP tools (e2e)", () => {
       );
     const yes = { confirm: { action: "accept", content: { confirm: true } } };
     // A yes from nowhere is answered with the question.
-    const asked = await send(token, first!, { inputResponses: yes });
+    const asked = await send(token, first, { inputResponses: yes });
     const state = /"requestState":"([^"]+)"/.exec(asked.text)?.[1];
     expect(state, asked.text).toBeTruthy();
     // The first record's question can't delete the second, nor serve another connection.
-    await send(token, second!, { inputResponses: yes, requestState: state });
-    await send(otherToken, first!, { inputResponses: yes, requestState: state });
-    await send(token, first!, { inputResponses: yes, requestState: `${state!.slice(0, -4)}AAAA` });
-    expect(await t.prisma.fuelEntry.count({ where: { id: { in: [first!, second!] } } })).toBe(2);
-    await send(token, first!, { inputResponses: yes, requestState: state });
-    expect(await t.prisma.fuelEntry.count({ where: { id: { in: [first!, second!] } } })).toBe(1);
+    await send(token, second, { inputResponses: yes, requestState: state });
+    await send(otherToken, first, { inputResponses: yes, requestState: state });
+    await send(token, first, { inputResponses: yes, requestState: `${state!.slice(0, -4)}AAAA` });
+    expect(await t.prisma.fuelEntry.count({ where: { id: { in: [first, second] } } })).toBe(2);
+    await send(token, first, { inputResponses: yes, requestState: state });
+    expect(await t.prisma.fuelEntry.count({ where: { id: { in: [first, second] } } })).toBe(1);
   });
 
   it("serves AutoMate's own assistant in process, under the same rules", async () => {
