@@ -89,6 +89,15 @@ The assistant (M9) answers questions from owner's manuals through a separate RAG
 | `PUSH_CONTACT`           | all three or none | `mailto:` or `https://` contact for push services.                                                                                                                                                       |
 | `DISPATCH_SECRET`        | no                | 32+ characters. Protects `POST /api/v1/internal/notifications/dispatch`, called by `.github/workflows/notify.yml` (repository secrets `APP_API_URL` and `DISPATCH_SECRET`, the same names as in Render). |
 
+### MCP server
+
+AI apps and scripts using AutoMate: [deployment](../mcp/deployment.md).
+
+| Variable                 | Default | Description                                                                           |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------- |
+| `MCP_ENABLED`            | `false` | Turns the MCP server on. In production `APP_API_URL` must then be an `https` address. |
+| `MCP_REQUEST_TIMEOUT_MS` | `30000` | How long a tool call may take (1000 to 120000).                                       |
+
 ### Email and passwords
 
 Sign-up sends a verification code and password reset sends a link, so production needs a real

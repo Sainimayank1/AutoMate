@@ -6,6 +6,17 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- The migration `add_mcp_connections` only adds tables. The MCP server is off until `MCP_ENABLED=true`.
+- With your own reverse proxy and MCP on, also send `/.well-known/oauth-*` to the API.
+
+### Added
+
+- **MCP server** (off by default): AI apps such as Claude, and your own scripts, can use your records
+  with permissions you choose, within your role on each vehicle. Settings → Connected apps shows what
+  has access and removes it. See [docs/mcp/overview.md](docs/mcp/overview.md).
+
 ## [0.1.0] - 2026-12-25
 
 The first tagged release.

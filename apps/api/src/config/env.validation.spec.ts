@@ -47,6 +47,23 @@ describe("validateEnv", () => {
     );
   });
 
+  it("turns MCP on in production only with the API's public https address", () => {
+    const production = {
+      ...base,
+      NODE_ENV: "production",
+      FRONTEND_URL: "https://app.example.in",
+      MCP_ENABLED: "true",
+    };
+    expect(validateEnv(base).MCP_ENABLED).toBe(false);
+    expect(() => validateEnv(production)).toThrow(/APP_API_URL/);
+    expect(() => validateEnv({ ...production, APP_API_URL: "http://api.example.in" })).toThrow(
+      /APP_API_URL/,
+    );
+    expect(validateEnv({ ...production, APP_API_URL: "https://api.example.in" }).MCP_ENABLED).toBe(
+      true,
+    );
+  });
+
   it("requires a strong access secret without echoing it", () => {
     expect(() => validateEnv({ ...base, JWT_ACCESS_SECRET: "short-secret" })).toThrow(
       /JWT_ACCESS_SECRET/,

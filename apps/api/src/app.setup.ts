@@ -76,6 +76,18 @@ export function configureApp(app: NestExpressApplication): void {
     inflate: false,
     type: (req: IncomingMessage) => isJson(req) && isRestore(req) && signedIn(req),
   });
+  // OAuth's own format, only where an MCP app asks for or ends its tokens.
+  const oauthForms = new Set(
+    ["token", "revoke"].map((name) => `/${prefix}/${version}/oauth/${name}`),
+  );
+  app.useBodyParser("urlencoded", {
+    limit: JSON_BODY_LIMIT,
+    inflate: false,
+    extended: false,
+    type: (req: IncomingMessage) =>
+      oauthForms.has((req.url ?? "").split("?")[0]!) &&
+      /^application\/x-www-form-urlencoded\b/i.test(req.headers["content-type"] ?? ""),
+  });
   // After the body parsers, so the context is the one the guards and services run in.
   app.use((req: Request, _res: Response, next: NextFunction) => currentRequest.run(req, next));
   app.enableCors({
@@ -84,7 +96,8 @@ export function configureApp(app: NestExpressApplication): void {
     credentials: true,
     exposedHeaders: [REQUEST_ID_HEADER],
   });
-  app.setGlobalPrefix(prefix);
+  // OAuth metadata has fixed addresses at the origin's root (modules/mcp/auth/oauth.controller.ts).
+  app.setGlobalPrefix(prefix, { exclude: [".well-known/*path"] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: version.slice(1) });
   app.enableShutdownHooks();
 
