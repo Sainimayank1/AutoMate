@@ -34,6 +34,8 @@ export const routes: RouteObject[] = [
         children: [
           // Full-page task flows (wizards) render without the sidebar shell.
           ...modules.flatMap((appModule) => appModule.taskRoutes ?? []),
+          // Fixed: the API's OAuth metadata names it (modules/mcp/mcp.constants.ts).
+          { path: "/connect-app", lazy: () => import("@/features/settings/connect-app-route") },
           {
             element: <AppShell />,
             children: [

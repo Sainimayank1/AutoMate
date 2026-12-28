@@ -6,6 +6,31 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+AI apps can use AutoMate, with permissions you choose.
+
+### Upgrade notes
+
+- Back up the database before updating. The migration `20261228051229_add_mcp_connections` is applied
+  automatically before the new API starts. It only adds tables.
+- No new settings are required. The MCP server stays off until `MCP_ENABLED=true`, which in production
+  also needs a public `https` address (`PUBLIC_URL` with Docker, otherwise `APP_API_URL`).
+- With your own reverse proxy and MCP on, also send `/.well-known/oauth-*` to the API. The bundled
+  Caddyfile does.
+
+### Added
+
+- **MCP server** (off by default): AI apps such as Claude, and your own scripts, can use your vehicles
+  and records within your role on each vehicle. Deleting, sharing and offering a vehicle to a new owner
+  ask a person first. See [docs/mcp/overview.md](docs/mcp/overview.md).
+- **Settings → Connected apps:** what has access, with which permissions and when it was last used;
+  remove it, or create an expiring credential for a script.
+
+### Security
+
+- Resetting a forgotten password also disconnects every connected app.
+
 ## [0.1.0] - 2026-12-25
 
 The first tagged release.

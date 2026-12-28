@@ -18,6 +18,11 @@
 		reverse_proxy api:3000
 	}
 
+	# Where MCP apps look up how to sign in (docs/mcp/deployment.md): fixed addresses outside /api.
+	handle /.well-known/oauth-* {
+		reverse_proxy api:3000
+	}
+
 	# The single-page app: real files when they exist, index.html for every app route.
 	handle {
 		root * /srv

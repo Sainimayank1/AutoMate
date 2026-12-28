@@ -60,6 +60,8 @@ model User {
   emailDigests         EmailDigest[]
   avatarUploads        AvatarUpload[]
   transfersSent        VehicleTransfer[]
+  mcpConnections       McpConnection[]
+  mcpAuthCodes         McpAuthCode[]
 
   @@map("users")
 }
@@ -1718,4 +1720,68 @@ model AssistantQuestion {
 
   @@index([userId, vehicleId, createdAt])
   @@map("assistant_questions")
+}
+
+/// An app that registered itself to connect over MCP (OAuth dynamic client registration). Its name
+/// is its own claim, so it proves nothing; what counts is the redirect address and the user's consent.
+model McpClient {
+  id           String   @id @default(uuid(4)) @db.Uuid
+  name         String
+  redirectUris String[] @map("redirect_uris")
+  lastUsedAt   DateTime @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  connections McpConnection[]
+  authCodes   McpAuthCode[]
+
+  @@index([lastUsedAt])
+  @@map("mcp_clients")
+}
+
+/// What a user lets an app (client_id set) or a service credential (secret_hash set) do. Access
+/// tokens name their connection, so deleting it revokes them at once.
+model McpConnection {
+  id                String    @id @default(uuid(4)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  clientId          String?   @map("client_id") @db.Uuid
+  name              String
+  /// MCP_SCOPES in @automate/shared.
+  scopes            String[]
+  /// SHA-256 of a service credential's secret.
+  secretHash        String?   @map("secret_hash")
+  refreshTokenHash  String?   @unique @map("refresh_token_hash")
+  /// The hash before the last rotation: that token coming back means it was copied.
+  previousTokenHash String?   @unique @map("previous_token_hash")
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt        DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client    McpClient?    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  authCodes McpAuthCode[]
+
+  @@index([userId])
+  @@index([clientId])
+  @@map("mcp_connections")
+}
+
+/// A one-time OAuth authorization code, good for a minute.
+model McpAuthCode {
+  codeHash      String    @id @map("code_hash")
+  clientId      String    @map("client_id") @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  redirectUri   String    @map("redirect_uri")
+  codeChallenge String    @map("code_challenge")
+  scopes        String[]
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// Set when it was exchanged. The code coming back again ends that connection.
+  connectionId  String?   @map("connection_id") @db.Uuid
+  usedAt        DateTime? @map("used_at") @db.Timestamptz(3)
+
+  client     McpClient      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  connection McpConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt])
+  @@map("mcp_auth_codes")
 }
