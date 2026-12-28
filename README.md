@@ -355,6 +355,15 @@ GitHub Actions runs all of these on every push to `main` and every pull request.
 In any deployment: set strong secrets, serve over HTTPS, never expose PostgreSQL to the internet,
 and back up the database and files regularly. See [SECURITY.md](SECURITY.md).
 
+## AI apps (MCP)
+
+With `MCP_ENABLED=true`, AI apps such as Claude and your own scripts can read your records over the
+[Model Context Protocol](https://modelcontextprotocol.io), and add to them if you allow it. Each app
+signs in through AutoMate, gets only the permissions you tick, stays within your role on each vehicle,
+and can be removed in Settings → Connected apps. Deleting, sharing or transferring always asks a
+person first.
+Setup and security: [docs/mcp/overview.md](docs/mcp/overview.md).
+
 ## Roadmap
 
 - [x] Garage, Fuel, Expenses, Dashboard

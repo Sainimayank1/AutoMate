@@ -265,6 +265,9 @@ export class AuthService {
         data: { emailVerifiedAt: now },
       }),
       this.prisma.session.deleteMany({ where: { userId: check.userId } }),
+      // Whoever had the old password may have connected an app or made a credential with it.
+      this.prisma.mcpAuthCode.deleteMany({ where: { userId: check.userId } }),
+      this.prisma.mcpConnection.deleteMany({ where: { userId: check.userId } }),
     ]);
     await this.codes.revoke(check.userId, "RESET_PASSWORD");
     this.logger.log(`User ${check.userId} reset their password; all sessions signed out`);

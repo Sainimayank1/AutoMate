@@ -481,6 +481,7 @@ export const appModules = [
             () => import("@/features/settings/pages/notifications-route"),
           ),
           settingsPage("reminders", () => import("@/features/settings/pages/reminders-route")),
+          settingsPage("apps", () => import("@/features/settings/pages/apps-route")),
           settingsPage("sync", () => import("@/features/settings/sync-route")),
           settingsPage("data", () => import("@/features/settings/pages/data-route")),
           settingsPage("about", () => import("@/features/settings/pages/about-route")),

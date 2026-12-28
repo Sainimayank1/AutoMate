@@ -22,6 +22,7 @@ export * from "./expenses/recurring.schema.js";
 export * from "./expenses/expense-categories.js";
 export * from "./fuel/fuel.schema.js";
 export * from "./fuel/fuel-station.schema.js";
+export * from "./integrations/connected-app.schema.js";
 export * from "./maintenance/component.schema.js";
 export * from "./maintenance/inspection.schema.js";
 export * from "./maintenance/maintenance.schema.js";

@@ -152,6 +152,14 @@ const envSchema = z
      * without it the header is left out (the unsubscribe link in the email still works).
      */
     APP_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /**
+     * The MCP server (docs/mcp/overview.md): AI clients and automations reach AutoMate at
+     * /<API_PREFIX>/<API_VERSION>/mcp. Off by default. Its public address is APP_API_URL, which
+     * production needs, as https.
+     */
+    MCP_ENABLED: flag.default(false),
+    /** A tool call taking longer is answered with a timeout. */
+    MCP_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(30_000),
     /** Refuse new passwords known from data breaches (Have I Been Pwned). Default: on, except tests. */
     PASSWORD_BREACH_CHECK: flag.optional(),
 
@@ -187,6 +195,17 @@ const envSchema = z
         code: "custom",
         path: ["EMAIL_PROVIDER"],
         message: "local only writes emails to files; use resend in production",
+      });
+    }
+    if (
+      env.NODE_ENV === "production" &&
+      env.MCP_ENABLED &&
+      !env.APP_API_URL?.startsWith("https://")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["APP_API_URL"],
+        message: "MCP_ENABLED in production needs the API's public https address",
       });
     }
     if (env.EMAIL_PROVIDER === "resend") {

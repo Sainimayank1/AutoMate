@@ -132,7 +132,11 @@ describe("settings", () => {
         "Reminders & calendarReminder timing and the private calendar feed",
       ],
       // The Sync centre is listed only with offline support built in.
-      ["Data & privacyBackup, export and what's kept where", "AboutBuild and licence"],
+      [
+        "Connected appsAI apps and scripts that can use your records",
+        "Data & privacyBackup, export and what's kept where",
+        "AboutBuild and licence",
+      ],
     ]);
     await user.click(screen.getByRole("link", { name: /Reminders & calendar/ }));
     expect(await screen.findByRole("heading", { name: "Reminder timing" })).toBeInTheDocument();

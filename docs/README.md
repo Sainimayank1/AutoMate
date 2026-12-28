@@ -35,6 +35,7 @@ How the code is organised and why:
 - [Frontend](architecture/frontend.md), [Design system](architecture/design-system.md),
   [Offline support](architecture/offline.md) (in progress; plan in [the assessment](offline-readiness-assessment.md))
 - [Vehicle sharing](architecture/vehicle-sharing.md): roles, how access is checked, invitations and ownership transfer
+- [MCP server](mcp/overview.md): connecting AI apps and scripts, permissions, tools and deployment
 - Modules: [Dashboard](architecture/dashboard.md), [Fuel stations](architecture/fuel-stations.md),
   [Expenses](architecture/expenses.md),
   [Maintenance](architecture/maintenance.md), [Documents](architecture/documents.md),

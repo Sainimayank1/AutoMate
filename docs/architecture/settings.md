@@ -8,18 +8,19 @@ The profile, preferences that follow the account, reminder switches, password, s
 
 **Search** (Stitch "Settings — Search") looks only through the catalogue, on the device: never the user's data, and no request. A setting matches when every word typed appears in its title, description, keywords or its category's title. Matches replace the overview, grouped by category; nothing found says so. The query is kept in `?q=`, so Back returns to it. From the field, ↓ moves into the results, ↑/↓ between them, Enter opens the first and Escape clears. A match opens `/settings/<category>#<setting>`: the layout scrolls to that element once it's on the page (waiting up to 5 s for preferences to load) and moves focus to it. Ctrl K lists up to 5 matching settings under "Settings", from the same catalogue. Adding a setting means adding its catalogue entry and its element id.
 
-| Group | Category             | Address                   | Holds                                                                 |
-| ----- | -------------------- | ------------------------- | --------------------------------------------------------------------- |
-| You   | Account              | `/settings/account`       | Profile and photo, email change, sign out, delete account             |
-| You   | Security & devices   | `/settings/security`      | Change password, signed-in devices, sign out everywhere               |
-| App   | Region & units       | `/settings/region`        | The Regional format card                                              |
-| App   | Appearance           | `/settings/appearance`    | Theme                                                                 |
-| App   | Vehicles & shortcuts | `/settings/vehicles`      | Default vehicle, fill-up locations, quick-add links                   |
-| App   | Notifications        | `/settings/notifications` | Reminder switches, push, the daily email, quiet hours                 |
-| App   | Reminders & calendar | `/settings/reminders`     | Reminder timing defaults, the calendar feed                           |
-| Data  | Sync centre          | `/settings/sync`          | Offline use and the queue on this device (only with `VITE_OFFLINE`)   |
-| Data  | Data & privacy       | `/settings/data`          | Backup and export, what's kept where, the way to deleting the account |
-| Data  | About                | `/settings/about`         | When this copy was built, the licence                                 |
+| Group | Category             | Address                   | Holds                                                                                  |
+| ----- | -------------------- | ------------------------- | -------------------------------------------------------------------------------------- |
+| You   | Account              | `/settings/account`       | Profile and photo, email change, sign out, delete account                              |
+| You   | Security & devices   | `/settings/security`      | Change password, signed-in devices, sign out everywhere                                |
+| App   | Region & units       | `/settings/region`        | The Regional format card                                                               |
+| App   | Appearance           | `/settings/appearance`    | Theme                                                                                  |
+| App   | Vehicles & shortcuts | `/settings/vehicles`      | Default vehicle, fill-up locations, quick-add links                                    |
+| App   | Notifications        | `/settings/notifications` | Reminder switches, push, the daily email, quiet hours                                  |
+| App   | Reminders & calendar | `/settings/reminders`     | Reminder timing defaults, the calendar feed                                            |
+| Data  | Connected apps       | `/settings/apps`          | AI apps and scripts with access ([MCP](../mcp/authentication.md)), service credentials |
+| Data  | Sync centre          | `/settings/sync`          | Offline use and the queue on this device (only with `VITE_OFFLINE`)                    |
+| Data  | Data & privacy       | `/settings/data`          | Backup and export, what's kept where, the way to deleting the account                  |
+| Data  | About                | `/settings/about`         | When this copy was built, the licence                                                  |
 
 Links into Settings name the page they mean: the unsubscribe page, the notifications inbox and the daily email lead to Notifications; Backup's "Delete your account" to Account. The assessment behind the structure is `docs/settings-redesign-assessment.md`.
 

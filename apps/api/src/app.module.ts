@@ -30,6 +30,7 @@ import { FuelModule } from "./modules/fuel/fuel.module";
 import { STATION_SEARCH_THROTTLER } from "./modules/fuel/station-search.throttler";
 import { GeocodingModule } from "./modules/geocoding/geocoding.module";
 import { MaintenanceModule } from "./modules/maintenance/maintenance.module";
+import { McpModule } from "./modules/mcp/mcp.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { SearchModule } from "./modules/search/search.module";
 import { SettingsModule } from "./modules/settings/settings.module";
@@ -82,6 +83,7 @@ import { StorageModule } from "./storage/storage.module";
     DashboardModule,
     GeocodingModule,
     HealthModule,
+    McpModule,
     // Product modules (vehicles, fuel, expenses, ...) are added here as they are built.
   ],
   providers: [

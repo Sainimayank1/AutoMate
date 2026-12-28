@@ -92,6 +92,8 @@ services:
       APP_WEB_URL: ${PUBLIC_URL:-http://localhost}
       # Caddy serves the API on the same address; with https, reminder emails get one-click unsubscribe.
       APP_API_URL: ${PUBLIC_URL:-http://localhost}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_REQUEST_TIMEOUT_MS: ${MCP_REQUEST_TIMEOUT_MS:-30000}
     volumes:
       - api-storage:/data/storage
     # backend for the database; frontend for Caddy and outbound calls (geocoding, push).
