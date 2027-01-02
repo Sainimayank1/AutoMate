@@ -115,7 +115,7 @@ Each request uses the page hook's own `queryOptions` (`vehiclesQuery`, `fuelEntr
 The API takes writes replayed from a device that was offline. The web doesn't queue writes yet (phases 4–5). Rules and headers: [api-conventions.md §8](api-conventions.md#8-offline-capable-writes).
 
 - **Sent twice, saved once.** A create carries a client id; sent again, it returns the record it made, only under the same account and the same vehicle or trip. Documents now take one too.
-- **Deleted stays deleted.** Delete triggers on the tables the web can create in (13, plus custom expense categories, recurring payments, budgets, loans and their rate changes since the "every area" change) keep each deleted record's id in `sync_tombstones`, cascades included (a vehicle's records go with it). A create replayed with one of those ids gets 410 instead of bringing the record back. The ids are forgotten after 90 days (the storage sweep) and with the account.
+- **Deleted stays deleted.** Delete triggers on the tables the web can create in (13, plus custom expense categories, recurring payments, budgets, loans with their rate changes and bank balances since the "every area" change) keep each deleted record's id in `sync_tombstones`, cascades included (a vehicle's records go with it). A create replayed with one of those ids gets 410 instead of bringing the record back. The ids are forgotten after 90 days (the storage sweep) and with the account.
 - **No silent overwrite.** An edit or delete sent with `If-Match` (the `updatedAt` the device saw) gets 412 when the record changed since, and nothing is written. The device then shows both versions (phase 6).
 - **Old builds stop writing.** The web sends its build time (`X-AutoMate-Client`). `MIN_WEB_CLIENT` makes the API answer older builds with 426.
 - **Traceable.** A queued write's id (`X-AutoMate-Op`) is logged with the request.
@@ -199,7 +199,7 @@ The D3 scope saves on the device when the API doesn't answer: fill-ups, expenses
 
 Everything else that writes a record saves on the device the same way, with the same helpers, toasts and "Waiting to sync" cards:
 
-- **Expenses:** budgets, recurring payments (add, edit, delete, pause, resume, cancel; pay, skip, postpone and "back on schedule" on a due date), loans and their rate changes, custom categories, refunds, and the transactions page's bulk delete and bulk move. Cards above the recurring, budgets and categories pages.
+- **Expenses:** budgets, recurring payments (add, edit, delete, pause, resume, cancel; pay, skip, postpone and "back on schedule" on a due date), loans with their rate changes, extra payments and bank balances (the What if tab needs the connection), custom categories, refunds, and the transactions page's bulk delete and bulk move. Cards above the recurring, budgets and categories pages.
 - **Maintenance:** workshops (add, edit, archive, restore, delete), parts (add, edit, inspect, replace, mark removed, delete) and a template's schedules (added together). Cards above the parts and workshops pages.
 - **Trips:** plans (add, edit, itinerary, cancel, restore, delete, mark done), trip types (add, rename, archive), bulk delete and move, linking and unlinking a fill-up, removing a file. A card above the planner.
 - **The rest:** restoring and deleting a vehicle, a scan's notes and its delete, "Mark all as read", removing any file (an attachment, a vehicle photo, the profile photo), dashboard dismissals and layout, removing a fill-up's station and renaming a station.

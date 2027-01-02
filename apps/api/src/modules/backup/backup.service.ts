@@ -48,6 +48,8 @@ import {
   ExpenseSource,
   loanRateChangeSchema,
   type LoanRateChangeValues,
+  loanStatementSchema,
+  type LoanStatementValues,
   pageMeta,
   type PaginationQuery,
   RecurringStatus,
@@ -163,6 +165,7 @@ interface VehiclePlan {
   loans: (Planned<CreateVehicleLoanValues> & {
     backupId: string | null;
     rateChanges: LoanRateChangeValues[];
+    statements: LoanStatementValues[];
   })[];
   recurring: (Planned<CreateRecurringExpenseValues> & {
     category: BackupCategoryRef;
@@ -449,7 +452,11 @@ export class BackupService {
       this.prisma.maintenanceSchedule.findMany({ where, orderBy: { createdAt: "asc" } }),
       this.prisma.vehicleLoan.findMany({
         where,
-        include: { recurring: true, rateChanges: { orderBy: { effectiveFrom: "asc" } } },
+        include: {
+          recurring: true,
+          rateChanges: { orderBy: { effectiveFrom: "asc" } },
+          statements: { orderBy: { date: "asc" } },
+        },
         orderBy: { createdAt: "asc" },
       }),
       this.prisma.recurringExpense.findMany({
@@ -631,6 +638,14 @@ export class BackupService {
           effectiveFrom: day(change.effectiveFrom),
           annualRate: change.annualRate.toFixed(2),
           keepEmi: change.keepEmi,
+        })),
+        prepaymentEffect: loan.prepaymentEffect,
+        extraMonthly: loan.extraMonthly?.toFixed(2) ?? null,
+        extraFrom: loan.extraFrom && day(loan.extraFrom),
+        statements: loan.statements.map((statement) => ({
+          date: day(statement.date),
+          outstanding: statement.outstanding.toFixed(2),
+          emi: statement.emi?.toFixed(2) ?? null,
         })),
       })),
       recurring: recurring.map((schedule) => ({
@@ -883,7 +898,19 @@ export class BackupService {
         });
         return [];
       });
-      return { ...item, backupId: backupIdOf(entry.loans[item.index]!), rateChanges };
+      // Absent from backups made before them.
+      const reported = entry.loans[item.index]!.statements;
+      const statements = (Array.isArray(reported) ? reported : []).flatMap((statement) => {
+        const parsed = loanStatementSchema.safeParse(statement);
+        if (parsed.success) return [withoutId(parsed.data)];
+        issues.push({
+          section: "loans",
+          index: item.index,
+          message: `A bank balance was left out: ${firstMessage(parsed.error)}`,
+        });
+        return [];
+      });
+      return { ...item, backupId: backupIdOf(entry.loans[item.index]!), rateChanges, statements };
     });
     plan.recurring = entry.recurring.flatMap((row, rowIndex) => {
       const category = categoryRefSchema.safeParse(row.category);
@@ -1115,7 +1142,7 @@ export class BackupService {
       // Loans first: EMI payments link to them. Tracked from today, so EMIs already paid aren't
       // owed again (their payments come back as expenses below).
       const loanIds = new Map<string, string>();
-      for (const { index, values, backupId, rateChanges } of plan.loans) {
+      for (const { index, values, backupId, rateChanges, statements } of plan.loans) {
         let loanId: string | null = null;
         const ok = await this.attempt(issues, "loans", index, async () => {
           loanId = (await this.loans.create(userId, { ...values, vehicleId })).id;
@@ -1127,6 +1154,11 @@ export class BackupService {
         for (const change of rateChanges) {
           await this.attempt(issues, "loans", index, () =>
             this.loans.addRateChange(userId, loanId!, change),
+          );
+        }
+        for (const statement of statements) {
+          await this.attempt(issues, "loans", index, () =>
+            this.loans.addStatement(userId, loanId!, statement),
           );
         }
       }

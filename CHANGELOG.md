@@ -6,6 +6,28 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- The migration `20270102060000_add_loan_prepayments` only adds a table and columns with defaults.
+
+### Added
+
+- **Extra loan payments:** record extra principal on its own or with an EMI, plan a monthly extra, and
+  choose whether your lender ends the loan sooner or lowers the EMI.
+- **The loan page** shows your loan beside its original plan: interest saved so far and projected, four
+  charts, the payment history, and a What if tab that saves nothing.
+- **Match your bank:** enter the outstanding balance from a statement and the plan carries on from it.
+
+### Changed
+
+- A skipped loan EMI now stays owed, and an EMI whose expense was edited counts at its real amount.
+- An extra payment made before the first EMI now ends the loan sooner instead of lowering the EMI,
+  unless the loan is set to lower it.
+
+### Fixed
+
+- Updating one field of a loan through the API no longer resets its interest method and reminder.
+
 ## [0.2.0] - 2026-12-28
 
 AI apps can use AutoMate, with permissions you choose.

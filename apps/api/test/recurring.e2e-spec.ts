@@ -10,7 +10,10 @@ import {
   type ApiErrorResponse,
   type ApiSuccessResponse,
   type ExpenseDetail,
+  type LoanPayment,
+  type LoanProgress,
   type LoanScheduleRow,
+  type LoanSimulation,
   type PageMeta,
   type RecurringExpense,
   type RecurringPayment,
@@ -390,5 +393,193 @@ describe("Recurring payments and loans (e2e)", () => {
         annualRate: "9",
       })
       .expect(409);
+  });
+
+  it("follows extra payments beside the agreed schedule, which they never change", async () => {
+    const car = await vehicle(arjun);
+    const first = addDays(today, -20);
+    const loan = dataOf<VehicleLoan>(
+      await as(arjun)
+        .post(LOANS, {
+          vehicleId: car.id,
+          lender: "HDFC Bank",
+          principal: "800000",
+          annualRate: "9",
+          tenureMonths: 60,
+          firstEmiDate: first,
+        })
+        .expect(201),
+    );
+    expect(loan).toMatchObject({
+      prepaymentEffect: "REDUCE_TENURE",
+      extraMonthly: null,
+      status: "ACTIVE",
+      statements: [],
+      emisLeft: 59,
+    });
+    const url = `${LOANS}/${loan.id}`;
+    const read = async () => dataOf<VehicleLoan>(await as(arjun).get(url).expect(200));
+    const progress = async () =>
+      dataOf<LoanProgress>(await as(arjun).get(`${url}/progress`).expect(200));
+    const agreed = (await progress()).original;
+    expect(agreed).toMatchObject({ emi: "16607.00", emis: 60, endDate: loan.endDate });
+    expect((await progress()).savings).toMatchObject({ interest: "0.00", months: 0 });
+
+    // A planned extra is only a projection, and is offered when the EMI is recorded.
+    const next = addMonths(first, 1);
+    await as(arjun).patch(url, { extraMonthly: "2000", extraFrom: today }).expect(200);
+    const planned = await progress();
+    expect(planned.revised).toEqual(agreed);
+    expect(planned.extra.principal).toBe("0.00");
+    expect(planned.planned).toMatchObject({ monthly: "2000.00" });
+    expect(planned.planned!.months).toBeGreaterThan(0);
+    const upcoming = dataOf<RecurringPayment[]>(
+      await as(arjun).get(`${RECURRING}/payments?vehicleId=${car.id}`).expect(200),
+    );
+    expect(upcoming[0]).toMatchObject({ dueDate: next, loan: { plannedExtra: "2000.00" } });
+
+    // A what-if saves nothing.
+    const rows = () => prisma.expense.count({ where: { vehicleId: car.id } });
+    const simulation = dataOf<LoanSimulation>(
+      await as(arjun)
+        .get(`${url}/simulation?monthlyExtra=2000&from=${today.slice(0, 7)}`)
+        .expect(200),
+    );
+    expect(simulation.monthsSaved).toBe(planned.planned!.months);
+    expect(simulation.interestSaved).toBe(planned.planned!.interestSaved);
+    await as(arjun).get(`${url}/simulation`).expect(400);
+    expect(await rows()).toBe(0);
+    expect((await progress()).revised).toEqual(agreed);
+
+    // The EMI and the extra paid together: two expenses, one payment in the history.
+    const pay = `${RECURRING}/${loan.recurringId}/payments/${next}/pay`;
+    await as(arjun).post(pay, { date: today, extraPrincipal: "9000000" }).expect(400);
+    expect(await rows()).toBe(0);
+    await as(arjun).post(pay, { date: today, extraPrincipal: "2000" }).expect(200);
+    await as(arjun).post(pay, { date: today, extraPrincipal: "2000" }).expect(200);
+    expect(await rows()).toBe(2);
+    expect(await read()).toMatchObject({ paid: { emis: 1, charges: "0.00" } });
+
+    // A one-time extra with a fee, sent twice (a replay), recorded once.
+    const extra = { id: randomUUID(), date: today, amount: "100000", chargesAmount: "590" };
+    await as(arjun).post(`${url}/payments`, extra).expect(201);
+    const after = dataOf<VehicleLoan>(await as(arjun).post(`${url}/payments`, extra).expect(201));
+    expect(await rows()).toBe(3);
+    expect(after.emisTotal).toBeLessThan(60);
+    const tooMuch = await as(arjun)
+      .post(`${url}/payments`, { date: today, amount: "800000" })
+      .expect(400);
+    expect(errorOf(tooMuch).details).toEqual([expect.objectContaining({ field: "amount" })]);
+
+    const followed = await progress();
+    expect(followed.original).toEqual(agreed);
+    expect(followed.extra).toEqual({ payments: 2, principal: "102000.00", fees: "590.00" });
+    expect(followed.revised.emis).toBe(after.emisTotal);
+    expect(followed.savings.months).toBe(60 - after.emisTotal);
+    expect(Number(followed.savings.interest)).toBeGreaterThan(0);
+
+    // The history, by kind.
+    const list = (query = "") => as(arjun).get(`${url}/payments${query}`).expect(200);
+    const all = dataOf<LoanPayment[]>(await list());
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({
+      date: today,
+      type: "COMBINED",
+      emi: "16607.00",
+      extraPrincipal: "102000.00",
+      charges: "590.00",
+      total: "119197.00",
+    });
+    expect(all[0]!.entries).toHaveLength(3);
+
+    // Edited, then deleted: the plan follows each time, and ends where it began.
+    await as(arjun)
+      .patch(`/api/v1/expenses/${extra.id}`, {
+        amount: "50000",
+        principalAmount: "50000",
+        chargesAmount: null,
+      })
+      .expect(200);
+    const edited = await read();
+    expect(edited.emisTotal).toBeGreaterThan(after.emisTotal);
+    await as(arjun).delete(`/api/v1/expenses/${extra.id}`).expect(204);
+    expect((await read()).emisTotal).toBeGreaterThan(edited.emisTotal);
+    expect(dataOf<LoanPayment[]>(await list("?type=EXTRA"))).toHaveLength(1);
+
+    // The other way a lender does it: the EMI drops, the end stays. Nothing else is reset.
+    const lower = dataOf<VehicleLoan>(
+      await as(arjun).patch(url, { prepaymentEffect: "REDUCE_EMI" }).expect(200),
+    );
+    expect(lower).toMatchObject({ emisTotal: 60, endDate: loan.endDate, extraMonthly: "2000.00" });
+    expect(Number(lower.emi)).toBeLessThan(16607);
+
+    // None of it is anyone else's.
+    await as(priya).get(`${url}/progress`).expect(404);
+    await as(priya).get(`${url}/simulation?oneTime=5`).expect(404);
+    await as(priya).get(`${url}/payments`).expect(404);
+    await as(priya).post(`${url}/payments`, { date: today, amount: "5" }).expect(404);
+    await as(priya).post(`${url}/statements`, { date: today, outstanding: "5" }).expect(404);
+  });
+
+  it("follows the bank's own balance, and records a skipped EMI paid later", async () => {
+    const car = await vehicle(arjun);
+    const first = addDays(today, -20);
+    const loan = dataOf<VehicleLoan>(
+      await as(arjun)
+        .post(LOANS, {
+          vehicleId: car.id,
+          lender: "Mahindra Finance",
+          principal: "500000",
+          annualRate: "8",
+          tenureMonths: 36,
+          firstEmiDate: first,
+          method: "FLAT",
+          reminderDays: 7,
+        })
+        .expect(201),
+    );
+    const url = `${LOANS}/${loan.id}`;
+    // An edit changes only what it sends.
+    await as(arjun).patch(url, { lender: "Mahindra Finance Ltd" }).expect(200);
+    expect(
+      dataOf<RecurringExpense>(await as(arjun).get(`${RECURRING}/${loan.recurringId}`)),
+    ).toMatchObject({ reminderDays: 7 });
+    expect(dataOf<VehicleLoan>(await as(arjun).get(url)).method).toBe("FLAT");
+
+    const statement = { id: randomUUID(), date: today, outstanding: "486200.50" };
+    const reconciled = dataOf<VehicleLoan>(
+      await as(arjun).post(`${url}/statements`, statement).expect(201),
+    );
+    expect(reconciled).toMatchObject({
+      outstanding: "486200.50",
+      statements: [{ calculated: loan.outstanding, outstanding: "486200.50", emi: null }],
+    });
+    await as(arjun).post(`${url}/statements`, statement).expect(201);
+    await as(arjun)
+      .post(`${url}/statements`, { ...statement, id: undefined })
+      .expect(409);
+    await as(arjun)
+      .post(`${url}/statements`, { date: first, outstanding: "486000", emi: "100" })
+      .expect(400);
+    await as(arjun).delete(`${url}/statements/${statement.id}`).expect(200);
+    expect(dataOf<VehicleLoan>(await as(arjun).get(url)).outstanding).toBe(loan.outstanding);
+    // Deleted stays deleted, even if a device sends it again.
+    await as(arjun).post(`${url}/statements`, statement).expect(410);
+
+    const next = addMonths(first, 1);
+    const due = `${RECURRING}/${loan.recurringId}/payments/${next}`;
+    await as(arjun).post(`${due}/skip`).expect(200);
+    expect(dataOf<VehicleLoan>(await as(arjun).get(url)).emisTotal).toBe(37);
+    const paid = dataOf<RecurringPayment>(
+      await as(arjun).post(`${due}/pay`, { date: today }).expect(200),
+    );
+    expect(paid).toMatchObject({ amount: "17222.00", state: "PAID" });
+    expect(dataOf<VehicleLoan>(await as(arjun).get(url)).emisTotal).toBe(36);
+
+    // Nothing owed by the bank's own figure: closed.
+    const closed = dataOf<VehicleLoan>(
+      await as(arjun).post(`${url}/statements`, { date: today, outstanding: "0" }).expect(201),
+    );
+    expect(closed).toMatchObject({ status: "CLOSED", outstanding: "0.00", next: null });
   });
 });

@@ -1,10 +1,20 @@
 import {
+  type CreateExpenseValues,
   createVehicleLoanSchema,
   type CreateVehicleLoanValues,
   ExpenseKind,
+  type LoanExtraPaymentValues,
   LoanMethod,
+  type LoanPayment,
+  type LoanPaymentsQuery,
+  LoanPaymentType,
+  type LoanProgress,
   type LoanRateChangeValues,
   type LoanScheduleRow,
+  type LoanSimulation,
+  type LoanSimulationQuery,
+  type LoanStatementValues,
+  LoanStatus,
   pageMeta,
   type PaginationQuery,
   PaymentState,
@@ -31,19 +41,30 @@ import { VehiclesService } from "@/modules/vehicles/vehicles.service";
 import { RegionalService } from "@/regional/regional.service";
 
 import { toDbDate } from "./expenses.mapper";
-import { amortise, type ScheduleEntry } from "./loan-schedule";
+import { ExpensesService } from "./expenses.service";
+import {
+  type LoanExpense,
+  paymentsByDay,
+  PREPAYMENT_KEY,
+  progressOf,
+  simulationOf,
+} from "./loan-progress";
+import { amortise, balanceOn, type LoanTerms, type ScheduleEntry } from "./loan-schedule";
 import { type Acted, stateOf } from "./recurrence";
 import { trackedFrom } from "./tracking";
 
 type Db = Prisma.TransactionClient | PrismaService;
-type LoanRow = Prisma.VehicleLoanGetPayload<{
-  include: { rateChanges: true; recurring: { include: { occurrences: true } } };
-}>;
+const WITH = {
+  rateChanges: true,
+  statements: true,
+  recurring: { include: { occurrences: true } },
+} as const;
+type LoanRow = Prisma.VehicleLoanGetPayload<{ include: typeof WITH }>;
 
 const NOT_FOUND = "Loan not found";
 const ZERO = new Prisma.Decimal(0);
-const EMI_KEYS = { category: "FINANCE", subcategory: "FINANCE.EMI" } as const;
-const PREPAYMENT_KEY = "FINANCE.PART_PREPAYMENT";
+const FINANCE_KEY = "FINANCE";
+const EMI_KEY = "FINANCE.EMI";
 const day = (value: Date) => value.toISOString().slice(0, 10);
 const money = (value: Prisma.Decimal) => value.toFixed(2);
 const fieldError = (field: string, message: string) => ({ message, details: [{ field, message }] });
@@ -51,7 +72,11 @@ const fieldError = (field: string, message: string) => ({ message, details: [{ f
 /** A loan's schedule as worked out today, with what's been recorded against it. */
 export type LoanPlan = {
   loan: LoanRow;
+  /** What the rows were worked out from, recorded payments included. */
+  terms: LoanTerms;
   rows: ScheduleEntry[];
+  /** Every expense tagged with the loan. */
+  payments: LoanExpense[];
   acted: Map<string, Acted>;
   /** EMIs before this aren't owed here (paid outside AutoMate before the loan was added). */
   trackedFrom: string;
@@ -70,6 +95,7 @@ export class VehicleLoansService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vehicles: VehiclesService,
+    private readonly expenses: ExpensesService,
     private readonly regional: RegionalService,
   ) {}
 
@@ -94,9 +120,7 @@ export class VehicleLoansService {
   }
 
   async get(userId: string, id: string): Promise<VehicleLoan> {
-    const plan = (await this.plans(userId, [id])).get(id);
-    if (!plan) throw new NotFoundException(NOT_FOUND);
-    return this.present(plan);
+    return this.present(await this.planOf(userId, id));
   }
 
   /** The loan and its EMI schedule (a monthly recurring payment in Finance · Vehicle EMI). */
@@ -112,9 +136,9 @@ export class VehicleLoansService {
       );
       if (replayed) return replayed;
       const loan = await tx.vehicleLoan.create({
-        data: { id: values.id, userId, ...loanData(values) },
+        data: { id: values.id, userId, ...loanData(values, await this.regional.today(userId)) },
       });
-      const category = await this.emiCategory(tx);
+      const category = await this.financeCategory(tx, EMI_KEY);
       await tx.recurringExpense.create({
         data: {
           userId,
@@ -156,7 +180,7 @@ export class VehicleLoansService {
       }
       const { count } = await tx.vehicleLoan.updateMany({
         where: { id, ...atVersion(expected) },
-        data: loanData(parsed.data),
+        data: loanData(parsed.data, await this.regional.today(userId)),
       });
       assertWritten(count, expected);
       await tx.recurringExpense.updateMany({
@@ -185,8 +209,7 @@ export class VehicleLoansService {
     id: string,
     query: PaginationQuery,
   ): Promise<Paginated<LoanScheduleRow>> {
-    const plan = (await this.plans(userId, [id])).get(id);
-    if (!plan) throw new NotFoundException(NOT_FOUND);
+    const plan = await this.planOf(userId, id);
     const today = await this.regional.today(userId);
     const reminderDays = plan.loan.recurring?.reminderDays ?? 0;
     const tracked = plan.trackedFrom;
@@ -201,6 +224,7 @@ export class VehicleLoansService {
         interest: money(row.interest),
         principal: money(row.principal),
         prepayment: money(row.prepayment),
+        adjustment: money(row.adjustment),
         closingBalance: money(row.closingBalance),
         // Before tracking started and not recorded here: its state isn't known.
         state: !acted && row.date < tracked ? null : stateOf(row.date, acted, today, reminderDays),
@@ -261,27 +285,238 @@ export class VehicleLoansService {
     return this.get(userId, id);
   }
 
+  /** The loan as agreed beside the loan as it's being repaid, for the loan page's charts. */
+  async progress(userId: string, id: string): Promise<LoanProgress> {
+    const plan = await this.planOf(userId, id);
+    const { loan, terms, rows, payments, trackedFrom } = plan;
+    return progressOf({
+      terms,
+      rows,
+      payments,
+      planned:
+        loan.extraMonthly && loan.extraFrom
+          ? { amount: loan.extraMonthly, from: day(loan.extraFrom) }
+          : null,
+      interestPaid: total(beforeTracking(plan), (row) => row.interest).plus(
+        total(payments, (item) => item.interest),
+      ),
+      trackedFrom,
+      today: await this.regional.today(userId),
+    });
+  }
+
+  /** What an extra payment would do. Only reads. */
+  async simulate(userId: string, id: string, query: LoanSimulationQuery): Promise<LoanSimulation> {
+    const { terms, rows } = await this.planOf(userId, id);
+    return simulationOf(terms, rows, await this.regional.today(userId), query);
+  }
+
+  /** What was paid, a day at a time, newest first. */
+  async payments(
+    userId: string,
+    id: string,
+    query: LoanPaymentsQuery,
+  ): Promise<Paginated<LoanPayment>> {
+    const { payments } = await this.planOf(userId, id);
+    const days = paymentsByDay(payments).filter(
+      ({ type }) => !query.type || type === query.type || type === LoanPaymentType.COMBINED,
+    );
+    return Paginated.of(days, query);
+  }
+
+  /** Extra principal, saved as its expense (Finance · Part-prepayment) and nowhere else. */
+  async recordExtra(
+    userId: string,
+    id: string,
+    values: LoanExtraPaymentValues,
+  ): Promise<VehicleLoan> {
+    const plan = await this.planOf(userId, id);
+    // Sent again with its client id: recorded once, whatever is owed by now.
+    const replayed = await alreadyCreated(this.prisma, userId, values.id, (clientId) =>
+      this.prisma.expense.findFirst({ where: { id: clientId, loanId: id }, select: { id: true } }),
+    );
+    if (!replayed) {
+      const onDate = balanceOn(plan.terms, values.date);
+      const now = outstandingNow(plan, await this.regional.today(userId));
+      // A later statement already counts what was paid before it, so only that day's balance caps it.
+      const restated = plan.terms.statements?.some((item) => item.date > values.date);
+      await this.assertOwed(
+        userId,
+        "amount",
+        values.amount,
+        restated ? onDate : Prisma.Decimal.min(onDate, now),
+      );
+      await this.expenses.create(userId, {
+        id: values.id,
+        ...(await this.extraExpense(plan.loan, values, this.prisma)),
+      });
+    }
+    this.logger.log(`Extra principal recorded on loan ${id}`);
+    return this.get(userId, id);
+  }
+
+  /** The expense an extra principal payment is kept as. */
+  async extraExpense(
+    loan: Pick<LoanRow, "id" | "vehicleId" | "lender" | "accountNumber">,
+    values: Omit<LoanExtraPaymentValues, "id">,
+    db: Db,
+  ): Promise<CreateExpenseValues> {
+    const charges = new Prisma.Decimal(values.chargesAmount ?? 0);
+    const { categoryId, subcategoryId } = await this.financeCategory(db, PREPAYMENT_KEY);
+    if (!subcategoryId) throw new Error("The Finance categories are missing: run the seed");
+    return {
+      allocation: { mode: "single", vehicleId: loan.vehicleId },
+      categoryId,
+      subcategoryId,
+      title: `${loan.lender} extra principal`,
+      amount: money(charges.plus(values.amount)),
+      principalAmount: values.amount,
+      chargesAmount: charges.isZero() ? null : money(charges),
+      date: values.date,
+      paymentMethod: values.paymentMethod ?? null,
+      notes: values.notes ?? null,
+      loanId: loan.id,
+      loanReference: loan.accountNumber,
+    };
+  }
+
+  /** Extra principal can't be more than what's owed. */
+  async assertOwed(userId: string, field: string, amount: string, owed: Prisma.Decimal) {
+    if (owed.greaterThanOrEqualTo(amount)) return;
+    const text = await this.regional.text(userId);
+    throw new BadRequestException(
+      fieldError(
+        field,
+        owed.greaterThan(0)
+          ? `Only ${text.money(owed)} is owed then. Enter that much or less.`
+          : "Nothing is owed on this loan then",
+      ),
+    );
+  }
+
+  /** The lender's own figure for a date: the schedule carries on from it, payments stay. */
+  async addStatement(
+    userId: string,
+    id: string,
+    values: LoanStatementValues,
+  ): Promise<VehicleLoan> {
+    await this.prisma.$transaction(async (tx) => {
+      const { vehicleId } = await this.owned(userId, id, tx);
+      await this.activeVehicle(userId, vehicleId, tx);
+      const replayed = await alreadyCreated(tx, userId, values.id, (clientId) =>
+        tx.loanStatement.findFirst({ where: { id: clientId, loanId: id }, select: { id: true } }),
+      );
+      if (replayed) return;
+      const { terms } = (await this.plans(userId, [id], tx)).get(id)!;
+      if (terms.statements!.some((statement) => statement.date === values.date)) {
+        throw new ConflictException(
+          fieldError("date", "There's already a bank balance for this date. Delete it first."),
+        );
+      }
+      const statement = {
+        date: values.date,
+        outstanding: new Prisma.Decimal(values.outstanding),
+        emi: values.emi ? new Prisma.Decimal(values.emi) : null,
+      };
+      const rate = terms.rateChanges
+        .filter((change) => change.effectiveFrom <= values.date)
+        .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom))
+        .at(-1)?.annualRate;
+      const interest =
+        terms.method === LoanMethod.FLAT
+          ? terms.principal.times(terms.annualRate).div(1200)
+          : statement.outstanding.times(rate ?? terms.annualRate).div(1200);
+      if (statement.emi?.lessThanOrEqualTo(interest)) {
+        throw new BadRequestException(
+          fieldError("emi", "This EMI doesn't cover the month's interest. Check it again."),
+        );
+      }
+      // A loan worked out as repaid months before has no schedule left to correct.
+      const after = balanceOn(
+        { ...terms, statements: [...terms.statements!, statement] },
+        values.date,
+      );
+      if (!after.equals(statement.outstanding)) {
+        throw new ConflictException(
+          fieldError("date", "This loan is already repaid by then here. Check its payments first."),
+        );
+      }
+      await tx.loanStatement.create({
+        data: { id: values.id, loanId: id, ...statement, date: toDbDate(values.date) },
+      });
+    });
+    this.logger.log(`Loan ${id}: lender's balance recorded`);
+    return this.get(userId, id);
+  }
+
+  async removeStatement(userId: string, id: string, statementId: string): Promise<VehicleLoan> {
+    await this.prisma.$transaction(async (tx) => {
+      const loan = await this.owned(userId, id, tx);
+      await this.activeVehicle(userId, loan.vehicleId, tx);
+      const { count } = await tx.loanStatement.deleteMany({
+        where: { id: statementId, loanId: id },
+      });
+      if (!count) throw new NotFoundException("Bank balance not found");
+    });
+    return this.get(userId, id);
+  }
+
+  private async planOf(userId: string, id: string): Promise<LoanPlan> {
+    const plan = (await this.plans(userId, [id])).get(id);
+    if (!plan) throw new NotFoundException(NOT_FOUND);
+    return plan;
+  }
+
   /** The loans' schedules as of now, with what's been recorded against each EMI. */
   async plans(userId: string, ids: string[], db: Db = this.prisma): Promise<Map<string, LoanPlan>> {
     if (!ids.length) return new Map();
-    const [loans, prepayments] = await Promise.all([
+    const [loans, expenses] = await Promise.all([
       db.vehicleLoan.findMany({
         where: { id: { in: ids }, userId },
-        include: { rateChanges: true, recurring: { include: { occurrences: true } } },
+        include: WITH,
       }),
       db.expense.findMany({
-        where: {
-          userId,
-          loanId: { in: ids },
-          kind: ExpenseKind.EXPENSE,
-          subcategory: { key: PREPAYMENT_KEY },
+        where: { userId, loanId: { in: ids }, kind: ExpenseKind.EXPENSE },
+        select: {
+          id: true,
+          loanId: true,
+          date: true,
+          title: true,
+          notes: true,
+          amount: true,
+          principalAmount: true,
+          interestAmount: true,
+          chargesAmount: true,
+          subcategory: { select: { key: true } },
         },
-        select: { loanId: true, date: true, principalAmount: true, amount: true },
+        orderBy: [{ date: "asc" }, { createdAt: "asc" }],
       }),
     ]);
     return new Map(
       loans.map((loan) => {
-        const rows = amortise({
+        const payments = expenses
+          .filter((row) => row.loanId === loan.id)
+          .map((row): LoanExpense => {
+            const key = row.subcategory?.key ?? null;
+            return {
+              id: row.id,
+              date: day(row.date),
+              title: row.title,
+              notes: row.notes,
+              key,
+              amount: row.amount,
+              principal: row.principalAmount ?? (key === PREPAYMENT_KEY ? row.amount : ZERO),
+              interest: row.interestAmount ?? ZERO,
+              charges: row.chargesAmount ?? ZERO,
+            };
+          });
+        const paidEmis = new Map<string, Prisma.Decimal>();
+        for (const { dueDate, skipped, expenseId } of loan.recurring?.occurrences ?? []) {
+          const payment = expenseId && payments.find((item) => item.id === expenseId);
+          if (payment) paidEmis.set(day(dueDate), payment.principal.plus(payment.interest));
+          else if (skipped) paidEmis.set(day(dueDate), ZERO);
+        }
+        const terms: LoanTerms = {
           principal: loan.principal,
           annualRate: loan.annualRate,
           tenureMonths: loan.tenureMonths,
@@ -292,10 +527,17 @@ export class VehicleLoansService {
             annualRate: change.annualRate,
             keepEmi: change.keepEmi,
           })),
-          prepayments: prepayments
-            .filter((row) => row.loanId === loan.id)
-            .map((row) => ({ date: day(row.date), amount: row.principalAmount ?? row.amount })),
-        });
+          prepayments: payments
+            .filter((item) => item.key === PREPAYMENT_KEY)
+            .map((item) => ({ date: item.date, amount: item.principal })),
+          prepaymentEffect: loan.prepaymentEffect,
+          paidEmis,
+          statements: loan.statements.map((statement) => ({
+            date: day(statement.date),
+            outstanding: statement.outstanding,
+            emi: statement.emi,
+          })),
+        };
         const acted = new Map(
           (loan.recurring?.occurrences ?? []).map((occurrence) => [
             day(occurrence.dueDate),
@@ -310,31 +552,30 @@ export class VehicleLoansService {
         const trackedFrom = loan.recurring
           ? day(loan.recurring.activeFrom)
           : day(loan.firstEmiDate);
-        return [loan.id, { loan, rows, acted, trackedFrom }];
+        return [loan.id, { loan, terms, rows: amortise(terms), payments, acted, trackedFrom }];
       }),
     );
   }
 
-  private async present({ loan, rows, acted, trackedFrom }: LoanPlan): Promise<VehicleLoan> {
+  private async present(plan: LoanPlan): Promise<VehicleLoan> {
+    const { loan, terms, rows, payments, acted, trackedFrom } = plan;
     const today = await this.regional.today(loan.userId);
-    const paid = await this.prisma.expense.aggregate({
-      where: { loanId: loan.id, kind: ExpenseKind.EXPENSE },
-      _sum: { principalAmount: true, interestAmount: true, chargesAmount: true },
-    });
+    const paid = {
+      principal: total(payments, (item) => item.principal),
+      interest: total(payments, (item) => item.interest),
+      charges: total(payments, (item) => item.charges),
+    };
     const done = (row: ScheduleEntry) => {
       const recorded = acted.get(row.date);
       if (!recorded && row.date < trackedFrom) return true;
       const state = stateOf(row.date, recorded, today, 0);
       return state === PaymentState.PAID || state === PaymentState.SKIPPED;
     };
-    // Due by today, or paid early: the balance stands after the last of them.
-    const past = rows.filter((row) => row.date <= today || acted.get(row.date)?.expenseId);
-    const earlier = rows.filter((row) => row.date < trackedFrom && !acted.get(row.date));
-    const earlierPrincipal = earlier.reduce((sum, row) => sum.plus(row.principal), ZERO);
-    const earlierInterest = earlier.reduce((sum, row) => sum.plus(row.interest), ZERO);
+    const earlier = beforeTracking(plan);
+    const earlierPrincipal = total(earlier, (row) => row.principal);
+    const earlierInterest = total(earlier, (row) => row.interest);
     const next = rows.find((row) => !done(row)) ?? null;
     const current = next ?? rows.at(-1);
-    const zero = new Prisma.Decimal(0);
     return {
       id: loan.id,
       vehicleId: loan.vehicleId,
@@ -346,12 +587,12 @@ export class VehicleLoansService {
       firstEmiDate: day(loan.firstEmiDate),
       method: loan.method,
       processingFee: loan.processingFee ? money(loan.processingFee) : null,
-      emi: money(next?.emi ?? rows[0]?.emi ?? zero),
-      outstanding: money(past.at(-1)?.closingBalance ?? rows[0]?.openingBalance ?? loan.principal),
+      emi: money(next?.scheduled ?? rows[0]?.scheduled ?? ZERO),
+      outstanding: money(outstandingNow(plan, today)),
       paid: {
-        principal: money(paid._sum.principalAmount ?? zero),
-        interest: money(paid._sum.interestAmount ?? zero),
-        charges: money(paid._sum.chargesAmount ?? zero),
+        principal: money(paid.principal),
+        interest: money(paid.interest),
+        charges: money(paid.charges),
         emis: [...acted.values()].filter((item) => item.expenseId).length,
       },
       beforeTracking: {
@@ -361,12 +602,16 @@ export class VehicleLoansService {
       },
       repaid: {
         emis: earlier.length + [...acted.values()].filter((item) => item.expenseId).length,
-        principal: money(earlierPrincipal.plus(paid._sum.principalAmount ?? zero)),
-        interest: money(earlierInterest.plus(paid._sum.interestAmount ?? zero)),
+        principal: money(earlierPrincipal.plus(paid.principal)),
+        interest: money(earlierInterest.plus(paid.interest)),
+        total: money(
+          earlierPrincipal.plus(earlierInterest).plus(total(payments, (item) => item.amount)),
+        ),
       },
       emisTotal: rows.length,
+      emisLeft: rows.filter((row) => !done(row)).length,
       endDate: rows.at(-1)?.date ?? day(loan.firstEmiDate),
-      totalInterest: money(rows.reduce((sum, row) => sum.plus(row.interest), zero)),
+      totalInterest: money(total(rows, (row) => row.interest)),
       next: next && {
         date: next.date,
         amount: money(next.emi),
@@ -382,6 +627,27 @@ export class VehicleLoansService {
           annualRate: money(change.annualRate),
           keepEmi: change.keepEmi,
         })),
+      prepaymentEffect: loan.prepaymentEffect,
+      extraMonthly: loan.extraMonthly && money(loan.extraMonthly),
+      extraFrom: loan.extraFrom && day(loan.extraFrom),
+      status: next ? LoanStatus.ACTIVE : LoanStatus.CLOSED,
+      statements: [...loan.statements]
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+        .map((statement) => {
+          const date = day(statement.date);
+          const calculated = balanceOn(
+            { ...terms, statements: terms.statements?.filter((item) => item.date < date) },
+            date,
+          );
+          return {
+            id: statement.id,
+            date,
+            outstanding: money(statement.outstanding),
+            emi: statement.emi && money(statement.emi),
+            calculated: money(calculated),
+            difference: money(statement.outstanding.minus(calculated)),
+          };
+        }),
       createdById: loan.createdById,
       updatedById: loan.updatedById,
       createdAt: loan.createdAt.toISOString(),
@@ -408,19 +674,33 @@ export class VehicleLoansService {
     }
   }
 
-  private async emiCategory(db: Db) {
+  private async financeCategory(db: Db, key: string) {
     const rows = await db.expenseCategory.findMany({
-      where: { userId: null, key: { in: [EMI_KEYS.category, EMI_KEYS.subcategory] } },
+      where: { userId: null, key: { in: [FINANCE_KEY, key] } },
       select: { id: true, key: true },
     });
-    const idOf = (key: string) => rows.find((row) => row.key === key)?.id;
-    const categoryId = idOf(EMI_KEYS.category);
+    const idOf = (wanted: string) => rows.find((row) => row.key === wanted)?.id;
+    const categoryId = idOf(FINANCE_KEY);
     if (!categoryId) throw new Error("The Finance categories are missing: run the seed");
-    return { categoryId, subcategoryId: idOf(EMI_KEYS.subcategory) ?? null };
+    return { categoryId, subcategoryId: idOf(key) ?? null };
   }
 }
 
-function loanData(values: CreateVehicleLoanValues) {
+const total = <T>(items: T[], of: (item: T) => Prisma.Decimal) =>
+  items.reduce((sum, item) => sum.plus(of(item)), ZERO);
+
+/** EMIs due before the loan was added here, with no record: paid outside AutoMate. */
+const beforeTracking = ({ rows, acted, trackedFrom }: LoanPlan) =>
+  rows.filter((row) => row.date < trackedFrom && !acted.get(row.date));
+
+/** After the last EMI due by today or paid early. */
+function outstandingNow({ rows, acted }: LoanPlan, today: string) {
+  const past = rows.filter((row) => row.date <= today || acted.get(row.date)?.expenseId);
+  return past.at(-1)?.closingBalance ?? rows[0]?.openingBalance ?? ZERO;
+}
+
+function loanData(values: CreateVehicleLoanValues, today: string) {
+  const extra = Number(values.extraMonthly ?? 0) > 0;
   return {
     vehicleId: values.vehicleId,
     lender: values.lender,
@@ -431,6 +711,9 @@ function loanData(values: CreateVehicleLoanValues) {
     firstEmiDate: toDbDate(values.firstEmiDate),
     method: values.method,
     processingFee: values.processingFee ?? null,
+    prepaymentEffect: values.prepaymentEffect,
+    extraMonthly: extra ? values.extraMonthly : null,
+    extraFrom: extra ? toDbDate(values.extraFrom ?? today) : null,
   };
 }
 
@@ -473,5 +756,8 @@ function toInput(
     firstEmiDate: day(loan.firstEmiDate),
     method: loan.method,
     processingFee: loan.processingFee?.toFixed(2) ?? null,
+    prepaymentEffect: loan.prepaymentEffect,
+    extraMonthly: loan.extraMonthly?.toFixed(2) ?? null,
+    extraFrom: loan.extraFrom && day(loan.extraFrom),
   };
 }

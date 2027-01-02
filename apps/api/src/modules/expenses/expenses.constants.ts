@@ -6,8 +6,11 @@ import {
   ExpenseKind,
   ExpenseSource,
   LoanMethod,
+  LoanPaymentType,
+  LoanStatus,
   PaymentMethod,
   PaymentState,
+  PrepaymentEffect,
   RecurrenceUnit,
   RecurringStatus,
   RefundReason,
@@ -291,9 +294,11 @@ export const VEHICLE_LOAN_SCHEMA: Schema = {
         emis: { type: "integer", example: 19 },
         principal: money("236796.00"),
         interest: money("95345.00"),
+        total: money("332141.00"),
       },
     },
     emisTotal: { type: "integer", example: 60 },
+    emisLeft: { type: "integer", example: 41 },
     endDate: date("2030-04-05"),
     totalInterest: money("196412.00"),
     next: {
@@ -319,6 +324,24 @@ export const VEHICLE_LOAN_SCHEMA: Schema = {
         },
       },
     },
+    prepaymentEffect: { type: "string", enum: Object.values(PrepaymentEffect) },
+    extraMonthly: money("2000.00", true),
+    extraFrom: { ...date("2026-12-01"), nullable: true },
+    status: { type: "string", enum: Object.values(LoanStatus) },
+    statements: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          date: date("2026-11-30"),
+          outstanding: money("563310.00"),
+          emi: money("16607.00", true),
+          calculated: money("563204.00"),
+          difference: money("106.00"),
+        },
+      },
+    },
     createdAt: { type: "string", format: "date-time" },
     updatedAt: { type: "string", format: "date-time" },
   },
@@ -336,6 +359,7 @@ export const LOAN_SCHEDULE_ROW_SCHEMA: Schema = {
     interest: money("6000.00"),
     principal: money("10607.00"),
     prepayment: money("0.00"),
+    adjustment: money("0.00"),
     closingBalance: money("789393.00"),
     state: {
       type: "string",
@@ -344,6 +368,136 @@ export const LOAN_SCHEDULE_ROW_SCHEMA: Schema = {
       description: "null: before tracking started (paid outside AutoMate, not recorded here)",
     },
     expenseId: { type: "string", format: "uuid", nullable: true },
+  },
+};
+
+const PLAN_SUMMARY = {
+  emi: money("16607.00"),
+  emis: { type: "integer", example: 60 },
+  endDate: date("2030-04-05"),
+  totalInterest: money("196412.00"),
+} satisfies Schema["properties"];
+
+/** OpenAPI shape of `LoanProgress` (@automate/shared). */
+export const LOAN_PROGRESS_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    original: { type: "object", properties: PLAN_SUMMARY },
+    revised: { type: "object", properties: PLAN_SUMMARY },
+    interest: {
+      type: "object",
+      properties: { paid: money("95345.00"), projected: money("88210.00") },
+    },
+    extra: {
+      type: "object",
+      properties: {
+        payments: { type: "integer", example: 3 },
+        principal: money("17000.00"),
+        fees: money("0.00"),
+      },
+    },
+    savings: {
+      type: "object",
+      properties: {
+        interest: money("12857.00"),
+        soFar: money("640.00"),
+        projected: money("12217.00"),
+        afterFees: money("12857.00"),
+        months: { type: "integer", example: 2 },
+      },
+    },
+    unrecordedEmis: { type: "integer", example: 0 },
+    planned: {
+      type: "object",
+      nullable: true,
+      properties: {
+        ...PLAN_SUMMARY,
+        monthly: money("2000.00"),
+        from: date("2026-12-01"),
+        months: { type: "integer", example: 5 },
+        interestSaved: money("9120.00"),
+        extraPrincipal: money("70000.00"),
+      },
+    },
+    timeline: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          date: date("2026-11-05"),
+          originalBalance: money("575810.00"),
+          revisedBalance: money("563204.00"),
+          principal: money("12129.00"),
+          interest: money("4478.00"),
+          extra: money("2000.00"),
+          past: { type: "boolean" },
+        },
+      },
+    },
+    paidByMonth: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          month: { type: "string", example: "2026-11" },
+          scheduledEmi: money("16607.00"),
+          emi: money("16607.00"),
+          extra: money("2000.00"),
+        },
+      },
+    },
+  },
+};
+
+const LOAN_PAYMENT_TYPE: Schema = { type: "string", enum: Object.values(LoanPaymentType) };
+
+/** OpenAPI shape of `LoanPayment` (@automate/shared). */
+export const LOAN_PAYMENT_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    date: date("2026-11-05"),
+    type: LOAN_PAYMENT_TYPE,
+    emi: money("16607.00"),
+    extraPrincipal: money("2000.00"),
+    charges: money("0.00"),
+    total: money("18607.00"),
+    principal: money("14129.00"),
+    interest: money("4478.00"),
+    entries: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          expenseId: { type: "string", format: "uuid" },
+          type: LOAN_PAYMENT_TYPE,
+          title: { type: "string", example: "HDFC Bank EMI 20/60" },
+          notes: text("From the bonus"),
+        },
+      },
+    },
+  },
+};
+
+/** OpenAPI shape of `LoanSimulation` (@automate/shared). */
+export const LOAN_SIMULATION_SCHEMA: Schema = {
+  type: "object",
+  properties: {
+    current: { type: "object", properties: PLAN_SUMMARY },
+    simulated: { type: "object", properties: PLAN_SUMMARY },
+    monthsSaved: { type: "integer", example: 5 },
+    interestSaved: money("9120.00"),
+    extraPrincipal: money("70000.00"),
+    timeline: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          date: date("2026-12-05"),
+          currentBalance: money("550821.00"),
+          simulatedBalance: money("548821.00"),
+        },
+      },
+    },
   },
 };
 
