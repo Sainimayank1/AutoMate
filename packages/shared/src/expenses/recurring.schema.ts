@@ -120,9 +120,13 @@ export const createRecurringExpenseSchema = recurringExpenseFieldsSchema
     path: ["endDate"],
     message: "Ends before it starts",
   });
-/** Merged onto the stored schedule and checked whole; the vehicle can't change. */
+/**
+ * Merged onto the stored schedule and checked whole; the vehicle can't change. Without the
+ * create's default: a field left out stays as it is.
+ */
 export const updateRecurringExpenseSchema = recurringExpenseFieldsSchema
   .omit({ vehicleId: true })
+  .extend({ reminderDays: reminderDaysField })
   .partial();
 
 export const recurringListQuerySchema = paginationQuerySchema.extend({
