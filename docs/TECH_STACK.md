@@ -66,6 +66,8 @@ The frontend should be designed like a premium automotive SaaS dashboard, but re
 | @hookform/resolvers   | Form integration    | Connect React Hook Form with Zod             |
 | axios                 | HTTP client         | Centralized API requests and interceptors    |
 
+TypeScript 7 has no compiler API, which `nest build` and typescript-eslint need. In `apps/*`, `@typescript/native` is TypeScript 7 (the `tsc` command) and `typescript` is Microsoft's 6.x compatibility package for those two tools. Go back to a plain `typescript` once both support 7.
+
 ### UI & design system
 
 - **shadcn/ui** — reusable UI components
