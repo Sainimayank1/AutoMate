@@ -6,6 +6,26 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+AI apps can manage loans, budgets, upkeep, trip plans and reminders.
+
+### Upgrade notes
+
+- No new migrations or settings are required.
+- Apps already connected don't get the new permissions: connect them again to use the new tools.
+
+### Added
+
+- **More MCP tools:** read, add, change and delete loans, EMIs and extra payments, recurring payments,
+  budgets, service schedules, inspections, parts, workshops, trip plans and reminders. Every delete
+  asks a person first. See [docs/mcp/available-tools.md](docs/mcp/available-tools.md).
+
+### Fixed
+
+- Updating one field of a recurring payment or a budget through the API no longer resets the others
+  (reminder, period and alert).
+
 ## [0.3.0] - 2027-01-02
 
 Track extra loan payments and see what they save.

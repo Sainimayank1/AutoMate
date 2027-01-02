@@ -17,10 +17,25 @@ export const MCP_SCOPES = {
   "automate.fuel.write": { label: "Add, change and delete fill-ups", write: true },
   "automate.expenses.read": { label: "See expenses", write: false },
   "automate.expenses.write": { label: "Add, change and delete expenses", write: true },
-  "automate.maintenance.read": { label: "See service history, schedules and parts", write: false },
+  "automate.finance.read": {
+    label: "See loans, recurring payments and budgets",
+    write: false,
+  },
+  "automate.finance.write": {
+    label: "Add, change and delete loans, recurring payments and budgets, and record payments",
+    write: true,
+  },
+  "automate.maintenance.read": {
+    label: "See service history, schedules, inspections, parts and workshops",
+    write: false,
+  },
   "automate.maintenance.write": { label: "Add, change and delete service records", write: true },
-  "automate.trips.read": { label: "See trips", write: false },
-  "automate.trips.write": { label: "Add, change and delete trips", write: true },
+  "automate.maintenance.manage": {
+    label: "Add, change and delete service schedules, inspections, parts and workshops",
+    write: true,
+  },
+  "automate.trips.read": { label: "See trips and trip plans", write: false },
+  "automate.trips.write": { label: "Add, change and delete trips and trip plans", write: true },
   "automate.documents.read": { label: "See document details and expiry, not files", write: false },
   "automate.documents.write": {
     label: "Add, change and delete documents with their files",
@@ -28,6 +43,7 @@ export const MCP_SCOPES = {
   },
   "automate.documents.files": { label: "Open document files", write: false },
   "automate.diagnostics.read": { label: "See saved OBD scans and fault codes", write: false },
+  "automate.reminders.write": { label: "Add, change and delete your reminders", write: true },
   "automate.analytics.read": {
     label: "See dashboards, reminders, activity and total costs",
     write: false,

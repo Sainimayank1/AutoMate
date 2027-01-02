@@ -19,14 +19,17 @@ export type BudgetPeriod = (typeof BudgetPeriod)[keyof typeof BudgetPeriod];
 export const BudgetState = { ON_TRACK: "ON_TRACK", WARNING: "WARNING", OVER: "OVER" } as const;
 export type BudgetState = (typeof BudgetState)[keyof typeof BudgetState];
 
+const periodField = z.enum(BudgetPeriod, { error: "Choose monthly or yearly" });
+const alertPercentField = requiredInt(1, 100, "Warn at 1 to 100%");
+
 export const budgetFieldsSchema = z.object({
   vehicleId: z.uuid("Choose a vehicle"),
   /** A main category, or none for everything on the vehicle. */
   categoryId: z.preprocess(blankToNull, z.uuid("Choose a category").nullable()).default(null),
-  period: z.enum(BudgetPeriod, { error: "Choose monthly or yearly" }).default(BudgetPeriod.MONTH),
+  period: periodField.default(BudgetPeriod.MONTH),
   amount: positiveDecimal(10, 2, "Enter the limit, e.g. 8000"),
   /** Warn once spending reaches this % of the limit. */
-  alertPercent: requiredInt(1, 100, "Warn at 1 to 100%").default(80),
+  alertPercent: alertPercentField.default(80),
 });
 
 /** `id`: made on the device, so a replayed create returns the budget it made. */
@@ -35,9 +38,13 @@ export const createBudgetSchema = budgetFieldsSchema.extend({
 });
 export type CreateBudgetValues = z.output<typeof createBudgetSchema>;
 
-/** The vehicle and category can't change: add another budget instead. */
+/**
+ * The vehicle and category can't change: add another budget instead. Without the create's
+ * defaults: a field left out stays as it is.
+ */
 export const updateBudgetSchema = budgetFieldsSchema
-  .pick({ period: true, amount: true, alertPercent: true })
+  .pick({ amount: true })
+  .extend({ period: periodField, alertPercent: alertPercentField })
   .partial();
 export type UpdateBudgetValues = z.output<typeof updateBudgetSchema>;
 
