@@ -316,6 +316,15 @@ export class ExpensesService {
     return id;
   }
 
+  /** A plain expense saved with another record, inside the caller's transaction. */
+  async createWithin(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    values: CreateExpenseValues,
+  ): Promise<string> {
+    return this.write(tx, userId, values, [], { categoryChanged: true });
+  }
+
   /** An imported row, inside the import's transaction: checked like any other expense. */
   async createImported(
     tx: Prisma.TransactionClient,

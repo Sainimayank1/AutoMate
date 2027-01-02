@@ -117,7 +117,7 @@ export class TripPlansController {
 
   @Post(":id/complete")
   @VehicleAccess("trips.update", ofRecord("trip"))
-  @UsesRouting()
+  @UsesRouting(createsRoute)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Mark a plan done: it becomes a trip with what actually happened" })
   @ApiEnvelopeResponse(TRIP_SCHEMA)

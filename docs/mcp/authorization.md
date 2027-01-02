@@ -12,26 +12,30 @@ what is allowed.
 
 ## Permissions
 
-| Scope                         | Allows                                                    |
-| ----------------------------- | --------------------------------------------------------- |
-| `automate.vehicles.read`      | Vehicles and who shares them                              |
-| `automate.vehicles.update`    | Changing vehicle details                                  |
-| `automate.vehicles.manage`    | Adding, archiving, restoring and deleting vehicles        |
-| `automate.members.manage`     | Inviting people, changing their role, removing them       |
-| `automate.ownership.transfer` | Offering a vehicle to a new owner                         |
-| `automate.fuel.read`          | Fill-ups and mileage                                      |
-| `automate.fuel.write`         | Adding, changing and deleting fill-ups                    |
-| `automate.expenses.read`      | Expenses and costs                                        |
-| `automate.expenses.write`     | Adding, changing and deleting expenses                    |
-| `automate.maintenance.read`   | Service history, schedules and parts                      |
-| `automate.maintenance.write`  | Adding, changing and deleting service records             |
-| `automate.trips.read`         | Trips                                                     |
-| `automate.trips.write`        | Adding, changing and deleting trips                       |
-| `automate.documents.read`     | Document details and expiry, not files                    |
-| `automate.documents.write`    | Adding, changing and deleting documents, with their files |
-| `automate.documents.files`    | Opening document files, by a 5-minute link                |
-| `automate.diagnostics.read`   | Saved scans and fault codes                               |
-| `automate.analytics.read`     | Dashboard, recent records, history, comparison, reminders |
+| Scope                         | Allows                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `automate.vehicles.read`      | Vehicles and who shares them                                              |
+| `automate.vehicles.update`    | Changing vehicle details                                                  |
+| `automate.vehicles.manage`    | Adding, archiving, restoring and deleting vehicles                        |
+| `automate.members.manage`     | Inviting people, changing their role, removing them                       |
+| `automate.ownership.transfer` | Offering a vehicle to a new owner                                         |
+| `automate.fuel.read`          | Fill-ups and mileage                                                      |
+| `automate.fuel.write`         | Adding, changing and deleting fill-ups                                    |
+| `automate.expenses.read`      | Expenses and costs                                                        |
+| `automate.expenses.write`     | Adding, changing and deleting expenses                                    |
+| `automate.finance.read`       | Loans, recurring payments and budgets                                     |
+| `automate.finance.write`      | Adding, changing and deleting them, and recording payments                |
+| `automate.maintenance.read`   | Service history, schedules, inspections, parts, workshops                 |
+| `automate.maintenance.write`  | Adding, changing and deleting service records                             |
+| `automate.maintenance.manage` | Adding, changing and deleting schedules, inspections, parts and workshops |
+| `automate.trips.read`         | Trips and trip plans                                                      |
+| `automate.trips.write`        | Adding, changing and deleting trips and trip plans                        |
+| `automate.documents.read`     | Document details and expiry, not files                                    |
+| `automate.documents.write`    | Adding, changing and deleting documents, with their files                 |
+| `automate.documents.files`    | Opening document files, by a 5-minute link                                |
+| `automate.diagnostics.read`   | Saved scans and fault codes                                               |
+| `automate.reminders.write`    | Adding, changing and deleting the person's reminders                      |
+| `automate.analytics.read`     | Dashboard, recent records, history, comparison, reminders                 |
 
 A write scope doesn't include the read one, nor the other way round. `automate.analytics.read` shows
 figures from several areas (fuel, expenses, services, trips and documents) even without those areas'

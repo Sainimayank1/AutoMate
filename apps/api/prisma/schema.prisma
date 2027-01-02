@@ -717,29 +717,42 @@ enum LoanMethod {
   FLAT
 }
 
+/// What the lender does when extra principal is paid.
+enum PrepaymentEffect {
+  /// The EMI stays and the loan ends sooner.
+  REDUCE_TENURE
+  /// The EMI drops and the end date stays.
+  REDUCE_EMI
+}
+
 /// A vehicle loan: its terms, from which the amortisation schedule is worked out. EMIs and
 /// prepayments are expenses tagged with the loan; its EMI schedule is a RecurringExpense.
 model VehicleLoan {
-  id            String     @id @default(uuid(7)) @db.Uuid
-  userId        String     @map("user_id") @db.Uuid
-  vehicleId     String     @map("vehicle_id") @db.Uuid
-  lender        String
-  accountNumber String?    @map("account_number")
-  principal     Decimal    @db.Decimal(12, 2)
+  id               String           @id @default(uuid(7)) @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  vehicleId        String           @map("vehicle_id") @db.Uuid
+  lender           String
+  accountNumber    String?          @map("account_number")
+  principal        Decimal          @db.Decimal(12, 2)
   /// % a year.
-  annualRate    Decimal    @map("annual_rate") @db.Decimal(5, 2)
-  tenureMonths  Int        @map("tenure_months")
-  firstEmiDate  DateTime   @map("first_emi_date") @db.Date
-  method        LoanMethod @default(REDUCING)
-  processingFee Decimal?   @map("processing_fee") @db.Decimal(12, 2)
-  createdById   String?    @map("created_by_id") @db.Uuid
-  updatedById   String?    @map("updated_by_id") @db.Uuid
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  annualRate       Decimal          @map("annual_rate") @db.Decimal(5, 2)
+  tenureMonths     Int              @map("tenure_months")
+  firstEmiDate     DateTime         @map("first_emi_date") @db.Date
+  method           LoanMethod       @default(REDUCING)
+  processingFee    Decimal?         @map("processing_fee") @db.Decimal(12, 2)
+  prepaymentEffect PrepaymentEffect @default(REDUCE_TENURE) @map("prepayment_effect")
+  /// An extra the owner plans to pay with each EMI: only a projection until it's recorded.
+  extraMonthly     Decimal?         @map("extra_monthly") @db.Decimal(12, 2)
+  extraFrom        DateTime?        @map("extra_from") @db.Date
+  createdById      String?          @map("created_by_id") @db.Uuid
+  updatedById      String?          @map("updated_by_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   vehicle     Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rateChanges LoanRateChange[]
+  statements  LoanStatement[]
   payments    Expense[]
   recurring   RecurringExpense?
 
@@ -762,6 +775,24 @@ model LoanRateChange {
 
   @@unique([loanId, effectiveFrom])
   @@map("loan_rate_changes")
+}
+
+/// The outstanding balance a lender reported on a date: the schedule carries on from it. Payments
+/// recorded before it stay as they are.
+model LoanStatement {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  loanId      String   @map("loan_id") @db.Uuid
+  date        DateTime @db.Date
+  outstanding Decimal  @db.Decimal(12, 2)
+  /// The EMI from then on, when the lender changed it.
+  emi         Decimal? @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  loan VehicleLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+
+  @@unique([loanId, date])
+  @@map("loan_statements")
 }
 
 enum MaintenancePriority {

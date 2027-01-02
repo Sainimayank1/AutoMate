@@ -1,8 +1,15 @@
 import type {
   CreateRecurringExpenseValues,
   CreateVehicleLoanValues,
+  LoanExtraPaymentValues,
+  LoanPayment,
+  LoanPaymentsQuery,
+  LoanProgress,
   LoanRateChangeValues,
   LoanScheduleRow,
+  LoanSimulation,
+  LoanSimulationQuery,
+  LoanStatementValues,
   PayRecurringValues,
   RecurringExpense,
   RecurringListQuery,
@@ -46,6 +53,18 @@ const loanTarget = (lender: string | undefined, vehicleId: string | undefined, i
 const seenSchedule = (id: string) => seenIn<RecurringExpense>(["expenses", "recurring"], id);
 const seenLoan = (id: string) =>
   seenIn<VehicleLoan>(["expenses", "loan"], id) ?? seenIn<VehicleLoan>(["expenses", "loans"], id);
+
+/** A record kept under its loan, in "Waiting to sync". */
+const onLoan = (id: string, entity: string, path: string, label: string): Target => {
+  const seen = seenLoan(id);
+  return {
+    ...loanTarget(seen?.lender, seen?.vehicleId, id),
+    entity,
+    url: `${LOANS}/${id}/${path}`,
+    label: `${label} · ${seen?.lender ?? "Loan"}`,
+    refs: [id],
+  };
+};
 
 /** An action on one due date (pay, skip, postpone), queued under its schedule. */
 const onDueDate = (
@@ -142,6 +161,33 @@ export const recurringService = {
       url: `/vehicle-loans/${id}/schedule`,
       params: { page, pageSize },
     }),
+  progress: (id: string) => request<LoanProgress>({ url: `/vehicle-loans/${id}/progress` }),
+  loanPayments: (id: string, params: Partial<LoanPaymentsQuery>) =>
+    requestPage<LoanPayment>({ url: `/vehicle-loans/${id}/payments`, params }),
+  simulate: (id: string, params: LoanSimulationQuery) =>
+    request<LoanSimulation>({ url: `/vehicle-loans/${id}/simulation`, params }),
+  /** An extra payment or a bank balance: created with its own client id, under its loan. */
+  addExtra: async (id: string, values: LoanExtraPaymentValues) =>
+    answer(
+      await saveCreate<VehicleLoan>(
+        onLoan(id, "loan-payment", "payments", "Extra payment"),
+        values,
+      ),
+    ),
+  addStatement: async (id: string, values: LoanStatementValues) =>
+    answer(
+      await saveCreate<VehicleLoan>(
+        onLoan(id, "loan-statement", "statements", "Bank balance"),
+        values,
+      ),
+    ),
+  removeStatement: async (id: string, statementId: string) =>
+    answer(
+      await saveDelete({
+        ...onLoan(id, "loan-statement", `statements/${statementId}`, "Bank balance"),
+        id: statementId,
+      }),
+    ),
   createLoan: async (values: CreateVehicleLoanValues) =>
     answer(await saveCreate<VehicleLoan>(loanTarget(values.lender, values.vehicleId), values)),
   updateLoan: async (id: string, values: UpdateVehicleLoanValues) => {

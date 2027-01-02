@@ -1,16 +1,19 @@
 import {
   LoanMethod,
+  type LoanProgress,
   loanRateChangeSchema,
   type LoanRateChangeValues,
+  LoanStatus,
   type VehicleLoan,
 } from "@automate/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, EllipsisVertical, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { type Control, type Resolver, useForm } from "react-hook-form";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { Can } from "@/components/common/can";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DatePicker } from "@/components/common/date-picker";
 import { FormError } from "@/components/common/form-error";
@@ -39,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -48,14 +52,34 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { LOAN_METHOD_LABELS, PAYMENT_STATE } from "@/features/expenses/constants";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  BalanceChart,
+  InterestChart,
+  PaidChart,
+  SplitChart,
+} from "@/features/expenses/components/loan-charts";
+import { BankBalanceDialog, ExtraPaymentDialog } from "@/features/expenses/components/loan-dialogs";
+import { LoanPayments, PlannedExtra } from "@/features/expenses/components/loan-payments";
+import { LoanSavings } from "@/features/expenses/components/loan-savings";
+import { LoanSimulator } from "@/features/expenses/components/loan-simulator";
+import { RecordPaymentDialog } from "@/features/expenses/components/payment-dialogs";
+import {
+  LOAN_METHOD_LABELS,
+  PAYMENT_STATE,
+  PREPAYMENT_EFFECT_LABELS,
+} from "@/features/expenses/constants";
 import {
   useAddRateChange,
   useDeleteLoan,
   useLoan,
+  useLoanProgress,
   useLoanSchedule,
+  useRecurringPayments,
+  useRemoveLoanStatement,
   useRemoveRateChange,
 } from "@/features/expenses/hooks/use-recurring";
+import { useCan } from "@/hooks/use-can";
 import { applyServerErrors } from "@/lib/forms";
 import { formatCurrency, formatDate, formatNumber } from "@/utils/format";
 
@@ -64,15 +88,26 @@ const rate = (value: string) => `${formatNumber(value, { minFractionDigits: 2 })
 const monthYear = (date: string) => format(parseISO(date), "MMM yyyy");
 
 /**
- * `/expenses/loans/:loanId` (Stitch "Loan Details"): the loan's position today, its rate changes
- * and the amortisation schedule (worked out by the API, with each EMI's payment state).
+ * `/expenses/loans/:loanId` (Stitch "Loan Details"): the loan's position today beside the plan it
+ * started with, what was paid, a what-if, and the schedule with its rate changes and the bank's
+ * own balances. Every figure comes from the API. The tabs, the savings, the charts, the payments
+ * and the what-if aren't in Stitch yet.
  */
 export function Component() {
   const { loanId = "" } = useParams();
   const loan = useLoan(loanId);
   const navigate = useNavigate();
   const remove = useDeleteLoan();
+  const can = useCan();
   const [deleting, setDeleting] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [addingExtra, setAddingExtra] = useState(false);
+  const progress = useLoanProgress(loanId);
+  const recurringId = loan.data?.recurringId ?? undefined;
+  const due = useRecurringPayments(
+    { recurringId, view: "upcoming", page: 1, pageSize: 1 },
+    !!recurringId,
+  ).data?.items[0];
 
   if (loan.isPending) return <LoadingState label="Loading the loan…" />;
   if (loan.isError || !loan.data) {
@@ -87,6 +122,8 @@ export function Component() {
     );
   }
   const data = loan.data;
+  const manage = can("finance.manage", data.vehicleId);
+  const onAdd = manage ? () => setAddingExtra(true) : undefined;
   return (
     <PageContainer>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -107,30 +144,90 @@ export function Component() {
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" asChild className="max-md:h-10">
-            <Link to={`/expenses/loans/${data.id}/edit`}>Edit loan</Link>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="max-md:size-10" aria-label="More">
-                <EllipsisVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
-                <Trash2 />
-                Delete loan
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        {manage && (
+          <div className="flex gap-2">
+            {data.status === LoanStatus.ACTIVE && (
+              <>
+                <Button className="max-md:h-10" onClick={onAdd}>
+                  <Plus data-icon="inline-start" />
+                  Extra payment
+                </Button>
+                {due && (
+                  <Button variant="outline" className="max-md:h-10" onClick={() => setPaying(true)}>
+                    Record EMI
+                  </Button>
+                )}
+              </>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="max-md:size-10"
+                  aria-label="Loan actions"
+                >
+                  <EllipsisVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                  <Link to={`/expenses/loans/${data.id}/edit`}>
+                    <Pencil />
+                    Edit loan
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+                  <Trash2 />
+                  Delete loan
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
 
-      <Position loan={data} />
-      <RateChanges loan={data} />
-      <Schedule loan={data} />
+      <Tabs defaultValue="overview">
+        <TabsList aria-label="Loan">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="payments">Payments</TabsTrigger>
+          <TabsTrigger value="what-if">What if</TabsTrigger>
+          <TabsTrigger value="schedule">Schedule</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="flex flex-col gap-6 pt-4">
+          <Position loan={data} originalEnd={progress.data?.original.endDate} />
+          <ProgressView progress={progress}>
+            {(shown) => (
+              <>
+                <LoanSavings loan={data} progress={shown} onAdd={onAdd} />
+                <BalanceChart progress={shown} />
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <InterestChart progress={shown} />
+                  <SplitChart progress={shown} />
+                </div>
+              </>
+            )}
+          </ProgressView>
+        </TabsContent>
+        <TabsContent value="payments" className="flex flex-col gap-6 pt-4">
+          <PlannedExtra loan={data} planned={progress.data?.planned ?? null} />
+          <ProgressView progress={progress}>
+            {(shown) => <PaidChart progress={shown} />}
+          </ProgressView>
+          <LoanPayments loan={data} onAdd={onAdd} />
+        </TabsContent>
+        <TabsContent value="what-if" className="pt-4">
+          <LoanSimulator loan={data} />
+        </TabsContent>
+        <TabsContent value="schedule" className="flex flex-col gap-6 pt-4">
+          <Schedule loan={data} />
+          <BankBalances loan={data} />
+          <RateChanges loan={data} />
+        </TabsContent>
+      </Tabs>
 
+      <ExtraPaymentDialog loan={data} open={addingExtra} onOpenChange={setAddingExtra} />
+      <RecordPaymentDialog payment={paying ? (due ?? null) : null} onOpenChange={setPaying} />
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
@@ -147,12 +244,34 @@ export function Component() {
   );
 }
 
-function Position({ loan }: { loan: VehicleLoan }) {
+/** The savings and charts share one request; each tab shows its own state for it. */
+function ProgressView({
+  progress,
+  children,
+}: {
+  progress: ReturnType<typeof useLoanProgress>;
+  children: (progress: LoanProgress) => ReactNode;
+}) {
+  if (progress.data) return children(progress.data);
+  if (progress.isError) {
+    return (
+      <ErrorState
+        title="Couldn't load the loan's progress"
+        error={progress.error}
+        onRetry={() => void progress.refetch()}
+      />
+    );
+  }
+  return <Skeleton className="h-64 rounded-xl" />;
+}
+
+function Position({ loan, originalEnd }: { loan: VehicleLoan; originalEnd?: string }) {
+  const closed = loan.status === LoanStatus.CLOSED;
   const tiles = [
     {
       label: "Outstanding",
       value: formatCurrency(loan.outstanding),
-      note: `${loan.emisTotal - loan.repaid.emis} EMIs to go`,
+      note: closed ? "Loan closed" : `${loan.emisLeft} EMIs to go`,
     },
     { label: "Current EMI", value: formatCurrency(loan.emi), note: rate(loan.annualRate) },
     {
@@ -162,7 +281,14 @@ function Position({ loan }: { loan: VehicleLoan }) {
         ? `${formatCurrency(loan.next.principal)} principal · ${formatCurrency(loan.next.interest)} interest`
         : "All EMIs recorded",
     },
-    { label: "Ends", value: monthYear(loan.endDate), note: `EMI ${loan.emisTotal}` },
+    {
+      label: closed ? "Ended" : "Ends",
+      value: monthYear(loan.endDate),
+      note:
+        originalEnd && originalEnd !== loan.endDate
+          ? `Originally ${monthYear(originalEnd)}`
+          : `EMI ${loan.emisTotal}`,
+    },
   ];
   return (
     <section aria-label="Loan position" className="flex flex-col gap-3">
@@ -198,6 +324,70 @@ function Position({ loan }: { loan: VehicleLoan }) {
         </CardContent>
       </Card>
     </section>
+  );
+}
+
+/** Balances from the lender's statements: where they differ, and by how much. */
+function BankBalances({ loan }: { loan: VehicleLoan }) {
+  const [adding, setAdding] = useState(false);
+  const remove = useRemoveLoanStatement(loan.id);
+  return (
+    <Card>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle role="heading" aria-level={2}>
+          Bank balance
+        </CardTitle>
+        <Can to="finance.manage" on={loan.vehicleId}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:h-10"
+            onClick={() => setAdding(true)}
+          >
+            <Plus data-icon="inline-start" />
+            Match your bank
+          </Button>
+        </Can>
+      </CardHeader>
+      <CardContent>
+        {loan.statements.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Banks round and count days differently. If your statement shows another outstanding
+            amount, enter it here and the plan carries on from it.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y">
+            {loan.statements.map((statement) => (
+              <li
+                key={statement.id}
+                className="flex items-center justify-between gap-3 py-2 text-sm"
+              >
+                <span className="tabular-nums">
+                  {formatDate(statement.date)} · {formatCurrency(statement.outstanding)}
+                  {statement.emi && ` · EMI ${formatCurrency(statement.emi)}`}
+                  <span className="block text-xs text-muted-foreground">
+                    AutoMate had {formatCurrency(statement.calculated)}; difference{" "}
+                    {formatCurrency(statement.difference)}
+                  </span>
+                </span>
+                <Can to="finance.manage" on={loan.vehicleId}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="max-md:size-10"
+                    aria-label={`Remove the bank balance of ${formatDate(statement.date)}`}
+                    onClick={() => remove.mutate(statement.id)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </Can>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+      <BankBalanceDialog loan={loan} open={adding} onOpenChange={setAdding} />
+    </Card>
   );
 }
 
@@ -377,7 +567,7 @@ function Schedule({ loan }: { loan: VehicleLoan }) {
                   <TableHead className="text-right">EMI</TableHead>
                   <TableHead className="text-right">Interest</TableHead>
                   <TableHead className="text-right">Principal</TableHead>
-                  <TableHead className="text-right">Prepayment</TableHead>
+                  <TableHead className="text-right">Extra</TableHead>
                   <TableHead className="text-right">Closing</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
@@ -396,6 +586,9 @@ function Schedule({ loan }: { loan: VehicleLoan }) {
                       <TableCell className="text-right">{money(row.principal)}</TableCell>
                       <TableCell className="text-right text-muted-foreground">
                         {Number(row.prepayment) ? money(row.prepayment) : "—"}
+                        {Number(row.adjustment) !== 0 && (
+                          <span className="block text-xs">Bank {money(row.adjustment)}</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right">{money(row.closingBalance)}</TableCell>
                       <TableCell>
@@ -417,8 +610,9 @@ function Schedule({ loan }: { loan: VehicleLoan }) {
           <Pager page={page} pageCount={schedule.data!.meta.totalPages} onPageChange={setPage} />
         )}
         <p className="text-xs text-muted-foreground">
-          Part-prepayments are expenses in Finance, tagged with this loan; they keep the EMI and end
-          the loan sooner.
+          EMIs without a record count as paid on time. After an extra payment:{" "}
+          {PREPAYMENT_EFFECT_LABELS[loan.prepaymentEffect].toLowerCase()} (change it under Edit
+          loan).
         </p>
       </CardContent>
     </Card>
