@@ -6,6 +6,26 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+AI apps can manage loans, budgets, upkeep, trip plans and reminders.
+
+### Upgrade notes
+
+- No new migrations or settings are required.
+- Apps already connected don't get the new permissions: connect them again to use the new tools.
+
+### Added
+
+- **More MCP tools:** read, add, change and delete loans, EMIs and extra payments, recurring payments,
+  budgets, service schedules, inspections, parts, workshops, trip plans and reminders. Every delete
+  asks a person first. See [docs/mcp/available-tools.md](docs/mcp/available-tools.md).
+
+### Fixed
+
+- Updating one field of a recurring payment or a budget through the API no longer resets the others
+  (reminder, period and alert).
+
 ## [0.3.0] - 2027-01-02
 
 Track extra loan payments and see what they save.
@@ -22,9 +42,6 @@ Track extra loan payments and see what they save.
   choose whether your lender ends the loan sooner or lowers the EMI.
 - **The loan page** shows your loan beside its original plan: interest saved so far and projected, four
   charts, the payment history, and a What if tab that saves nothing.
-- **More MCP tools:** loans, EMIs and extra payments, recurring payments, budgets, service schedules,
-  inspections, parts, workshops, trip plans and reminders. Apps already connected need the new
-  permissions: connect them again to use these. See [docs/mcp/available-tools.md](docs/mcp/available-tools.md).
 - **Match your bank:** enter the outstanding balance from a statement and the plan carries on from it.
 
 ### Changed
@@ -35,8 +52,7 @@ Track extra loan payments and see what they save.
 
 ### Fixed
 
-- Updating one field of a loan, a recurring payment or a budget through the API no longer resets the
-  others (interest method, reminder, period and alert).
+- Updating one field of a loan through the API no longer resets its interest method and reminder.
 
 ## [0.2.0] - 2026-12-28
 
