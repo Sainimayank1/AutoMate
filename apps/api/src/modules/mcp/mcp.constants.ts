@@ -4,7 +4,7 @@ import type { Env } from "@/config/env.validation";
 
 export const MCP_SERVER_NAME = "automate";
 /** The tool catalogue's version: raise it when a tool changes in a way clients can notice. */
-export const MCP_SERVER_VERSION = "1.0.0";
+export const MCP_SERVER_VERSION = "1.1.0";
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;

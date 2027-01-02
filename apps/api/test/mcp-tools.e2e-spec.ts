@@ -7,7 +7,10 @@ import { randomUUID } from "node:crypto";
 
 import {
   addDays,
+  COMPONENT_KIND_KEYS,
   type FuelEntry,
+  INSPECTION_AREA_KEYS,
+  INSPECTION_TEMPLATES,
   type McpScope,
   type MemberRole,
   todayIn,
@@ -93,6 +96,78 @@ describe("MCP tools (e2e)", () => {
     date: addDays(today, -2),
     ...more,
   });
+  /** A record of each other kind, by the tools that read one. */
+  const addOthers = async (mcp: Client) => {
+    const vehicleId = car.id;
+    const category = (await t.call<{ id: string }[]>(mcp, "list_trip_categories")).data[0]!.id;
+    const add = async (tool: string, args: object) => {
+      const answer = await t.call<{ id: string }>(mcp, tool, { ...args });
+      expect(answer.success, `${tool}: ${JSON.stringify(answer.error)}`).toBe(true);
+      return answer.data.id;
+    };
+    const loan = await add("create_loan", {
+      loan: {
+        vehicleId,
+        lender: "HDFC Bank",
+        principal: "800000",
+        annualRate: "9",
+        tenureMonths: 60,
+        firstEmiDate: addDays(today, 5),
+      },
+    });
+    return {
+      get_loan: loan,
+      get_loan_progress: loan,
+      get_loan_schedule: loan,
+      list_loan_payments: loan,
+      simulate_loan_extra_payment: loan,
+      get_recurring_payment: await add("create_recurring_payment", {
+        payment: {
+          vehicleId,
+          title: "Parking",
+          amount: "1500",
+          categoryId: wash,
+          every: 1,
+          unit: "MONTH",
+          startDate: today,
+        },
+      }),
+      get_budget: await add("create_budget", { budget: { vehicleId, amount: "8000" } }),
+      get_maintenance_schedule: await add("create_maintenance_schedule", {
+        vehicleId,
+        schedule: { name: "Engine oil", categoryKey: "ENGINE.ENGINE_OIL", intervalKm: 10000 },
+      }),
+      get_inspection: await add("create_inspection", {
+        vehicleId,
+        inspection: {
+          kind: "SELF_CHECK",
+          templateKey: INSPECTION_TEMPLATES[0].key,
+          title: "Monthly check",
+          date: today,
+          items: [{ area: INSPECTION_AREA_KEYS[0], label: "Tread", condition: "GOOD" }],
+        },
+      }),
+      get_vehicle_part: await add("create_vehicle_part", {
+        vehicleId,
+        part: { kind: COMPONENT_KIND_KEYS[0], name: "Front left" },
+      }),
+      get_workshop: await add("create_workshop", {
+        workshop: { name: "City Motors", type: "INDEPENDENT", email: "city@example.com" },
+      }),
+      get_trip_plan: await add("create_trip_plan", {
+        plan: {
+          vehicleId,
+          categoryId: category,
+          date: addDays(today, 9),
+          method: "DISTANCE",
+          plannedDistanceKm: "240",
+        },
+      }),
+      get_reminder: await add("create_reminder", {
+        reminder: { vehicleId, title: "Wash the car", dueDate: addDays(today, 3) },
+      }),
+    };
+  };
   const member = async (vehicleId: string, role: MemberRole) => {
     const person = await t.person("Priya Nair");
     await t.prisma.vehicleMember.create({ data: { vehicleId, userId: person.id, role } });
@@ -161,16 +236,20 @@ describe("MCP tools (e2e)", () => {
       get_trip_details: trip.data.id,
       get_trip_expenses: trip.data.id,
       get_document_metadata: document,
+      ...(await addOthers(await t.connect((await t.tokenFor(owner)).token))),
     };
-    const { tools } = await mcp.listTools();
+    // Its own connection: this alone is most of a connection's calls a minute.
+    const reader = await t.connect((await t.tokenFor(owner)).token);
+    const { tools } = await reader.listTools();
     for (const tool of tools.filter((item) => item.annotations?.readOnlyHint)) {
       // No scan and no file here: the file has its own test.
       if (["get_diagnostic_scan", "open_document_file"].includes(tool.name)) continue;
       const fields = Object.keys(tool.inputSchema.properties ?? {});
-      const answer = await t.call(mcp, tool.name, {
+      const answer = await t.call(reader, tool.name, {
         ...(fields.includes("vehicleId") && { vehicleId: car.id }),
         ...(ids[tool.name] && { id: ids[tool.name] }),
         ...(tool.name === "get_diagnostic_code_details" && { code: "P0301" }),
+        ...(tool.name === "simulate_loan_extra_payment" && { monthlyExtra: "2000" }),
       });
       expect(answer.success, `${tool.name}: ${JSON.stringify(answer.error)}`).toBe(true);
       expect(JSON.stringify(answer), tool.name).not.toMatch(

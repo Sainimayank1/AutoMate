@@ -147,7 +147,7 @@ it("makes a service credential and shows its secret once", async () => {
   expect(within(dialog).getByText("Choose at least one permission")).toBeInTheDocument();
 
   await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Home server");
-  await user.click(within(dialog).getByRole("checkbox", { name: "See trips" }));
+  await user.click(within(dialog).getByRole("checkbox", { name: "See trips and trip plans" }));
   await user.click(within(dialog).getByRole("button", { name: "Create credential" }));
   expect(await within(dialog).findByRole("textbox", { name: "Client secret" })).toHaveValue(
     "s3cret",

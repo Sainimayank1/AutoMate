@@ -16,6 +16,9 @@ All notable changes to AutoMate are recorded here. The format follows
   choose whether your lender ends the loan sooner or lowers the EMI.
 - **The loan page** shows your loan beside its original plan: interest saved so far and projected, four
   charts, the payment history, and a What if tab that saves nothing.
+- **More MCP tools:** loans, EMIs and extra payments, recurring payments, budgets, service schedules,
+  inspections, parts, workshops, trip plans and reminders. Apps already connected need the new
+  permissions: connect them again to use these. See [docs/mcp/available-tools.md](docs/mcp/available-tools.md).
 - **Match your bank:** enter the outstanding balance from a statement and the plan carries on from it.
 
 ### Changed
@@ -26,7 +29,8 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ### Fixed
 
-- Updating one field of a loan through the API no longer resets its interest method and reminder.
+- Updating one field of a loan, a recurring payment or a budget through the API no longer resets the
+  others (interest method, reminder, period and alert).
 
 ## [0.2.0] - 2026-12-28
 
