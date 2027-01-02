@@ -13,6 +13,9 @@ const envSchema = z.object({
    * Blank is off: the self-hosted image's build passes it empty when it isn't set.
    */
   VITE_OFFLINE: z.optional(z.enum(["true", "false", ""])),
+  /** Who runs this server and how to reach them, on the Terms and Privacy pages. Blank is unset. */
+  VITE_OPERATOR_NAME: z.optional(z.string()),
+  VITE_CONTACT_EMAIL: z.optional(z.union([z.email(), z.literal("")])),
 });
 
 export type Env = z.infer<typeof envSchema>;

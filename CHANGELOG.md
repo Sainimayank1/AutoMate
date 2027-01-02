@@ -6,6 +6,21 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- Two new optional web build settings, `VITE_OPERATOR_NAME` and `VITE_CONTACT_EMAIL`, name who runs
+  the server on the Terms and Privacy pages. Set both before other people sign up, then rebuild.
+
+### Added
+
+- Terms of Service (`/terms`) and Privacy Policy (`/privacy`), linked from sign-up and Settings.
+
+### Fixed
+
+- The chosen option shows clearly in switches such as Upcoming / History.
+- Tab rows no longer move up and down on phones.
+- Changing the theme while signed out no longer shows an error.
+
 ## [0.4.0] - 2027-01-02
 
 AI apps can manage loans, budgets, upkeep, trip plans and reminders.

@@ -41,6 +41,10 @@ export function Component() {
         />
       </SettingsSection>
       <SettingsSection>
+        <SettingsLinkRow id="privacy-policy" to="/privacy" title="Privacy Policy" />
+        <SettingsLinkRow id="terms" to="/terms" title="Terms of Service" />
+      </SettingsSection>
+      <SettingsSection>
         <SettingsLinkRow
           to="/settings/account#delete-account"
           title="Delete your account"
