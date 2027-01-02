@@ -111,7 +111,7 @@ export function Component() {
           <ToggleGroupItem
             key={item.value}
             value={item.value}
-            className="h-9 rounded-full px-3.5 text-xs data-[state=on]:border-primary/40 data-[state=on]:text-primary max-md:h-10"
+            className="h-9 rounded-full px-3.5 text-xs max-md:h-10"
           >
             {item.label}
           </ToggleGroupItem>

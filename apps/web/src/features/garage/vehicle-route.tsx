@@ -314,7 +314,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
       <Tabs defaultValue="overview">
         <TabsList
           variant="line"
-          className="no-scrollbar w-full justify-start overflow-x-auto border-b"
+          className="no-scrollbar w-full justify-start overflow-x-auto overflow-y-hidden border-b"
         >
           {[
             ["overview", "Overview"],
@@ -325,7 +325,7 @@ function VehicleDetails({ vehicle }: { vehicle: Vehicle }) {
             <TabsTrigger
               key={value}
               value={value!}
-              className="flex-none px-3 data-active:text-primary after:bg-primary"
+              className="flex-none px-3 data-active:text-primary after:bg-primary group-data-horizontal/tabs:after:bottom-[-3px]"
             >
               {label}
             </TabsTrigger>

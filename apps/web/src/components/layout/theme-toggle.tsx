@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUpdatePreferences } from "@/features/settings/hooks/use-settings";
+import { isSignedIn, useSessionStore } from "@/stores/session-store";
 
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },
@@ -20,13 +21,15 @@ const THEMES = [
   { value: "system", label: "System", icon: Monitor },
 ] as const;
 
-/** Light, dark or system; the account keeps the choice too, so it follows the user. */
+/** Light, dark or system; when signed in the account keeps the choice too, so it follows the user. */
 export function ThemeMenuItems() {
   const { theme = "dark", setTheme } = useTheme();
   const save = useUpdatePreferences();
   const choose = (value: string) => {
     setTheme(value);
-    save.mutate({ theme: value.toUpperCase() as ThemePreference });
+    // Signed out (the auth pages) there is no account to save to: this device keeps it.
+    if (isSignedIn(useSessionStore.getState().status))
+      save.mutate({ theme: value.toUpperCase() as ThemePreference });
   };
   return (
     <>

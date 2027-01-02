@@ -25,8 +25,9 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        // Scrolls sideways instead of widening the page when the tabs outgrow a phone.
-        default: "no-scrollbar relative max-w-full justify-start overflow-x-auto bg-muted",
+        // Scrolls sideways (only) instead of widening the page when the tabs outgrow a phone.
+        default:
+          "no-scrollbar relative max-w-full justify-start overflow-x-auto overflow-y-hidden bg-muted",
         line: "gap-1 bg-transparent",
       },
     },

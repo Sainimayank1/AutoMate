@@ -67,21 +67,23 @@ export function CategoryPicker({
       {recent.length > 0 && !needle && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">Recent</span>
-          {recent.map((choice) => (
-            <Button
-              key={`${choice.categoryId}:${choice.subcategoryId}`}
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-pressed={
-                value.categoryId === choice.categoryId &&
-                value.subcategoryId === choice.subcategoryId
-              }
-              onClick={() => onChange(choice)}
-            >
-              {label(choice)}
-            </Button>
-          ))}
+          {recent.map((choice) => {
+            const on =
+              value.categoryId === choice.categoryId &&
+              value.subcategoryId === choice.subcategoryId;
+            return (
+              <Button
+                key={`${choice.categoryId}:${choice.subcategoryId}`}
+                type="button"
+                variant={on ? "default" : "outline"}
+                size="sm"
+                aria-pressed={on}
+                onClick={() => onChange(choice)}
+              >
+                {label(choice)}
+              </Button>
+            );
+          })}
         </div>
       )}
       <ToggleGroup
@@ -100,7 +102,7 @@ export function CategoryPicker({
               value={category.id}
               variant="outline"
               className={cn(
-                "h-auto justify-start gap-2 bg-card p-3 text-left font-normal whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-secondary data-[state=on]:ring-1 data-[state=on]:ring-primary",
+                "h-auto justify-start gap-2 bg-card p-3 text-left font-normal whitespace-normal data-[state=on]:border-primary data-[state=on]:bg-secondary data-[state=on]:text-foreground data-[state=on]:ring-1 data-[state=on]:ring-primary",
                 invalid && !value.categoryId && "border-destructive",
               )}
             >

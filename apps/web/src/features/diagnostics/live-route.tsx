@@ -1,4 +1,5 @@
 import { OBD_LIVE_PIDS, OBD_PID_SPEED, type ObdPid, type Vehicle } from "@automate/shared";
+import { cn } from "cn";
 import { CircleCheck, CirclePause, Info } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -208,7 +209,7 @@ function Gauge({
   const value = reading?.state === "valid" ? displayValue(definition, reading.value) : null;
   const unit = displayUnit(definition);
   return (
-    <Card size="sm" className="py-0">
+    <Card size="sm" className={cn("py-0", selected && "ring-primary")}>
       <button
         type="button"
         onClick={onSelect}
