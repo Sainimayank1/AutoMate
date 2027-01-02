@@ -23,6 +23,13 @@ updates:
       # shortcut: remove this once nestjs-zod accepts @nestjs/common 12, then take the nestjs group.
       - dependency-name: "@nestjs/*"
         update-types: [version-update:semver-major]
+      # Prisma 8 replaces the generated client and the migrations, so every query must be rewritten;
+      # a lone `prisma` 8 CLI can't even run `prisma generate` for @prisma/client 7.
+      # shortcut: remove this when moving to Prisma 8 on purpose.
+      - dependency-name: "prisma"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@prisma/*"
+        update-types: [version-update:semver-major]
     groups:
       # Framework packages move together, majors included (one pull request per framework).
       nestjs:
