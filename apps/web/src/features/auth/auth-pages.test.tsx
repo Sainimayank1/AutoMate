@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -27,6 +27,19 @@ const pending = (sentAt = Date.now()) =>
     "automate.pending-verification",
     JSON.stringify({ email: "arjun.mehta@example.in", sentAt }),
   );
+
+describe("theme on the signed-out pages", () => {
+  it("changes on this device without calling the API", async () => {
+    const calls = mockApi(fail(401, "UNAUTHORIZED", "Authentication required"));
+    renderApp("/login");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Change theme" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Light" }));
+
+    await waitFor(() => expect(document.documentElement).toHaveClass("light"));
+    expect(calls).toHaveLength(0);
+  });
+});
 
 describe("sign in", () => {
   it("signs in and returns to the page the user asked for", async () => {
@@ -128,6 +141,11 @@ describe("registration", () => {
     expect(
       screen.getByText("Accept the Terms of Service and Privacy Policy to continue"),
     ).toBeInTheDocument();
+    for (const [name, href] of [
+      ["Terms of Service", "/terms"],
+      ["Privacy Policy", "/privacy"],
+    ] as const)
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     expect(calls).toHaveLength(0);
   });
 

@@ -360,6 +360,18 @@ export const SETTINGS_CATEGORIES = [
         description: "On AutoMate's server, and in this browser",
         keywords: ["privacy", "storage", "device", "location", "data"],
       },
+      {
+        id: "privacy-policy",
+        title: "Privacy Policy",
+        description: "What personal data is handled, and your rights",
+        keywords: ["legal", "data"],
+      },
+      {
+        id: "terms",
+        title: "Terms of Service",
+        description: "The rules for using AutoMate",
+        keywords: ["legal", "conditions"],
+      },
     ],
   },
   {
