@@ -45,7 +45,7 @@ describe("routing rate limit", () => {
       [TripsController, handlerOf(TripsController, "update"), { stops: [] }],
       [TripPlansController, handlerOf(TripPlansController, "create"), { method: "ROUTE" }],
       [TripPlansController, handlerOf(TripPlansController, "update"), { routeIndex: 1 }],
-      [TripPlansController, handlerOf(TripPlansController, "complete"), {}],
+      [TripPlansController, handlerOf(TripPlansController, "complete"), { method: "ROUTE" }],
     ];
     let allowed = 0;
     for (let round = 0; round < 10; round++) {
@@ -72,6 +72,9 @@ describe("routing rate limit", () => {
       await expect(
         save(TripPlansController, "update", { method: "DISTANCE", stops: [] }),
       ).resolves.toBe(true);
+      await expect(save(TripPlansController, "complete", { method: "ODOMETER" })).resolves.toBe(
+        true,
+      );
     }
     for (let i = 0; i < 30; i++) {
       const list = handlerOf(TripsController, "list");
