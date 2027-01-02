@@ -6,9 +6,15 @@ All notable changes to AutoMate are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
+Track extra loan payments and see what they save.
+
 ### Upgrade notes
 
-- The migration `20270102060000_add_loan_prepayments` only adds a table and columns with defaults.
+- Back up the database before updating. The migration `20270102060000_add_loan_prepayments` is applied
+  automatically before the new API starts. It only adds a table and columns with defaults.
+- No new settings are required.
 
 ### Added
 
