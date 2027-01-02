@@ -17,7 +17,7 @@ import {
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { InternalAxiosRequestConfig } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionStore } from "@/stores/session-store";
 import { useActiveVehicleStore } from "@/stores/vehicle-store";
@@ -282,6 +282,9 @@ const overviewCalls = (calls: InternalAxiosRequestConfig[]) =>
   calls.filter((call) => call.url === "/dashboard/overview");
 
 beforeEach(() => {
+  // The day the sample data is from: labels add the year to a date outside the current one.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-27T05:00:00Z"));
   useSessionStore.getState().setSession({ user: testUser, accessToken: "t" });
   useActiveVehicleStore.setState({ activeVehicleId: null });
 });
@@ -289,6 +292,10 @@ beforeEach(() => {
 /** Edit mode's save status (the drag and drop has its own live region too). */
 const saveStatus = () =>
   within(screen.getByRole("region", { name: "Arrange your dashboard" })).getByRole("status");
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("dashboard", () => {
   it("invites the first vehicle", async () => {
