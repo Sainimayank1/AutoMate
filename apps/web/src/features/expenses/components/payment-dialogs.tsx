@@ -42,6 +42,7 @@ type PayForm = {
   date: string;
   amount: string;
   chargesAmount: string;
+  extraPrincipal: string;
   paymentMethod: PaymentMethod | "";
   notes: string;
 };
@@ -50,7 +51,8 @@ const iso = (date: Date) => format(date, "yyyy-MM-dd");
 
 /**
  * Stitch "Record Payment": marking a due date paid records its expense (once). A loan EMI's
- * amount and split come from the loan's schedule; only late fees can be added, as charges.
+ * amount and split come from the loan's schedule; late fees can be added as charges, and extra
+ * principal as its own expense (filled in with the planned extra, to confirm or clear).
  */
 export function RecordPaymentDialog({
   payment,
@@ -70,6 +72,7 @@ export function RecordPaymentDialog({
       date: accountToday(),
       amount: payment && !payment.loan ? payment.amount.replace(/\.00$/, "") : "",
       chargesAmount: "",
+      extraPrincipal: payment?.loan?.plannedExtra?.replace(/\.00$/, "") ?? "",
       paymentMethod: "",
       notes: "",
     },
@@ -106,14 +109,28 @@ export function RecordPaymentDialog({
         <form id="pay-form" noValidate onSubmit={submit} className="flex flex-col gap-4">
           <FormError message={errors.root?.server?.message} />
           {payment?.loan ? (
-            <FormField
-              control={control}
-              name="chargesAmount"
-              label="Late fee or charges"
-              optional
-              description={`Added to the EMI of ${formatCurrency(payment.amount)}; a cost, not principal`}
-              render={(field) => <MoneyInput {...field} placeholder="0" />}
-            />
+            <>
+              <FormField
+                control={control}
+                name="extraPrincipal"
+                label="Extra towards principal"
+                optional
+                description={
+                  payment.loan.plannedExtra
+                    ? "Your planned extra. Clear it if you didn't pay it this time."
+                    : `Paid on top of the EMI of ${formatCurrency(payment.amount)}`
+                }
+                render={(field) => <MoneyInput {...field} placeholder="0" />}
+              />
+              <FormField
+                control={control}
+                name="chargesAmount"
+                label="Late fee or charges"
+                optional
+                description={`Added to the EMI of ${formatCurrency(payment.amount)}; a cost, not principal`}
+                render={(field) => <MoneyInput {...field} placeholder="0" />}
+              />
+            </>
           ) : (
             <FormField
               control={control}

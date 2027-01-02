@@ -1,6 +1,9 @@
 import type {
   ExpenseCategory,
+  LoanPayment,
+  LoanProgress,
   LoanScheduleRow,
+  LoanSimulation,
   RecurringExpense,
   RecurringPayment,
   VehicleLoan,
@@ -121,13 +124,19 @@ const loan: VehicleLoan = {
   outstanding: "563204.00",
   paid: { principal: "236796.00", interest: "95345.00", charges: "0.00", emis: 19 },
   beforeTracking: { emis: 0, principal: "0.00", interest: "0.00" },
-  repaid: { emis: 19, principal: "236796.00", interest: "95345.00" },
+  repaid: { emis: 19, principal: "236796.00", interest: "95345.00", total: "332141.00" },
   emisTotal: 60,
+  emisLeft: 41,
   endDate: "2030-03-05",
   totalInterest: "196412.00",
   next: { date: "2026-11-05", amount: "16607.00", principal: "12129.00", interest: "4478.00" },
   recurringId: ID(100),
   rateChanges: [],
+  prepaymentEffect: "REDUCE_TENURE",
+  extraMonthly: null,
+  extraFrom: null,
+  status: "ACTIVE",
+  statements: [],
   createdAt: "2025-04-01T00:00:00.000Z",
   updatedAt: "2025-04-01T00:00:00.000Z",
 };
@@ -245,6 +254,34 @@ describe("recurring payments", () => {
   });
 });
 
+const progress: LoanProgress = {
+  original: { emi: "16607.00", emis: 60, endDate: "2030-03-05", totalInterest: "196412.00" },
+  revised: { emi: "16607.00", emis: 55, endDate: "2029-10-05", totalInterest: "171300.00" },
+  interest: { paid: "95345.00", projected: "75955.00" },
+  extra: { payments: 2, principal: "52000.00", fees: "590.00" },
+  savings: {
+    interest: "25112.00",
+    soFar: "1900.00",
+    projected: "23212.00",
+    afterFees: "24522.00",
+    months: 5,
+  },
+  unrecordedEmis: 1,
+  planned: null,
+  timeline: [
+    {
+      date: "2026-10-05",
+      originalBalance: "590000.00",
+      revisedBalance: "563204.00",
+      principal: "12000.00",
+      interest: "4607.00",
+      extra: "2000.00",
+      past: true,
+    },
+  ],
+  paidByMonth: [{ month: "2026-10", scheduledEmi: "16607.00", emi: "16607.00", extra: "2000.00" }],
+};
+
 describe("loan details", () => {
   it("shows the position, and the schedule a page at a time with each EMI's state", async () => {
     const row = (number: number, state: LoanScheduleRow["state"]): LoanScheduleRow => ({
@@ -256,6 +293,7 @@ describe("loan details", () => {
       interest: "4500.00",
       principal: "12107.00",
       prepayment: "0.00",
+      adjustment: "0.00",
       closingBalance: "587893.00",
       state,
       expenseId: null,
@@ -265,8 +303,10 @@ describe("loan details", () => {
       [`GET /vehicle-loans/${loan.id}`]: () => ok(loan),
       [`GET /vehicle-loans/${loan.id}/schedule`]: () =>
         okPage([row(19, "PAID"), row(20, "OVERDUE")], { totalPages: 5, total: 60 }),
+      [`GET /vehicle-loans/${loan.id}/progress`]: () => ok(progress),
     });
     renderApp(`/expenses/loans/${loan.id}`);
+    const user = userEvent.setup();
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "HDFC Bank · AL-0042" }),
@@ -277,13 +317,155 @@ describe("loan details", () => {
     const position = within(screen.getByRole("region", { name: "Loan position" }));
     expect(position.getByText("₹5,63,204.00")).toBeInTheDocument();
     expect(position.getByText("41 EMIs to go")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Schedule" }));
     const table = within(await screen.findByRole("table"));
     expect(table.getByText("Paid")).toBeInTheDocument();
     expect(table.getByText("Overdue")).toBeInTheDocument();
     expect(screen.getByText("Page 1 of 5")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Edit loan" })).toHaveAttribute(
+    await user.click(screen.getByRole("button", { name: "Loan actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Edit loan" })).toHaveAttribute(
       "href",
       `/expenses/loans/${loan.id}/edit`,
     );
+  });
+
+  const page: Routes = {
+    ...base,
+    [`GET /vehicle-loans/${loan.id}`]: () => ok(loan),
+    [`GET /vehicle-loans/${loan.id}/progress`]: () => ok(progress),
+  };
+
+  it("sets what was saved apart from what's only projected, and records an extra payment", async () => {
+    const calls = api({
+      ...page,
+      [`POST /vehicle-loans/${loan.id}/payments`]: () => ok(loan, 201),
+    });
+    renderApp(`/expenses/loans/${loan.id}`);
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText("₹25,112.00 less interest, 5 months sooner"),
+    ).toBeInTheDocument();
+    const figure = (label: string) => screen.getByText(label).closest("div")!;
+    expect(figure("Saved so far")).toHaveTextContent("₹1,900.00");
+    expect(figure("Projected saving")).toHaveTextContent("₹23,212.00");
+    expect(figure("Prepayment fees")).toHaveTextContent("₹24,522.00 saved after fees");
+    expect(screen.getByText(/1 past EMI has no record here/)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Number of EMIs 60 55/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: /original plan reaches zero in Mar 2030, your loan in Oct 2029/,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Extra payment" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Record extra payment" }));
+    await user.click(dialog.getByRole("button", { name: "Record payment" }));
+    expect(await dialog.findByText("Enter the extra principal, e.g. 10000")).toBeInTheDocument();
+    await user.type(dialog.getByRole("textbox", { name: "Extra towards principal" }), "10000");
+    await user.click(dialog.getByRole("button", { name: "Record payment" }));
+    await waitFor(() =>
+      expect(
+        bodyOf(calls.find((call) => call.method === "post" && call.url?.endsWith("/payments"))),
+      ).toMatchObject({ amount: "10000" }),
+    );
+  });
+
+  it("fills in the planned extra when an EMI is recorded, to confirm or clear", async () => {
+    const planned = { ...emi, loan: { ...emi.loan!, plannedExtra: "2000.00" } };
+    const calls = api({
+      ...page,
+      "GET /recurring-expenses/payments": () => okPage([planned]),
+      [`POST /recurring-expenses/${emi.recurringId}/payments/${emi.dueDate}/pay`]: () =>
+        ok({ ...planned, state: "PAID" }),
+    });
+    renderApp(`/expenses/loans/${loan.id}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Record EMI" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Record payment" }));
+    expect(dialog.getByRole("textbox", { name: /Extra towards principal/ })).toHaveValue("2,000");
+    await user.click(dialog.getByRole("button", { name: "Record payment" }));
+    await waitFor(() =>
+      expect(
+        bodyOf(calls.find((call) => call.method === "post" && call.url?.endsWith("/pay"))),
+      ).toMatchObject({ extraPrincipal: "2000" }),
+    );
+  });
+
+  it("lists the payments by kind, each expense edited or deleted on its own", async () => {
+    const payment: LoanPayment = {
+      date: "2026-10-05",
+      type: "COMBINED",
+      emi: "16607.00",
+      extraPrincipal: "2000.00",
+      charges: "0.00",
+      total: "18607.00",
+      principal: "14000.00",
+      interest: "4607.00",
+      entries: [
+        { expenseId: ID(901), type: "EMI", title: "HDFC Bank EMI 19/60", notes: null },
+        { expenseId: ID(902), type: "EXTRA", title: "HDFC Bank extra principal", notes: null },
+      ],
+    };
+    const calls = api({
+      ...page,
+      [`GET /vehicle-loans/${loan.id}/payments`]: () => okPage([payment]),
+      [`DELETE /expenses/${ID(902)}`]: () => ({ status: 204, data: undefined }),
+    });
+    renderApp(`/expenses/loans/${loan.id}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Payments" }));
+    expect(await screen.findByText("EMI + extra")).toBeInTheDocument();
+    expect(screen.getByText("₹18,607.00")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Extra" }));
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({ params: expect.objectContaining({ type: "EXTRA" }) }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "More for the payment of 05/10/2026" }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Edit HDFC Bank EMI 19/60" }),
+    ).toHaveAttribute("href", `/expenses/${ID(901)}/edit`);
+    await user.click(screen.getByRole("menuitem", { name: "Delete HDFC Bank extra principal" }));
+    await user.click(await screen.findByRole("button", { name: "Delete payment" }));
+    await waitFor(() => expect(calls.some((call) => call.method === "delete")).toBe(true));
+  });
+
+  it("tries an extra payment without saving anything", async () => {
+    const simulation: LoanSimulation = {
+      current: progress.revised,
+      simulated: {
+        ...progress.revised,
+        emis: 49,
+        endDate: "2029-04-05",
+        totalInterest: "160000.00",
+      },
+      monthsSaved: 6,
+      interestSaved: "11300.00",
+      extraPrincipal: "62000.00",
+      timeline: [
+        { date: "2026-11-05", currentBalance: "551000.00", simulatedBalance: "549000.00" },
+      ],
+    };
+    const calls = api({
+      ...page,
+      [`GET /vehicle-loans/${loan.id}/simulation`]: () => ok(simulation),
+    });
+    renderApp(`/expenses/loans/${loan.id}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "What if" }));
+    expect(await screen.findByText("6 months")).toBeInTheDocument();
+    expect(screen.getByText("₹11,300.00")).toBeInTheDocument();
+    expect(screen.getByText("Apr 2029")).toBeInTheDocument();
+
+    await user.clear(screen.getByRole("textbox", { name: "Extra every month" }));
+    expect(await screen.findByText(/Enter a monthly or a one-time extra/)).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "One-time extra" }), "50000");
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({ params: expect.objectContaining({ oneTime: "50000" }) }),
+    );
+    expect(calls.every((call) => call.method === "get")).toBe(true);
   });
 });

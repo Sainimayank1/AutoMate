@@ -50,6 +50,26 @@ export type PaymentState = (typeof PaymentState)[keyof typeof PaymentState];
 export const LoanMethod = { REDUCING: "REDUCING", FLAT: "FLAT" } as const;
 export type LoanMethod = (typeof LoanMethod)[keyof typeof LoanMethod];
 
+/** What the lender does after a prepayment: the loan ends sooner, or the EMI drops. */
+export const PrepaymentEffect = {
+  REDUCE_TENURE: "REDUCE_TENURE",
+  REDUCE_EMI: "REDUCE_EMI",
+} as const;
+export type PrepaymentEffect = (typeof PrepaymentEffect)[keyof typeof PrepaymentEffect];
+
+export const LoanStatus = { ACTIVE: "ACTIVE", CLOSED: "CLOSED" } as const;
+export type LoanStatus = (typeof LoanStatus)[keyof typeof LoanStatus];
+
+/** What was paid towards a loan on one day. */
+export const LoanPaymentType = {
+  EMI: "EMI",
+  EXTRA: "EXTRA",
+  COMBINED: "COMBINED",
+  /** Only fees or interest: no EMI and no extra principal. */
+  CHARGES: "CHARGES",
+} as const;
+export type LoanPaymentType = (typeof LoanPaymentType)[keyof typeof LoanPaymentType];
+
 const day = z.iso.date("Enter a valid date");
 const optionalDay = z.preprocess(blankToNull, day.nullable()).optional();
 const paidDay = day.refine((date) => date <= latestAllowedDate(), "This date is in the future");
@@ -65,12 +85,12 @@ const annualRate = z.preprocess(
     .regex(/^\d{1,2}(\.\d{1,2})?$/, "Enter the interest rate, e.g. 9.25")
     .refine((value) => Number(value) <= 50, "Enter a rate of 50% or less"),
 );
-const reminderDays = z.coerce
+const reminderDaysField = z.coerce
   .number("Enter a number of days")
   .int("Enter whole days")
   .min(0, "Enter 0 or more days")
-  .max(60, "Remind at most 60 days ahead")
-  .default(3);
+  .max(60, "Remind at most 60 days ahead");
+const reminderDays = reminderDaysField.default(3);
 
 // ---- recurring schedules
 
@@ -126,6 +146,8 @@ export const payRecurringSchema = z.object({
   amount: optionalDecimal(10, 2, "Enter the amount paid"),
   /** Loan EMI only: late fees or bounce charges paid with it (a cost, not principal). */
   chargesAmount: optionalDecimal(10, 2, "Enter the charges, e.g. 0"),
+  /** Loan EMI only: extra principal paid with it, recorded as its own prepayment. */
+  extraPrincipal: optionalDecimal(10, 2, "Enter the extra principal, e.g. 2000"),
   paymentMethod,
   notes: optionalText(1000),
 });
@@ -157,7 +179,15 @@ export interface RecurringPayment {
   /** The expense recorded when it was paid. */
   expenseId: string | null;
   /** A loan EMI: which one, and its split. */
-  loan: { loanId: string; number: number; of: number; principal: string; interest: string } | null;
+  loan: {
+    loanId: string;
+    number: number;
+    of: number;
+    principal: string;
+    interest: string;
+    /** The extra the owner plans to pay with this EMI, to confirm when recording it. */
+    plannedExtra?: string | null;
+  } | null;
 }
 
 export interface RecurringExpense extends Authored {
@@ -198,6 +228,11 @@ export const vehicleLoanFieldsSchema = z.object({
   firstEmiDate: day,
   method: z.enum(LoanMethod).default(LoanMethod.REDUCING),
   processingFee: optionalDecimal(10, 2, "Enter the processing fee, e.g. 5000"),
+  /** Left out: REDUCE_TENURE, what most lenders do. */
+  prepaymentEffect: z.enum(PrepaymentEffect).optional(),
+  /** An extra planned with every EMI from a date (0 or blank: none). Never a payment by itself. */
+  extraMonthly: optionalDecimal(10, 2, "Enter the extra amount, e.g. 2000"),
+  extraFrom: optionalDay,
   /** For the EMI schedule. */
   paymentMethod,
   reminderDays,
@@ -207,7 +242,11 @@ export const vehicleLoanFieldsSchema = z.object({
 export const createVehicleLoanSchema = vehicleLoanFieldsSchema.extend({
   id: z.uuid("Invalid id").optional(),
 });
-export const updateVehicleLoanSchema = vehicleLoanFieldsSchema.omit({ vehicleId: true }).partial();
+/** Without the create's defaults: a field left out of an edit stays as it is. */
+export const updateVehicleLoanSchema = vehicleLoanFieldsSchema
+  .omit({ vehicleId: true })
+  .extend({ method: z.enum(LoanMethod), reminderDays: reminderDaysField })
+  .partial();
 
 export const loanRateChangeSchema = z.object({
   /** Made on the device, so a replayed create returns the record it made (api-conventions.md §8). */
@@ -218,6 +257,57 @@ export const loanRateChangeSchema = z.object({
   keepEmi: z.boolean().default(true),
 });
 
+/** Extra principal paid towards a loan; it's saved as a Finance expense tagged with the loan. */
+export const loanExtraPaymentSchema = z.object({
+  id: z.uuid("Invalid id").optional(),
+  date: paidDay,
+  amount: positiveDecimal(10, 2, "Enter the extra principal, e.g. 10000"),
+  /** The lender's prepayment fee, paid on top: a cost, not principal. */
+  chargesAmount: optionalDecimal(10, 2, "Enter the fee, e.g. 0"),
+  paymentMethod,
+  notes: optionalText(1000),
+});
+
+/** The balance the lender reported: the schedule carries on from it. */
+export const loanStatementSchema = z.object({
+  id: z.uuid("Invalid id").optional(),
+  date: paidDay,
+  outstanding: z.preprocess(
+    (value) => blankToNull(value) ?? undefined,
+    z
+      .string("Enter the outstanding balance, e.g. 563204")
+      .transform((value) => value.replace(/[,\s]/g, ""))
+      .pipe(
+        z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter the outstanding balance, e.g. 563204"),
+      ),
+  ),
+  /** Only when the lender's EMI differs from the one shown. */
+  emi: z
+    .preprocess(blankToNull, positiveDecimal(10, 2, "Enter the EMI, e.g. 15587").nullable())
+    .optional(),
+});
+
+export const loanPaymentsQuerySchema = paginationQuerySchema.extend({
+  /** EMI or EXTRA also finds days that had both. */
+  type: z.enum(["EMI", "EXTRA"]).optional(),
+});
+
+/** A what-if: nothing is saved. */
+export const loanSimulationQuerySchema = z
+  .object({
+    monthlyExtra: optionalDecimal(10, 2, "Enter the extra amount, e.g. 2000"),
+    oneTime: optionalDecimal(10, 2, "Enter the one-time amount, e.g. 50000"),
+    /** The month it starts (YYYY-MM); this month when left out. */
+    from: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose a month")
+      .optional(),
+  })
+  .refine((value) => [value.monthlyExtra, value.oneTime].some((amount) => Number(amount) > 0), {
+    path: ["monthlyExtra"],
+    message: "Enter a monthly or a one-time extra payment",
+  });
+
 export const vehicleLoanListQuerySchema = paginationQuerySchema.extend({
   vehicleId: z.uuid("Choose a vehicle").optional(),
 });
@@ -226,6 +316,10 @@ export type CreateVehicleLoanValues = z.output<typeof createVehicleLoanSchema>;
 export type CreateVehicleLoanInput = z.input<typeof createVehicleLoanSchema>;
 export type UpdateVehicleLoanValues = z.output<typeof updateVehicleLoanSchema>;
 export type LoanRateChangeValues = z.output<typeof loanRateChangeSchema>;
+export type LoanExtraPaymentValues = z.output<typeof loanExtraPaymentSchema>;
+export type LoanStatementValues = z.output<typeof loanStatementSchema>;
+export type LoanPaymentsQuery = z.output<typeof loanPaymentsQuerySchema>;
+export type LoanSimulationQuery = z.output<typeof loanSimulationQuerySchema>;
 export type VehicleLoanListQuery = z.output<typeof vehicleLoanListQuerySchema>;
 
 /** One month of the amortisation schedule. Money is a decimal string. */
@@ -239,6 +333,8 @@ export interface LoanScheduleRow {
   principal: string;
   /** Prepayments recorded since the previous EMI (they reduce the balance after this one). */
   prepayment: string;
+  /** What a lender's statement moved the balance by (signed). */
+  adjustment: string;
   closingBalance: string;
   /** From the EMI schedule: paid, skipped, due…; null before tracking started (not known). */
   state: PaymentState | null;
@@ -250,6 +346,99 @@ export interface LoanRateChange {
   effectiveFrom: string;
   annualRate: string;
   keepEmi: boolean;
+}
+
+export interface LoanStatement {
+  id: string;
+  date: string;
+  /** What the lender reported. */
+  outstanding: string;
+  emi: string | null;
+  /** What AutoMate had worked out for that day, and the lender's figure less it (signed). */
+  calculated: string;
+  difference: string;
+}
+
+/** A repayment plan in brief. */
+export interface LoanPlanSummary {
+  emi: string;
+  emis: number;
+  endDate: string;
+  totalInterest: string;
+}
+
+/**
+ * `GET /vehicle-loans/:id/progress`: the loan as agreed (never changed by extra payments; it
+ * follows rate changes, which extra payments don't cause) beside the loan as it's being repaid.
+ */
+export interface LoanProgress {
+  original: LoanPlanSummary;
+  /** With the payments recorded so far; later EMIs are assumed paid on schedule. */
+  revised: LoanPlanSummary;
+  /** `paid`: recorded, plus before tracking. `projected`: still to come. */
+  interest: { paid: string; projected: string };
+  /** Extra principal recorded, and the fees paid for it. */
+  extra: { payments: number; principal: string; fees: string };
+  /** Against the original. `soFar` is in EMIs already due; `projected` only if the plan is kept. */
+  savings: {
+    interest: string;
+    soFar: string;
+    projected: string;
+    /** The whole saving less prepayment fees. */
+    afterFees: string;
+    months: number;
+  };
+  /** EMIs past due with no record: counted as paid on schedule. Skipped ones aren't. */
+  unrecordedEmis: number;
+  /** The planned monthly extra, if kept up from here; an estimate. */
+  planned:
+    | (LoanPlanSummary & {
+        monthly: string;
+        from: string;
+        months: number;
+        interestSaved: string;
+        extraPrincipal: string;
+      })
+    | null;
+  /** One point per EMI date, to the later of the two ends. */
+  timeline: {
+    date: string;
+    /** Owed after that month. */
+    originalBalance: string;
+    revisedBalance: string;
+    /** The revised plan's month; zero once it has ended. */
+    principal: string;
+    interest: string;
+    extra: string;
+    /** Due by today, or paid early. */
+    past: boolean;
+  }[];
+  /** What was recorded, by the month it was paid in, oldest first. */
+  paidByMonth: { month: string; scheduledEmi: string; emi: string; extra: string }[];
+}
+
+/** One day's payments towards a loan; each entry is the expense to edit or delete. */
+export interface LoanPayment {
+  date: string;
+  type: LoanPaymentType;
+  emi: string;
+  extraPrincipal: string;
+  charges: string;
+  total: string;
+  /** All principal repaid, and the interest, that day. */
+  principal: string;
+  interest: string;
+  entries: { expenseId: string; type: LoanPaymentType; title: string; notes: string | null }[];
+}
+
+/** A what-if beside the plan as it stands. Nothing is saved. */
+export interface LoanSimulation {
+  current: LoanPlanSummary;
+  simulated: LoanPlanSummary;
+  monthsSaved: number;
+  interestSaved: string;
+  extraPrincipal: string;
+  timeline: { date: string; currentBalance: string; simulatedBalance: string }[];
 }
 
 export interface VehicleLoan extends Authored {
@@ -273,8 +462,16 @@ export interface VehicleLoan extends Authored {
   /** EMIs that fell due before the loan was added here (paid outside AutoMate), per schedule. */
   beforeTracking: { emis: number; principal: string; interest: string };
   /** Both together: what the loan has had repaid so far. */
-  repaid: { emis: number; principal: string; interest: string };
+  repaid: {
+    emis: number;
+    principal: string;
+    interest: string;
+    /** Charges included. */
+    total: string;
+  };
   emisTotal: number;
+  /** EMIs neither recorded, skipped nor before tracking. */
+  emisLeft: number;
   /** The last EMI's date per the schedule (it moves with prepayments and rate changes). */
   endDate: string;
   /** Interest over the whole schedule. */
@@ -282,6 +479,13 @@ export interface VehicleLoan extends Authored {
   next: { date: string; amount: string; principal: string; interest: string } | null;
   recurringId: string | null;
   rateChanges: LoanRateChange[];
+  prepaymentEffect: PrepaymentEffect;
+  extraMonthly: string | null;
+  extraFrom: string | null;
+  /** CLOSED once nothing is owed and no EMI is left to record. */
+  status: LoanStatus;
+  /** Balances the lender reported, oldest first. */
+  statements: LoanStatement[];
   createdAt: string;
   updatedAt: string;
 }

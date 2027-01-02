@@ -3,6 +3,7 @@ import {
   type CreateVehicleLoanValues,
   LoanMethod,
   PaymentMethod,
+  PrepaymentEffect,
   type RecurringExpense,
   type Vehicle,
   type VehicleLoan,
@@ -30,7 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FormSection, TaskFormLayout } from "@/features/expenses/components/task-form-layout";
-import { LOAN_METHOD_LABELS } from "@/features/expenses/constants";
+import { LOAN_METHOD_LABELS, PREPAYMENT_EFFECT_LABELS } from "@/features/expenses/constants";
 import {
   useCreateLoan,
   useLoan,
@@ -54,6 +55,7 @@ type LoanForm = {
   firstEmiDate: string;
   method: LoanMethod;
   processingFee: string;
+  prepaymentEffect: PrepaymentEffect;
   paymentMethod: PaymentMethod | "";
   reminderDays: string;
 };
@@ -76,6 +78,7 @@ const toForm = (
   firstEmiDate: loan?.firstEmiDate ?? "",
   method: loan?.method ?? LoanMethod.REDUCING,
   processingFee: trim(loan?.processingFee),
+  prepaymentEffect: loan?.prepaymentEffect ?? PrepaymentEffect.REDUCE_TENURE,
   paymentMethod: emis?.paymentMethod ?? "",
   reminderDays: String(emis?.reminderDays ?? reminderDays),
 });
@@ -283,6 +286,26 @@ function LoanFormPage({
                   options={Object.values(LoanMethod).map((method) => ({
                     value: method,
                     label: LOAN_METHOD_LABELS[method],
+                  }))}
+                />
+              )}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <FormField
+              control={control}
+              name="prepaymentEffect"
+              label="When you pay extra"
+              description="What your lender does with extra principal. Most keep the EMI and end the loan sooner; ask yours."
+              render={(field) => (
+                <Segmented
+                  aria-labelledby={`${field.id}-label`}
+                  className="grid w-full grid-cols-2 sm:w-96"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={Object.values(PrepaymentEffect).map((effect) => ({
+                    value: effect,
+                    label: PREPAYMENT_EFFECT_LABELS[effect],
                   }))}
                 />
               )}

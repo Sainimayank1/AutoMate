@@ -66,3 +66,6 @@ export const canRefund = (expense: Expense) =>
   expense.kind === ExpenseKind.EXPENSE &&
   expense.category.costClass !== CostClass.FINANCING &&
   toPaise(expense.refundedAmount) < toPaise(expense.amount);
+
+/** "1 month", "5 months". */
+export const months = (count: number) => `${count} month${count === 1 ? "" : "s"}`;

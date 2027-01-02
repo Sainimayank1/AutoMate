@@ -1,7 +1,11 @@
 import type {
   CreateRecurringExpenseValues,
   CreateVehicleLoanValues,
+  LoanExtraPaymentValues,
+  LoanPaymentsQuery,
   LoanRateChangeValues,
+  LoanSimulationQuery,
+  LoanStatementValues,
   PayRecurringValues,
   RecurringListQuery,
   RecurringPaymentsQuery,
@@ -23,6 +27,11 @@ export const recurringKeys = {
   loans: (params: Partial<VehicleLoanListQuery>) => ["expenses", "loans", params] as const,
   vehicleLoans: (vehicleId: string) => ["expenses", "loans", "all", vehicleId] as const,
   loan: (id: string) => ["expenses", "loan", id] as const,
+  progress: (id: string) => ["expenses", "loan-progress", id] as const,
+  loanPayments: (id: string, params: Partial<LoanPaymentsQuery>) =>
+    ["expenses", "loan-payments", id, params] as const,
+  simulation: (id: string, query: LoanSimulationQuery | null) =>
+    ["expenses", "loan-simulation", id, query] as const,
   schedule: (id: string, page: number) => ["expenses", "loan-schedule", id, page] as const,
 };
 
@@ -76,6 +85,32 @@ export function useLoanSchedule(id: string, page: number, pageSize = 12) {
   return useQuery({
     queryKey: recurringKeys.schedule(id, page),
     queryFn: () => recurringService.schedule(id, page, pageSize),
+    placeholderData: keep,
+  });
+}
+
+/** The loan as agreed beside the loan as repaid: savings and charts. */
+export function useLoanProgress(id: string) {
+  return useQuery({
+    queryKey: recurringKeys.progress(id),
+    queryFn: () => recurringService.progress(id),
+  });
+}
+
+export function useLoanPayments(id: string, params: Partial<LoanPaymentsQuery>) {
+  return useQuery({
+    queryKey: recurringKeys.loanPayments(id, params),
+    queryFn: () => recurringService.loanPayments(id, params),
+    placeholderData: keep,
+  });
+}
+
+/** A what-if: a read, so nothing is saved. Null waits for a valid amount. */
+export function useLoanSimulation(id: string, query: LoanSimulationQuery | null) {
+  return useQuery({
+    queryKey: recurringKeys.simulation(id, query),
+    queryFn: () => recurringService.simulate(id, query!),
+    enabled: !!query,
     placeholderData: keep,
   });
 }
@@ -185,6 +220,27 @@ export const useRemoveRateChange = (id: string) =>
   useWrite(
     (changeId: string) => recurringService.removeRateChange(id, changeId),
     "Rate change removed.",
+    { removes: true },
+  );
+
+export const useAddExtraPayment = (id: string) =>
+  useWrite(
+    (values: LoanExtraPaymentValues) => recurringService.addExtra(id, values),
+    "Extra payment recorded. The plan follows it.",
+    { form: true },
+  );
+
+export const useAddLoanStatement = (id: string) =>
+  useWrite(
+    (values: LoanStatementValues) => recurringService.addStatement(id, values),
+    "Bank balance recorded. The plan carries on from it.",
+    { form: true },
+  );
+
+export const useRemoveLoanStatement = (id: string) =>
+  useWrite(
+    (statementId: string) => recurringService.removeStatement(id, statementId),
+    "Bank balance removed.",
     { removes: true },
   );
 

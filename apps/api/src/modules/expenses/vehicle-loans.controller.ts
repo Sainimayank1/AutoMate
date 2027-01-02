@@ -1,4 +1,10 @@
-import type { LoanScheduleRow, VehicleLoan } from "@automate/shared";
+import type {
+  LoanPayment,
+  LoanProgress,
+  LoanScheduleRow,
+  LoanSimulation,
+  VehicleLoan,
+} from "@automate/shared";
 import {
   Body,
   Controller,
@@ -25,15 +31,25 @@ import { inBody, inQuery, ofRecord } from "@/modules/vehicles/access/vehicle-acc
 
 import {
   CreateVehicleLoanDto,
+  LoanExtraPaymentDto,
+  LoanPaymentsQueryDto,
   LoanRateChangeDto,
   LoanScheduleQueryDto,
+  LoanSimulationQueryDto,
+  LoanStatementDto,
   UpdateVehicleLoanDto,
   VehicleLoanListQueryDto,
 } from "./dto/recurring.dto";
-import { LOAN_SCHEDULE_ROW_SCHEMA, VEHICLE_LOAN_SCHEMA } from "./expenses.constants";
+import {
+  LOAN_PAYMENT_SCHEMA,
+  LOAN_PROGRESS_SCHEMA,
+  LOAN_SCHEDULE_ROW_SCHEMA,
+  LOAN_SIMULATION_SCHEMA,
+  VEHICLE_LOAN_SCHEMA,
+} from "./expenses.constants";
 import { VehicleLoansService } from "./vehicle-loans.service";
 
-/** Vehicle loans: terms, the amortisation schedule and floating-rate changes. */
+/** Vehicle loans: terms, the schedule, extra payments, rate changes and the lender's balances. */
 @ApiTags("vehicle-loans")
 @ApiBearerAuth()
 @Controller("vehicle-loans")
@@ -142,5 +158,86 @@ export class VehicleLoansController {
     @Param("changeId", ParseUUIDPipe) changeId: string,
   ): Promise<VehicleLoan> {
     return this.loans.removeRateChange(user.id, id, changeId);
+  }
+
+  @Get(":id/progress")
+  @VehicleAccess("finance.read", ofRecord("vehicleLoan"))
+  @ApiOperation({
+    summary: "The loan as agreed beside the loan as it's being repaid, with the savings",
+  })
+  @ApiEnvelopeResponse(LOAN_PROGRESS_SCHEMA)
+  @ApiErrorResponses(401, 404)
+  progress(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+  ): Promise<LoanProgress> {
+    return this.loans.progress(user.id, id);
+  }
+
+  @Get(":id/simulation")
+  @VehicleAccess("finance.read", ofRecord("vehicleLoan"))
+  @ApiOperation({ summary: "What extra payments would change; nothing is saved" })
+  @ApiEnvelopeResponse(LOAN_SIMULATION_SCHEMA)
+  @ApiErrorResponses(400, 401, 404)
+  simulate(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: LoanSimulationQueryDto,
+  ): Promise<LoanSimulation> {
+    return this.loans.simulate(user.id, id, query);
+  }
+
+  @Get(":id/payments")
+  @VehicleAccess("finance.read", ofRecord("vehicleLoan"))
+  @ApiOperation({ summary: "What was paid towards the loan, a day at a time, newest first" })
+  @ApiEnvelopeResponse(LOAN_PAYMENT_SCHEMA, { paginated: true })
+  @ApiErrorResponses(400, 401, 404)
+  payments(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+    @Query() query: LoanPaymentsQueryDto,
+  ): Promise<Paginated<LoanPayment>> {
+    return this.loans.payments(user.id, id, query);
+  }
+
+  @Post(":id/payments")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"))
+  @ApiOperation({ summary: "Record extra principal (an EMI is recorded on its due date)" })
+  @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA, { status: HttpStatus.CREATED })
+  @ApiErrorResponses(400, 401, 404, 409)
+  recordExtra(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: LoanExtraPaymentDto,
+  ): Promise<VehicleLoan> {
+    return this.loans.recordExtra(user.id, id, body);
+  }
+
+  @Post(":id/statements")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"))
+  @ApiOperation({
+    summary: "Record the balance the lender reports; the schedule carries on from it",
+  })
+  @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA, { status: HttpStatus.CREATED })
+  @ApiErrorResponses(400, 401, 404, 409)
+  addStatement(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: LoanStatementDto,
+  ): Promise<VehicleLoan> {
+    return this.loans.addStatement(user.id, id, body);
+  }
+
+  @Delete(":id/statements/:statementId")
+  @VehicleAccess("finance.manage", ofRecord("vehicleLoan"), { log: "updated" })
+  @ApiOperation({ summary: "Remove a reported balance" })
+  @ApiEnvelopeResponse(VEHICLE_LOAN_SCHEMA)
+  @ApiErrorResponses(400, 401, 404, 409)
+  removeStatement(
+    @RecordOwner() user: { id: string },
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("statementId", ParseUUIDPipe) statementId: string,
+  ): Promise<VehicleLoan> {
+    return this.loans.removeStatement(user.id, id, statementId);
   }
 }

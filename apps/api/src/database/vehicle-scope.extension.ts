@@ -30,6 +30,7 @@ const VEHICLE_FILTERS: Record<string, Filter> = {
   TripAttachment: through("trip"),
   RecurringOccurrence: through("recurring"),
   LoanRateChange: through("loan"),
+  LoanStatement: through("loan"),
   ServiceRecordItem: through("record"),
   ComponentEvent: through("component"),
   InspectionItem: through("inspection"),

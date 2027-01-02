@@ -258,6 +258,26 @@ export class RecurringExpensesService {
       if (!parsed.success) throw new ZodValidationException(parsed.error);
       const expenseId = await this.expenses.createRecorded(tx, userId, parsed.data, occurrence.id);
       await tx.recurringOccurrence.update({ where: { id: occurrence.id }, data: { expenseId } });
+      if (Number(values.extraPrincipal ?? 0) > 0) {
+        // Paid together, kept apart: the EMI and the extra are two expenses, saved or not as one.
+        await this.loans.assertOwed(
+          userId,
+          "extraPrincipal",
+          values.extraPrincipal!,
+          owedAfter(row!),
+        );
+        const extra = await this.loans.extraExpense(
+          plan!.loan,
+          {
+            date: values.date,
+            amount: values.extraPrincipal!,
+            paymentMethod: values.paymentMethod ?? schedule.paymentMethod,
+            notes: values.notes,
+          },
+          tx,
+        );
+        await this.expenses.createWithin(tx, userId, extra);
+      }
     });
     this.logger.log(`Recurring payment ${id} paid for ${dueDate}`);
     return this.payment(userId, id, dueDate);
@@ -487,6 +507,18 @@ export class RecurringExpensesService {
   }
 }
 
+/** An EMI's principal as scheduled, and what's owed after it, even while the date is skipped. */
+const duePrincipal = (entry: ScheduleEntry) => entry.scheduled.minus(entry.interest);
+const owedAfter = (entry: ScheduleEntry) =>
+  entry.closingBalance.minus(entry.scheduled.minus(entry.emi));
+
+/** The planned extra for an EMI: never more than what's owed after it. */
+function plannedExtra({ loan }: LoanPlan, entry: ScheduleEntry): string | null {
+  if (!loan.extraMonthly || !loan.extraFrom || entry.date < day(loan.extraFrom)) return null;
+  const extra = Prisma.Decimal.min(loan.extraMonthly, owedAfter(entry));
+  return extra.greaterThan(0) ? money(extra) : null;
+}
+
 function notALoan(row: ScheduleRow, message: string) {
   if (row.loanId) throw new ConflictException(message);
 }
@@ -527,7 +559,7 @@ function toPayment(
     category: toRef(row.category, costClass),
     dueDate,
     date: acted?.postponedTo ?? dueDate,
-    amount: money(paidAmount ?? entry?.emi ?? row.amount),
+    amount: money(paidAmount ?? entry?.scheduled ?? row.amount),
     state: stateOf(dueDate, acted, today, row.reminderDays),
     postponed: !!acted?.postponedTo,
     expenseId: acted?.expenseId ?? null,
@@ -537,8 +569,9 @@ function toPayment(
             loanId: plan.loan.id,
             number: entry.number,
             of: plan.rows.length,
-            principal: money(entry.principal),
+            principal: money(duePrincipal(entry)),
             interest: money(entry.interest),
+            plannedExtra: acted?.expenseId ? null : plannedExtra(plan, entry),
           }
         : null,
   };
@@ -570,18 +603,23 @@ function expenseFor(
     return {
       ...common,
       title: `${plan.loan.lender} EMI ${entry.number}/${plan.rows.length}`,
-      amount: money(entry.emi.plus(charges)),
-      principalAmount: money(entry.principal),
+      amount: money(entry.scheduled.plus(charges)),
+      principalAmount: money(duePrincipal(entry)),
       interestAmount: money(entry.interest),
       chargesAmount: charges.isZero() ? null : money(charges),
       loanId: plan.loan.id,
       loanReference: plan.loan.accountNumber,
-      loanOutstanding: money(entry.closingBalance),
+      loanOutstanding: money(owedAfter(entry)),
       description: `EMI ${entry.number} of ${plan.rows.length}, due ${dueDate}`,
     };
   }
   if (values.chargesAmount) {
     throw new BadRequestException(fieldError("chargesAmount", "Charges apply to loan EMIs only"));
+  }
+  if (Number(values.extraPrincipal ?? 0) > 0) {
+    throw new BadRequestException(
+      fieldError("extraPrincipal", "Extra principal applies to loan EMIs only"),
+    );
   }
   return {
     ...common,

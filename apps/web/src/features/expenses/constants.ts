@@ -6,7 +6,9 @@ import {
   type ExpenseIcon,
   ExpenseSource,
   LoanMethod,
+  LoanPaymentType,
   PaymentState,
+  PrepaymentEffect,
   RECURRENCE_PRESETS,
   RecurrenceUnit,
   RecurringStatus,
@@ -205,6 +207,19 @@ export function frequencyLabel(every: number, unit: RecurrenceUnit): string {
 export const LOAN_METHOD_LABELS: Record<LoanMethod, string> = {
   [LoanMethod.REDUCING]: "Reducing balance",
   [LoanMethod.FLAT]: "Flat rate",
+};
+
+/** What the lender does after an extra payment, in plain words. */
+export const PREPAYMENT_EFFECT_LABELS: Record<PrepaymentEffect, string> = {
+  [PrepaymentEffect.REDUCE_TENURE]: "End sooner",
+  [PrepaymentEffect.REDUCE_EMI]: "Lower the EMI",
+};
+
+export const LOAN_PAYMENT_LABELS: Record<LoanPaymentType, string> = {
+  [LoanPaymentType.EMI]: "EMI",
+  [LoanPaymentType.EXTRA]: "Extra payment",
+  [LoanPaymentType.COMBINED]: "EMI + extra",
+  [LoanPaymentType.CHARGES]: "Fees or interest",
 };
 
 /** The five chart series (shared `SpendGroup`) in the expense colours: Overview and dashboard. */

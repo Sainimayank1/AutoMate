@@ -91,6 +91,8 @@ describe("Backup (e2e)", () => {
     get: (url: string) => request(app.getHttpServer()).get(url).auth(token, { type: "bearer" }),
     post: (url: string, body?: object) =>
       request(app.getHttpServer()).post(url).auth(token, { type: "bearer" }).send(body),
+    patch: (url: string, body: object) =>
+      request(app.getHttpServer()).patch(url).auth(token, { type: "bearer" }).send(body),
   });
   const dataOf = <T>(res: request.Response) => (res.body as ApiSuccessResponse<T>).data;
 
@@ -616,6 +618,17 @@ describe("Backup (e2e)", () => {
       effectiveFrom: addDays(today, -20),
       annualRate: "9.25",
     }).expect(201);
+    await as(token)
+      .patch(`/api/v1/vehicle-loans/${loan.id}`, {
+        prepaymentEffect: "REDUCE_EMI",
+        extraMonthly: "1500",
+        extraFrom: today,
+      })
+      .expect(200);
+    await post(`/api/v1/vehicle-loans/${loan.id}/statements`, {
+      date: today,
+      outstanding: "555000",
+    }).expect(201);
     const pass = dataOf<{ id: string }>(
       await post("/api/v1/recurring-expenses", {
         vehicleId: car.id,
@@ -690,7 +703,10 @@ describe("Backup (e2e)", () => {
         where: { vehicleId },
         include: { items: { orderBy: { position: "asc" } } },
       }),
-      prisma.vehicleLoan.findFirstOrThrow({ where: { vehicleId }, include: { rateChanges: true } }),
+      prisma.vehicleLoan.findFirstOrThrow({
+        where: { vehicleId },
+        include: { rateChanges: true, statements: true },
+      }),
       prisma.recurringExpense.findFirstOrThrow({ where: { vehicleId, title: "Car wash plan" } }),
       prisma.trip.findFirstOrThrow({
         where: { vehicleId, costs: { some: { amount: 240 } } },
@@ -698,6 +714,9 @@ describe("Backup (e2e)", () => {
       }),
     ]);
     expect(newInspection.items.map((item) => item.componentId)).toEqual([newPart.id, null]);
+    expect(newLoan).toMatchObject({ prepaymentEffect: "REDUCE_EMI" });
+    expect(newLoan.extraMonthly!.toFixed(2)).toBe("1500.00");
+    expect(newLoan.statements.map((row) => row.outstanding.toFixed(2))).toEqual(["555000.00"]);
     expect(newLoan.rateChanges.map((change) => change.annualRate.toFixed(2))).toEqual(["9.25"]);
     expect(newPass.status).toBe("PAUSED");
     expect(restored.files.map(({ kind, id, costId }) => ({ kind, id, costId }))).toEqual(
