@@ -74,6 +74,10 @@ What happens:
 
 Open your `PUBLIC_URL` and create the first account.
 
+Before other people sign up, set `VITE_OPERATOR_NAME` and `VITE_CONTACT_EMAIL` in `.env` and rebuild:
+the Terms (`/terms`) and Privacy (`/privacy`) pages show who runs the server and how to reach them.
+Read both pages first, and change them if they don't fit your service.
+
 ## Check it
 
 ```bash

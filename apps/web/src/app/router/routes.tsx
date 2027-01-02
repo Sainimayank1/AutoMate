@@ -12,6 +12,15 @@ const modules: readonly AppModule[] = appModules;
 
 export const routes: RouteObject[] = [
   {
+    // Outside SessionGate: readable by anyone, without waiting for the API to wake.
+    errorElement: <RouteError />,
+    hydrateFallbackElement: <LoadingState fullScreen />,
+    children: [
+      { path: "/terms", lazy: () => import("@/features/legal/terms-route") },
+      { path: "/privacy", lazy: () => import("@/features/legal/privacy-route") },
+    ],
+  },
+  {
     element: <SessionGate />,
     // Catches errors outside the app shell (e.g. on the sign-in page).
     errorElement: <RouteError />,

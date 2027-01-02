@@ -168,7 +168,7 @@ Touch targets are at least 40px on phones, and there's no horizontal page scroll
 | `VehicleImage`            | Vehicle visual; until photos are supported, the graphite-panel fallback (`panel` or 40px `thumb`)   |
 | `UnsavedChangesGuard`     | Asks before leaving a dirty form (in-app navigation and closing the tab)                            |
 | `StatusBadge`             | A status as tone + icon + label (`destructive`, `warning`, `info`, `success`, `neutral`)            |
-| `Segmented`               | One joined radio track (Expenses kind, Maintenance priority and "Repeats / Once")                   |
+| `Segmented`               | One joined radio track (Expenses kind, "Repeats / Once"); the chosen one is filled `primary`        |
 
 **Layout** (`components/layout/`): `AppShell`, `AppSidebar` (with `VehicleSelector`, the active-vehicle switcher), `AppHeader`, `ThemeToggle`, `UserMenu`, `BrandLogo`/`BrandMark`, and `TaskPage` (full-page flows outside the shell: a focused header with back button, used by the add and edit vehicle pages).
 
@@ -177,6 +177,7 @@ Touch targets are at least 40px on phones, and there's no horizontal page scroll
 **Feature-level:**
 
 - Auth: `AuthLayout`, `PasswordInput` (show/hide toggle).
+- Legal: `LegalPage` (public reading page for `/terms` and `/privacy`, outside the session gate). Layout from Stitch; the wording is ours, since Stitch's makes claims the app doesn't keep. Update its date and text when what the app collects or shares changes.
 - Maintenance: `MaintenanceLayout` (header + tabs as routes), `ScheduleStatusBadge`, `DueSummary` (deciding track first, thin progress for repeating schedules), `ScheduleActions`, `SpendChart`, `ScheduleForm`, `RecordForm`, `FormSection` (numbered task-page section), `HistoryFilters`, `ComponentForm`, the inspect / remove component dialogs, `InspectionForm` (checklist by area; condition select tinted by `INSPECTION_CONDITION_META` tone), `WorkshopDialog` (add / edit a workshop).
 - Garage: `VehicleCard`, `DetailList` ("Not added · Add" for missing values), `DeleteVehicleDialog` (type the plate to confirm), and the vehicle form sections. Their choice fields come in four styles: `cards` (radio + description), `tiles` (icon over label), `segmented` (one joined track), and `select` (the edit page's compact mode).
 

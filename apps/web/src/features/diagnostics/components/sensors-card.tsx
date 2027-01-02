@@ -108,7 +108,7 @@ function SensorTile({
       aria-pressed={selected}
       className={cn(
         "flex h-full w-full flex-col justify-between gap-2 rounded-lg border bg-muted/30 p-3.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        selected && "border-foreground/30 bg-muted/60",
+        selected && "border-primary bg-muted/60",
       )}
     >
       <span className="flex items-start justify-between gap-1.5">

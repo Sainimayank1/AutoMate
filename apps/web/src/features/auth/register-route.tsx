@@ -131,7 +131,25 @@ export function Component() {
               />
               <FieldContent>
                 <FieldLabel htmlFor="accept-terms" className="font-normal text-muted-foreground">
-                  I agree to the Terms of Service and Privacy Policy
+                  {/* New tabs keep what's typed; the span keeps the label's text flowing. */}
+                  <span>
+                    I agree to the{" "}
+                    <Link
+                      to="/terms"
+                      target="_blank"
+                      className="font-medium text-primary underline underline-offset-4"
+                    >
+                      Terms of Service
+                    </Link>{" "}
+                    and{" "}
+                    <Link
+                      to="/privacy"
+                      target="_blank"
+                      className="font-medium text-primary underline underline-offset-4"
+                    >
+                      Privacy Policy
+                    </Link>
+                  </span>
                 </FieldLabel>
                 <FieldError errors={[fieldState.error]} />
               </FieldContent>

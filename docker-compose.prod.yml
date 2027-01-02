@@ -114,6 +114,8 @@ services:
       args:
         VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
         VITE_OFFLINE: ${VITE_OFFLINE:-}
+        VITE_OPERATOR_NAME: ${VITE_OPERATOR_NAME:-}
+        VITE_CONTACT_EMAIL: ${VITE_CONTACT_EMAIL:-}
     restart: unless-stopped
     environment:
       # What Caddy serves; defaults to PUBLIC_URL (see .env.example for the port escape hatch).
